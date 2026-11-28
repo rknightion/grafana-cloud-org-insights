@@ -9,12 +9,15 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import unittest
 
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml"
-REQUIRED = ("tests", "identifiers", "terraform", "zizmor", "privacy-sweep", "backlog-freeze")
-PR_ONLY = ("privacy-sweep", "backlog-freeze")
+REQUIRED = ("tests", "identifiers", "terraform", "zizmor", "privacy-sweep")
+PR_ONLY = ("privacy-sweep",)
+# The backlog freeze is not a job: it is a gated step of ci-success (folded in to save a runner start).
+FREEZE_MARKER = "      # The Backlog.md board is retired"
 REPO = "owner/repo"
 
 
@@ -29,7 +32,8 @@ def aggregate():
     leaves = tuple(part.strip() for part in needs[1].split(","))
     assert set(leaves) == set(REQUIRED) == set(jobs) - {"ci-success"}
     assert len(leaves) == len(REQUIRED)
-    steps = block.split("    steps:\n", 1)[1]
+    assert "backlog-freeze" not in jobs
+    steps = block.split("    steps:\n", 1)[1].split(FREEZE_MARKER, 1)[0]
     parsed = []
     for raw in steps.split("      - name: ")[1:]:
         lines = raw.splitlines()
@@ -67,6 +71,19 @@ def aggregate():
         parsed.append((condition, env, script))
     assert parsed and len(parsed) == steps.count("      - ")
     return leaves, parsed
+
+
+def freeze_step():
+    """Return the folded backlog freeze step of ci-success as (condition, script)."""
+    workflow = WORKFLOW.read_text()
+    block = workflow.split("  ci-success:\n", 1)[1]
+    assert "    permissions:\n      contents: read\n      pull-requests: read\n" in block
+    raw = block.split(FREEZE_MARKER, 1)[1].split("      - name: ", 1)[1]
+    assert raw.startswith("Refuse additions and changes under backlog/\n")
+    condition = re.search(r"^        if: (.+)$", raw, re.MULTILINE)[1]
+    script = raw.split("        run: |\n", 1)[1]
+    script = "\n".join(line[10:] for line in script.splitlines())
+    return condition, script
 
 
 def resolve(value, leaves, results, context):
@@ -140,6 +157,40 @@ def with_state(results, leaf, state):
     else:
         results[leaf] = state
     return results
+
+
+class BacklogFreezeStepTests(unittest.TestCase):
+    """The freeze is pinned as a step of ci-success: gated on pull requests, run even after a failure."""
+
+    def run_freeze(self, listing, changed="3", pr="7"):
+        _, script = freeze_step()
+        with tempfile.TemporaryDirectory() as tmp:
+            gh = Path(tmp) / "gh"
+            gh.write_text('#!/bin/sh\nprintf "%s" "$FAKE_GH_LISTING"\n')
+            gh.chmod(0o755)
+            env = {"PATH": f"{tmp}:{os.defpath}", "LC_ALL": "C", "FAKE_GH_LISTING": listing,
+                   "GH_TOKEN": "x", "REPO": REPO, "PR_NUMBER": pr, "CHANGED_FILES": changed}
+            done = subprocess.run(["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
+                                  env=env, capture_output=True, text=True, timeout=5)
+        return done.returncode, done.stdout + done.stderr
+
+    def test_step_is_gated_with_always_on_pull_request(self):
+        condition, _ = freeze_step()
+        self.assertEqual(condition, "${{ always() && github.event_name == 'pull_request' }}")
+
+    def test_added_or_changed_backlog_file_fails(self):
+        code, output = self.run_freeze('added "backlog/tasks/x.md"\n')
+        self.assertNotEqual(code, 0, output)
+        self.assertIn("backlog freeze", output)
+
+    def test_clean_pull_request_passes(self):
+        code, output = self.run_freeze("")
+        self.assertEqual(code, 0, output)
+
+    def test_malformed_or_oversized_input_fails_closed(self):
+        self.assertNotEqual(self.run_freeze("", pr="abc")[0], 0)
+        self.assertNotEqual(self.run_freeze("", changed="3001")[0], 0)
+        self.assertNotEqual(self.run_freeze("", changed="")[0], 0)
 
 
 class CIAggregateTests(unittest.TestCase):
