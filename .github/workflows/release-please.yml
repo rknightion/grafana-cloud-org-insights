@@ -3,6 +3,14 @@ name: release-please
 on:
   push:
     branches: [main]
+    # Workflow, Renovate and dependency-pin commits never carry a release; a release commit always changes CHANGELOG.md, so it is never filtered.
+    paths-ignore:
+      - ".github/**"
+      - "renovate.json"
+      - "renovate.json5"
+      - ".renovaterc"
+      - ".renovaterc.json"
+      - ".renovaterc.json5"
   workflow_dispatch: {}
 
 permissions: {}

@@ -108,19 +108,65 @@ jobs:
       contents: read
     uses: rknightion/.github/.github/workflows/privacy-sweep.yml@a6e7f83c8fd233841120fc14c0412124a445c306 # v1.35.0
 
-  # The Backlog.md board is retired: issues are the queue. A pull request may delete files under
-  # backlog/ or move them out, never add or change one there. Reads the file list from the API, so
-  # no pull request code is checked out.
-  backlog-freeze:
-    name: backlog/ is frozen
-    if: github.event_name == 'pull_request'
+  # zizmor fails a pull request on any finding (enforce); push runs upload SARIF instead.
+  zizmor:
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    uses: rknightion/.github/.github/workflows/zizmor.yml@a6e7f83c8fd233841120fc14c0412124a445c306 # v1.35.0
+    with:
+      enforce: true
+
+  ci-success:
+    name: ci-success
     runs-on: ubuntu-26.04
     timeout-minutes: 5
+    if: always()
+    needs: [tests, identifiers, terraform, privacy-sweep, zizmor]
+    # contents/pull-requests read: the folded backlog freeze step below lists the pull request's files.
     permissions:
       contents: read
       pull-requests: read
     steps:
+      - name: Require explicit success from every required job
+        # Named results fail closed for skipped or absent leaves; filtering a
+        # wildcard result list for failure/cancelled would accept those states.
+        # Accepted skips: identifiers on a fork pull request (no secret), and
+        # privacy-sweep off a pull request (it runs on pull requests only). The backlog freeze is a step below.
+        env:
+          TESTS_RESULT: ${{ needs.tests.result }}
+          IDENTIFIERS_RESULT: ${{ needs.identifiers.result }}
+          TERRAFORM_RESULT: ${{ needs.terraform.result }}
+          ZIZMOR_RESULT: ${{ needs.zizmor.result }}
+          PRIVACY_SWEEP_RESULT: ${{ needs.privacy-sweep.result }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          THIS_REPO: ${{ github.repository }}
+        run: |
+          bad=0
+          [[ "$TESTS_RESULT" == success && "$TERRAFORM_RESULT" == success && "$ZIZMOR_RESULT" == success ]] || bad=1
+          if [[ "$EVENT_NAME" == pull_request && "$HEAD_REPO" != "$THIS_REPO" ]]; then
+            [[ "$IDENTIFIERS_RESULT" == success || "$IDENTIFIERS_RESULT" == skipped ]] || bad=1
+          else
+            [[ "$IDENTIFIERS_RESULT" == success ]] || bad=1
+          fi
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            [[ "$PRIVACY_SWEEP_RESULT" == success ]] || bad=1
+          else
+            [[ "$PRIVACY_SWEEP_RESULT" == success || "$PRIVACY_SWEEP_RESULT" == skipped ]] || bad=1
+          fi
+          if [[ "$bad" != 0 ]]; then
+            echo "Required jobs must succeed: tests=${TESTS_RESULT}, identifiers=${IDENTIFIERS_RESULT}, terraform=${TERRAFORM_RESULT}, zizmor=${ZIZMOR_RESULT}, privacy-sweep=${PRIVACY_SWEEP_RESULT} (event ${EVENT_NAME})"
+            exit 1
+          fi
+          echo "ci-success - all required jobs explicitly succeeded or were skipped where allowed"
+      # The Backlog.md board is retired: issues are the queue. A pull request may delete files under
+      # backlog/ or move them out, never add or change one there. Folded in here from its own job
+      # (a 5 s job that cost a runner start); it still fails ci-success on any offending file. Reads the
+      # file list from the API, so no pull request code is checked out.
       - name: Refuse additions and changes under backlog/
+        if: ${{ always() && github.event_name == 'pull_request' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -145,54 +191,3 @@ jobs:
             exit 1
           fi
           echo "No file under backlog/ is added or changed."
-
-  # zizmor fails a pull request on any finding (enforce); push runs upload SARIF instead.
-  zizmor:
-    permissions:
-      contents: read
-      security-events: write
-      actions: read
-    uses: rknightion/.github/.github/workflows/zizmor.yml@a6e7f83c8fd233841120fc14c0412124a445c306 # v1.35.0
-    with:
-      enforce: true
-
-  ci-success:
-    name: ci-success
-    runs-on: ubuntu-26.04
-    if: always()
-    needs: [tests, identifiers, terraform, privacy-sweep, backlog-freeze, zizmor]
-    steps:
-      - name: Require explicit success from every required job
-        # Named results fail closed for skipped or absent leaves; filtering a
-        # wildcard result list for failure/cancelled would accept those states.
-        # Accepted skips: identifiers on a fork pull request (no secret), and
-        # privacy-sweep and backlog-freeze off a pull request (they run on pull requests only).
-        env:
-          TESTS_RESULT: ${{ needs.tests.result }}
-          IDENTIFIERS_RESULT: ${{ needs.identifiers.result }}
-          TERRAFORM_RESULT: ${{ needs.terraform.result }}
-          ZIZMOR_RESULT: ${{ needs.zizmor.result }}
-          PRIVACY_SWEEP_RESULT: ${{ needs.privacy-sweep.result }}
-          BACKLOG_FREEZE_RESULT: ${{ needs.backlog-freeze.result }}
-          EVENT_NAME: ${{ github.event_name }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          THIS_REPO: ${{ github.repository }}
-        run: |
-          bad=0
-          [[ "$TESTS_RESULT" == success && "$TERRAFORM_RESULT" == success && "$ZIZMOR_RESULT" == success ]] || bad=1
-          if [[ "$EVENT_NAME" == pull_request && "$HEAD_REPO" != "$THIS_REPO" ]]; then
-            [[ "$IDENTIFIERS_RESULT" == success || "$IDENTIFIERS_RESULT" == skipped ]] || bad=1
-          else
-            [[ "$IDENTIFIERS_RESULT" == success ]] || bad=1
-          fi
-          if [[ "$EVENT_NAME" == pull_request ]]; then
-            [[ "$PRIVACY_SWEEP_RESULT" == success && "$BACKLOG_FREEZE_RESULT" == success ]] || bad=1
-          else
-            [[ "$PRIVACY_SWEEP_RESULT" == success || "$PRIVACY_SWEEP_RESULT" == skipped ]] || bad=1
-            [[ "$BACKLOG_FREEZE_RESULT" == success || "$BACKLOG_FREEZE_RESULT" == skipped ]] || bad=1
-          fi
-          if [[ "$bad" != 0 ]]; then
-            echo "Required jobs must succeed: tests=${TESTS_RESULT}, identifiers=${IDENTIFIERS_RESULT}, terraform=${TERRAFORM_RESULT}, zizmor=${ZIZMOR_RESULT}, privacy-sweep=${PRIVACY_SWEEP_RESULT}, backlog-freeze=${BACKLOG_FREEZE_RESULT} (event ${EVENT_NAME})"
-            exit 1
-          fi
-          echo "ci-success - all required jobs explicitly succeeded or were skipped where allowed"
