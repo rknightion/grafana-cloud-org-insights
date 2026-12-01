@@ -9,10 +9,13 @@ just as hard as mutual exclusion.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import unittest
+from unittest import mock
 
 from collector.emit import lock
+from tests import aws_stub
 
 
 class FakeS3:
@@ -226,6 +229,57 @@ class TestTTL(unittest.TestCase):
         for tier, deadline in (("t1", 900), ("t2", 3600), ("t3", 21600), ("t4", 900)):
             with self.subTest(tier=tier):
                 self.assertGreater(lock.ttl_for(deadline), deadline)
+
+
+class S3BackendTest(unittest.TestCase):
+    """The boto3 edge, exercised through botocore-shaped responses rather than a fake backend.
+
+    `FakeS3` above tests the decision logic. These pin the translation: a conditional create that
+    loses its race, an absent object, and an access failure that must not read as contention.
+    """
+
+    def install(self, client):
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(lock.awsio, "_CLIENTS", {}))
+        stack.enter_context(mock.patch.object(
+            lock.awsio, "_make_client",
+            lambda service, region, *, single_attempt: client))
+        return stack
+
+    def test_conditional_create_loses_its_race_with_precondition_failed(self):
+        client = aws_stub.StubClient()
+        client.seed("locks/t1.lock", "{}", bucket="bucket")
+        with self.install(client):
+            backend = lock.S3Backend("bucket", "eu-west-1")
+            with self.assertRaises(lock.PreconditionFailed):
+                backend.put_if_absent("locks/t1.lock", "{}")
+        self.assertEqual(client.calls[0]["IfNoneMatch"], "*")
+
+    def test_absent_object_is_none_and_present_returns_body_with_etag(self):
+        client = aws_stub.StubClient()
+        with self.install(client):
+            backend = lock.S3Backend("bucket", "eu-west-1")
+            self.assertIsNone(backend.get("locks/t1.lock"))
+            etag = backend.put_if_absent("locks/t1.lock", '{"holder":"a"}')
+            body, read_etag = backend.get("locks/t1.lock")
+        self.assertEqual(body, '{"holder":"a"}')
+        self.assertEqual(read_etag, etag)
+
+    def test_compare_and_delete_loses_its_race_without_deleting(self):
+        client = aws_stub.StubClient()
+        client.seed("locks/t1.lock", "{}", etag='"ours"', bucket="bucket")
+        with self.install(client):
+            backend = lock.S3Backend("bucket", "eu-west-1")
+            self.assertFalse(backend.delete_if_match("locks/t1.lock", '"someone-else"'))
+            self.assertTrue(backend.delete_if_match("locks/t1.lock", '"ours"'))
+
+    def test_access_denied_is_a_backend_failure_not_lock_contention(self):
+        client = aws_stub.StubClient()
+        client.fail("get_object", aws_stub.client_error("AccessDenied", "GetObject", 403))
+        with self.install(client):
+            backend = lock.S3Backend("bucket", "eu-west-1")
+            with self.assertRaises(lock.LockBackendFailed):
+                backend.get("locks/t1.lock")
 
 
 if __name__ == "__main__":

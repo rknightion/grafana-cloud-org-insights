@@ -51,7 +51,7 @@ def test_projected_count_public_boundary(tmp_path, capsys, caplog, status):
             edges.enter_context(mock.patch.object(scan, "gather_" + name, return_value=({}, [])))
         edges.enter_context(mock.patch.object(scan.label_risk_src, "probe_all", return_value={}))
         edges.enter_context(mock.patch.object(scan, "load_ratecard", return_value=None))
-        edges.enter_context(mock.patch.object(hydrate.subprocess, "run", return_value=SimpleNamespace(returncode=1)))
+        edges.enter_context(mock.patch.object(hydrate, "_load_latest", return_value=None))
         result = scan.run_t2(client_for(body, status), cfg_for())
     data = result["data"].get("irm_integrations", {})
     errors = result["meta"]["error_samples"]
@@ -212,16 +212,24 @@ def test_usage_assembly_does_not_hide_irm_read_failures(error):
         dashboards.assemble("usage", "infinity-uid")
 
 
-@pytest.mark.parametrize("stderr,expected", [
-    ('fatal error: An error occurred (404) when calling the HeadObject operation: Key "views/irm_integrations.json" does not exist', FileNotFoundError),
-    ('An error occurred (NoSuchKey) when calling the GetObject operation: missing', FileNotFoundError),
-    ('fatal error: An error occurred (403) when calling the HeadObject operation: Forbidden', RuntimeError),
-    ('Could not connect to the endpoint URL', RuntimeError),
-    ('An error occurred (NoSuchBucket) when calling the HeadObject operation: missing', RuntimeError),
+@pytest.mark.parametrize("failure,expected", [
+    (("NoSuchKey", "GetObject", 404), FileNotFoundError),
+    (("404", "GetObject", 404), FileNotFoundError),
+    (("AccessDenied", "GetObject", 403), RuntimeError),
+    (("NoSuchBucket", "GetObject", 404), RuntimeError),
+    ("transport", RuntimeError),
 ])
-def test_view_source_classifies_only_missing_object_as_absent(stderr, expected):
+def test_view_source_classifies_only_missing_object_as_absent(failure, expected):
+    from botocore.exceptions import EndpointConnectionError
     from collector.dashboards import build
+    from tests import aws_stub
+    error = (EndpointConnectionError(endpoint_url="https://synthetic.invalid")
+             if failure == "transport" else aws_stub.client_error(*failure))
+    client = aws_stub.StubClient()
+    client.fail("get_object", error)
     with mock.patch.object(build, "VIEWS_DIR", ""), mock.patch.object(build, "BUCKET", "synthetic"), \
-            mock.patch.object(build.subprocess, "run", return_value=SimpleNamespace(returncode=1, stderr=stderr)), \
+            mock.patch.object(build.awsio, "_CLIENTS", {}), \
+            mock.patch.object(build.awsio, "_make_client",
+                              lambda service, region, *, single_attempt: client), \
             pytest.raises(expected):
         build.read_view("irm_integrations")

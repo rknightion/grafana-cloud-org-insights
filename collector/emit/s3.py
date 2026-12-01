@@ -7,8 +7,8 @@ Two prefixes with different lifecycles and different readers (SPEC §5.3, §8):
   user is scoped to `views/` only.
 - `views/<name>.json` - pre-shaped tables the dashboards render directly. No lifecycle expiry.
 
-Uses the `aws` CLI rather than boto3, to keep the collector dependency-free. The CLI is present in the
-container image and on the ECS task.
+Writes go through `collector.awsio`, the collector's one boto3 boundary. The body is a bounded local
+file, so a 30 MB scan is streamed from disk rather than held as a second in-memory copy.
 """
 
 from __future__ import annotations
@@ -18,13 +18,12 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any, Mapping
 
+from collector import awsio, outcome_events
 from collector.emit.carry import MAX_FUTURE_SKEW
-from collector import outcome_events
 
 # Required, with NO default. A hardcoded bucket name means the task writes somewhere its own IAM role
 # has no permission for, which surfaces as an AccessDenied that reads like a broken policy and is
@@ -45,13 +44,11 @@ def _put(local: Path, key: str, bucket: str, dry_run: bool) -> str:
     uri = f"s3://{bucket}/{key}"
     if dry_run:
         return f"DRY-RUN {uri}"
-    proc = subprocess.run(
-        ["aws", "s3", "cp", str(local), uri, "--region", REGION, "--only-show-errors"],
-        capture_output=True,
-        text=True,
-    )
-    if proc.returncode != 0:
-        raise S3WriteFailed(f"{uri}: {proc.stderr.strip()}")
+    try:
+        awsio.put_object(bucket, key, local, region=REGION,
+                         content_type="application/json")
+    except awsio.AwsError as exc:
+        raise S3WriteFailed(f"{uri}: {exc}") from exc
     return uri
 
 

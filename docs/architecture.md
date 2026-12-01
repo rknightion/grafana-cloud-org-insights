@@ -1,6 +1,8 @@
 # Architecture
 
-One stdlib-only image runs on ECS Fargate, started by EventBridge Scheduler. The module defaults to
+One image runs on ECS Fargate, started by EventBridge Scheduler. Its only third-party runtime
+dependency is boto3, installed from the hash-pinned `requirements.txt`; every S3, SSM and CloudWatch
+Logs call goes through `collector/awsio.py`, and the image contains no AWS CLI. The module defaults to
 ARM64; public images support ARM64 and AMD64, and a consumer must match its image to the task architecture. Every tier has its own task definition, because Scheduler does not support container overrides.
 
 ## Scan tiers

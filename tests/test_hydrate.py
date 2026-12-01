@@ -26,6 +26,7 @@ from unittest import mock
 from collector.coverage import Coverage
 from collector.emit import guard, hydrate
 from collector.pillars import compose
+from tests import aws_stub
 from tests.combinatorics import subsets_up_to
 
 NOW = dt.datetime(2026, 8, 19, 20, 0, tzinfo=dt.timezone.utc)
@@ -859,6 +860,35 @@ class ViewInputsAreDerivedNotAssumed(unittest.TestCase):
         for view in hydrate.VIEW_INPUTS:
             with self.subTest(view=view):
                 self.assertIn(view, produced)
+
+
+class LoadLatestBoundaryTest(unittest.TestCase):
+    """A tier with no reachable `latest.json` is a normal fresh deployment, not an error."""
+
+    def install(self, client):
+        stack = mock.patch.object(hydrate.awsio, "_CLIENTS", {})
+        stack.start()
+        self.addCleanup(stack.stop)
+        factory = mock.patch.object(
+            hydrate.awsio, "_make_client",
+            lambda service, region, *, single_attempt: client)
+        factory.start()
+        self.addCleanup(factory.stop)
+
+    def test_a_missing_or_unreadable_object_is_none(self):
+        for error in (aws_stub.client_error("NoSuchKey", "GetObject", 404),
+                      aws_stub.client_error("AccessDenied", "GetObject", 403)):
+            with self.subTest(error=str(error)):
+                client = aws_stub.StubClient()
+                client.fail("get_object", error)
+                self.install(client)
+                self.assertIsNone(hydrate._load_latest("t2", "bucket"))
+
+    def test_a_present_object_is_parsed(self):
+        client = aws_stub.StubClient()
+        client.seed("scans/t2/latest.json", json.dumps({"meta": {"tier": "t2"}}), bucket="bucket")
+        self.install(client)
+        self.assertEqual(hydrate._load_latest("t2", "bucket"), {"meta": {"tier": "t2"}})
 
 
 if __name__ == "__main__":

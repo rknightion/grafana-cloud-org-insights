@@ -27,20 +27,18 @@ import argparse
 import datetime as dt
 import json
 import os
-import subprocess
 import sys
 import urllib.parse
 import urllib.request
 from typing import Any, Iterable
 
-from collector import config, ratecard, outcome_events, runtime_identity
+from collector import awsio, config, credentials, ratecard, outcome_events, runtime_identity
 from collector.coverage import FAILURE_ABORT_RATIO, Coverage
 from collector.emit import (carry, diff, gapstate, guard, hydrate, lock as scanlock, loki, mimir,
                             s3 as s3emit)
 from collector.httpclient import ReadOnlyClient
 from collector.resolver import InstanceResolver
 from collector.pillars import ai as ai_pillar, compose, findings as findings_mod
-from collector import credentials
 from collector.provision import PRODUCT_READS_ENV, parse_product_reads
 from collector.sources import plugin_catalog
 from collector.sources import adaptive_logs as adaptive_logs_src
@@ -76,6 +74,9 @@ from collector.sources import usage_insights, dataplane, gcom
 
 TIERS = ("t1", "t2", "t3", "t4")
 RATECARD_KEY = "config/ratecard.csv"
+# The card is a small CSV. A bound keeps a misconfigured key from pulling an arbitrarily large
+# object into a Fargate task's memory.
+MAX_RATECARD_BYTES = 8 * 1024 * 1024
 # D-LBL12: only label_inventory health uses this floor; shared coverage stays at 0.10 failures.
 LABEL_INVENTORY_FLOOR = 0.80
 # Concrete exception names on the public gcom/data-plane accounting paths, plus a residual
@@ -171,44 +172,20 @@ def _verified_ecs_runtime() -> bool:
     return runtime_identity.verified_ecs_runtime()
 
 
-def load_ratecard(
-    *, bucket: str = s3emit.BUCKET, runner: Any = subprocess.run
-) -> ratecard.RateCard | None:
+def load_ratecard(*, bucket: str = s3emit.BUCKET) -> ratecard.RateCard | None:
     """Load the deployment's optional card, distinguishing absence from an unreadable object."""
     uri = f"s3://{bucket}/{RATECARD_KEY}"
     try:
-        head = runner(
-            ["aws", "s3api", "head-object", "--bucket", bucket, "--key", RATECARD_KEY,
-             "--region", s3emit.REGION],
-            capture_output=True, text=True, timeout=30,
-        )
-    except subprocess.TimeoutExpired as exc:
+        fetched = awsio.get_object(bucket, RATECARD_KEY, region=s3emit.REGION,
+                                   max_bytes=MAX_RATECARD_BYTES)
+    except awsio.NotFound:
+        return None
+    except awsio.AwsError as exc:
         raise RateCardReadFailed(
-            f"{uri}: head-object timed out after {exc.timeout}s"
+            f"{uri}: could not read the configured rate card: {exc}"
         ) from exc
-    except OSError as exc:
-        raise RateCardReadFailed(f"{uri}: could not run head-object: {exc}") from exc
-    if head.returncode != 0:
-        error = (head.stderr or "").strip()
-        if any(marker in error for marker in ("(404)", "NoSuchKey", "Not Found")):
-            return None
-        raise RateCardReadFailed(
-            f"{uri}: could not determine whether the rate card exists: {error}"
-        )
-
     try:
-        fetched = runner(
-            ["aws", "s3", "cp", uri, "-", "--region", s3emit.REGION, "--only-show-errors"],
-            capture_output=True, text=True, timeout=60,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise RateCardReadFailed(f"{uri}: read timed out after {exc.timeout}s") from exc
-    except OSError as exc:
-        raise RateCardReadFailed(f"{uri}: could not run read: {exc}") from exc
-    if fetched.returncode != 0:
-        raise RateCardReadFailed(f"{uri}: {(fetched.stderr or '').strip()}")
-    try:
-        return ratecard.loads(fetched.stdout)
+        return ratecard.loads(fetched.body.decode())
     except ratecard.InvalidRateCard as exc:
         raise ratecard.InvalidRateCard(f"{uri}: {exc}") from exc
 

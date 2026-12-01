@@ -51,7 +51,7 @@ def scan_edges(stacks, policy="library-panels"):
             {slug: {"limits": {"available": True}, "change_requests": {"available": True}} for slug in records}, [])))
         edges.enter_context(mock.patch.object(scan.label_risk_src, "probe_all", return_value=records))
         edges.enter_context(mock.patch.object(scan, "load_ratecard", return_value=None))
-        edges.enter_context(mock.patch.object(hydrate.subprocess, "run", return_value=SimpleNamespace(returncode=1)))
+        edges.enter_context(mock.patch.object(hydrate, "_load_latest", return_value=None))
         yield store, inventory
 
 

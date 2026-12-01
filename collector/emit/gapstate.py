@@ -25,37 +25,39 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import subprocess
-import tempfile
-from pathlib import Path
-from typing import Any, Callable, Collection, Mapping
+from typing import Any, Collection, Mapping
 
+from collector import awsio
 from collector.emit import s3 as s3emit
 
 KEY = "state/credential-gaps.json"
 
 
-def _read(bucket: str, runner: Callable[..., Any]) -> dict[str, Any]:
-    proc = runner(["aws", "s3", "cp", f"s3://{bucket}/{KEY}", "-", "--region", s3emit.REGION],
-                  capture_output=True, text=True)
-    if proc.returncode != 0:
+def _read(bucket: str) -> dict[str, Any]:
+    """Stamps on disk, or `{}` for anything unreadable. A first run has no object, and losing this
+    history only re-stamps gaps: it must never fail the scan that observes them."""
+    try:
+        fetched = awsio.get_object(bucket, KEY, region=s3emit.REGION)
+    except awsio.AwsError:
         return {}
     try:
-        body = json.loads(proc.stdout or "{}")
+        body = json.loads(fetched.body or b"{}")
     except ValueError:
         return {}
     seen = body.get("first_seen")
     return seen if isinstance(seen, dict) else {}
 
 
-def _write(state: Mapping[str, str], bucket: str, runner: Callable[..., Any]) -> None:
+def _write(state: Mapping[str, str], bucket: str) -> None:
     payload = {"_note": "when each stack's credential gap was first observed; see emit/gapstate.py",
                "first_seen": dict(state)}
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "gaps.json"
-        path.write_text(json.dumps(payload, indent=1, sort_keys=True))
-        runner(["aws", "s3", "cp", str(path), f"s3://{bucket}/{KEY}", "--region", s3emit.REGION,
-                "--only-show-errors"], capture_output=True, text=True)
+    try:
+        awsio.put_object(bucket, KEY, json.dumps(payload, indent=1, sort_keys=True).encode(),
+                         region=s3emit.REGION, content_type="application/json")
+    except awsio.AwsError:
+        # Same contract as the previous writer: a failed side write never withholds a scan. The
+        # observation itself is still emitted; only the first-seen history is skipped.
+        return
 
 
 def merge(previous: Mapping[str, str], missing: Collection[str],
@@ -89,10 +91,10 @@ def oldest_age_seconds(state: Mapping[str, str], now: dt.datetime | None = None)
     return max(ages) if ages else None
 
 
-def load(*, bucket: str = s3emit.BUCKET, runner: Callable[..., Any] = subprocess.run) -> dict[str, str]:
+def load(*, bucket: str = s3emit.BUCKET) -> dict[str, str]:
     """Read the stamps without writing. For a tier that HYDRATES the Assistant input rather than
     gathering it: it must be able to report an age, and it must not stamp gaps it did not observe."""
-    return _read(bucket, runner)
+    return _read(bucket)
 
 
 def update(
@@ -101,10 +103,9 @@ def update(
     bucket: str = s3emit.BUCKET,
     now: dt.datetime | None = None,
     dry_run: bool = False,
-    runner: Callable[..., Any] = subprocess.run,
 ) -> dict[str, str]:
     """Read, merge, write. Returns the merged state; a dry run computes it and writes nothing."""
-    state = merge(_read(bucket, runner), missing, now)
+    state = merge(_read(bucket), missing, now)
     if not dry_run:
-        _write(state, bucket, runner)
+        _write(state, bucket)
     return state

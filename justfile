@@ -4,10 +4,11 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 default:
     @just --list
 
-# create a repo-local virtualenv and install the pinned pytest test runner (idempotent)
+# create a repo-local virtualenv and install the pinned runtime and test dependencies (idempotent)
 setup:
     python3 -m venv .venv
     .venv/bin/pip install --disable-pip-version-check --quiet pytest==9.1.1
+    .venv/bin/pip install --disable-pip-version-check --quiet --require-hashes -r requirements.txt
 
 # format the justfile itself (this repo has no Python formatter - it ships zero third-party deps)
 [group('check')]
@@ -19,18 +20,60 @@ fmt:
 fmt-check:
     just --fmt --check
 
-# refuse a stray Python dependency file - this collector is stdlib-only by design
+# refuse a second Python dependency file, and refuse any runtime pin without a hash
 [group('check')]
 [script('bash')]
 lint:
-    for f in requirements.txt requirements-dev.txt pyproject.toml Pipfile poetry.lock; do
+    for f in requirements-dev.txt pyproject.toml Pipfile poetry.lock setup.py setup.cfg; do
       if [ -e "$f" ]; then
-        echo "error: $f exists - this project ships a stdlib-only collector; the container image" >&2
-        echo "error: installs nothing. Adding a dependency needs a Dockerfile change and a review." >&2
+        echo "error: $f exists - the collector has one dependency file, requirements.txt." >&2
+        echo "error: adding a package means a reviewed, hash-pinned line there and an image rebuild." >&2
         exit 1
       fi
     done
-    echo "no dependency files present"
+    for f in requirements*.txt; do
+      [ -e "$f" ] || continue
+      if [ "$f" != "requirements.txt" ]; then
+        echo "error: $f exists - only requirements.txt is allowed." >&2
+        exit 1
+      fi
+    done
+    if [ ! -f requirements.txt ]; then
+      echo "error: requirements.txt is missing - the collector image installs boto3 from it." >&2
+      exit 1
+    fi
+    python3 - <<'PY'
+    import pathlib
+    import re
+    import sys
+
+    entries = 0
+    current_has_hash = False
+    for raw in pathlib.Path("requirements.txt").read_text().splitlines():
+        if raw.lstrip().startswith("#"):
+            continue
+        line = raw.strip().rstrip("\\").strip()
+        if not line:
+            continue
+        if line.startswith("--hash="):
+            if entries == 0:
+                sys.exit("error: requirements.txt has a hash with no requirement above it")
+            if not re.fullmatch(r"--hash=sha256:[0-9a-f]{64}", line):
+                sys.exit(f"error: requirements.txt has a malformed hash: {line}")
+            current_has_hash = True
+            continue
+        if entries and not current_has_hash:
+            sys.exit("error: every requirements.txt pin needs at least one --hash=sha256 line")
+        if not re.fullmatch(r"[A-Za-z0-9_.\-\[\]]+==[^\s;]+", line):
+            sys.exit(f"error: requirements.txt pin is not exact (==): {line}")
+        entries += 1
+        current_has_hash = False
+    if not entries:
+        sys.exit("error: requirements.txt has no pinned requirements")
+    if not current_has_hash:
+        sys.exit("error: the last requirements.txt pin has no hash")
+    print(f"requirements.txt: {entries} pins, every one hash-pinned")
+    PY
 
 # run pytest offline, terminating its process tree above 2 GiB RSS or 9 minutes
 [group('check')]

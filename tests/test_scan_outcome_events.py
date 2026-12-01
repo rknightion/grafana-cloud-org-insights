@@ -80,23 +80,22 @@ def test_recorder_failure_does_not_replace_original_scan_exception():
 
 @pytest.mark.parametrize('inventory', [[], [{'id': 1, 'slug': 'synthetic', 'orgId': 1, 'status': 'paused'}]])
 def test_full_t1_scan_produces_records_at_actual_network_and_publisher_boundaries(inventory):
-    """Real source, composer, orchestration and serialization; fake only HTTP/AWS process I/O."""
-    import pathlib
-    import subprocess
+    """Real source, composer, orchestration and serialization; fake only HTTP and the AWS boundary."""
     uploaded = {}
     stderr = io.StringIO()
     def transport(request, timeout):
         body = {'items': inventory if request.full_url.split('?')[0].endswith('/instances') else []}
         return Response(200, json.dumps(body).encode(), request.full_url)
-    def cli(argv, **kwargs):
-        if argv[1:3] == ['s3', 'cp'] and argv[3].endswith('/scans/t3/latest.json'):
+    def get_object(bucket, key, **kwargs):
+        if key == 'scans/t3/latest.json':
             body = {'meta': {'generated_at': outcome_events.utcnow().isoformat()},
                     'data': {'dataplane': {'synthetic': {}}}}
-            return subprocess.CompletedProcess(argv, 0, json.dumps(body), '')
-        if argv[1:3] == ['s3', 'cp'] and not argv[3].startswith('s3://'):
-            uploaded[argv[4]] = pathlib.Path(argv[3]).read_bytes()
-            return subprocess.CompletedProcess(argv, 0, '', '')
-        return subprocess.CompletedProcess(argv, 1, '', 'NoSuchKey (404)')
+            return scan.awsio.Fetched(json.dumps(body).encode(), etag='"latest"')
+        raise scan.awsio.NotFound('GetObject', code='NoSuchKey', status=404)
+    def put_object(bucket, key, body, **kwargs):
+        data = body.read_bytes() if hasattr(body, 'read_bytes') else (body.read() if hasattr(body, 'read') else body)
+        uploaded[f's3://{bucket}/{key}'] = data
+        return '"etag"'
     def http(request, **kwargs):
         response = mock.MagicMock()
         if request == 'http://169.254.170.2/v4/fixture':
@@ -106,9 +105,8 @@ def test_full_t1_scan_produces_records_at_actual_network_and_publisher_boundarie
         return response
     with (mock.patch.dict('os.environ', {'GCINSIGHT_OUTCOME_OBSERVER_ENABLED': '1',
                                         'ECS_CONTAINER_METADATA_URI_V4': 'http://169.254.170.2/v4/fixture'}),
-          mock.patch('subprocess.run', side_effect=cli),
-          mock.patch.dict(scan.load_ratecard.__kwdefaults__, {'runner': cli}),
-          mock.patch.dict(scan.gapstate.load.__kwdefaults__, {'runner': cli}),
+          mock.patch.object(scan.awsio, 'get_object', side_effect=get_object),
+          mock.patch.object(scan.awsio, 'put_object', side_effect=put_object),
           mock.patch('urllib.request.urlopen', side_effect=http),
           contextlib.redirect_stderr(stderr)):
         result = scan.run(ReadOnlyClient(transport=transport, max_attempts=1), cfg(), SimpleNamespace(out=None))

@@ -685,25 +685,24 @@ class LabelInventoryFloorPublicationTest(unittest.TestCase):
         real_probe = scan.label_inventory_src.probe_all
         real_detail = scan.gcom.fetch_all_stack_detail
         real_gap_update = scan.gapstate.update
-        real_gap_load = scan.gapstate.load
         gap_before = {"floor-4": "2026-10-01T00:00:00+00:00"}
         gap_store = {"first_seen": dict(gap_before)}
         gap_updates, gap_writes = [], []
 
-        def gap_runner(command, **kwargs):
-            # The real helper/update/read/merge/write all execute, with only the AWS process
-            # replaced. A non-dry-run side update is an observable persistent write here.
-            if command[3] == f"s3://{scan.s3emit.BUCKET}/{scan.gapstate.KEY}":
-                return SimpleNamespace(returncode=0, stdout=json.dumps(gap_store))
-            payload = json.loads(pathlib.Path(command[3]).read_text())
+        def gap_get(bucket, key, **kwargs):
+            assert key == scan.gapstate.KEY, key
+            return scan.awsio.Fetched(json.dumps(gap_store).encode(), etag='"gap"')
+
+        def gap_put(bucket, key, body, **kwargs):
+            payload = json.loads(body)
             gap_writes.append(payload)
             gap_store.clear()
             gap_store.update(payload)
-            return SimpleNamespace(returncode=0, stdout="")
+            return '"gap"'
 
         def update_gaps(*args, **kwargs):
             gap_updates.append(kwargs)
-            return real_gap_update(*args, runner=gap_runner, **kwargs)
+            return real_gap_update(*args, **kwargs)
 
         def detail_with_primary_fault(client, cfg, selected, coverage, **kwargs):
             result = real_detail(client, cfg, selected, coverage, **kwargs)
@@ -785,8 +784,8 @@ class LabelInventoryFloorPublicationTest(unittest.TestCase):
                  for i, s in enumerate(stacks)}, [])))
             patches.enter_context(mock.patch.object(scan, "load_ratecard", return_value=None))
             patches.enter_context(mock.patch.object(scan.gapstate, "update", side_effect=update_gaps))
-            patches.enter_context(mock.patch.object(scan.gapstate, "load", side_effect=lambda **kw:
-                real_gap_load(runner=gap_runner, **kw)))
+            patches.enter_context(mock.patch.object(scan.awsio, "get_object", side_effect=gap_get))
+            patches.enter_context(mock.patch.object(scan.awsio, "put_object", side_effect=gap_put))
             patches.enter_context(mock.patch.object(hydrate, "hydrate", side_effect=lambda *a, **kw:
                 real_hydrate(*a, loader=lambda *_: None, **kw)))
             patches.enter_context(mock.patch.object(scan.compose, "build_all", side_effect=capture_compose))
@@ -1857,78 +1856,74 @@ class T1OrgMembershipSourceHealthTest(unittest.TestCase):
 
 
 class RateCardLoadingTest(unittest.TestCase):
-    def test_rate_card_existence_process_failure_is_a_domain_error(self):
-        def runner(_cmd, **_kwargs):
-            raise OSError("aws executable unavailable")
+    def test_rate_card_read_failure_is_a_domain_error(self):
+        from tests import aws_stub
+        client = aws_stub.StubClient()
+        client.fail("get_object", aws_stub.client_error("AccessDenied", "GetObject", 403))
 
-        with self.assertRaisesRegex(
-            scan.RateCardReadFailed,
-            r"s3://deployment-bucket/config/ratecard.csv:.*aws executable unavailable",
-        ):
-            scan.load_ratecard(bucket="deployment-bucket", runner=runner)
+        with mock.patch.object(scan.awsio, "_CLIENTS", {}), \
+                mock.patch.object(scan.awsio, "_make_client",
+                                  lambda service, region, *, single_attempt: client):
+            with self.assertRaisesRegex(
+                scan.RateCardReadFailed,
+                r"s3://deployment-bucket/config/ratecard.csv:.*AccessDenied",
+            ) as caught:
+                scan.load_ratecard(bucket="deployment-bucket")
+        self.assertNotIn("synthetic provider prose", str(caught.exception))
 
-    def test_rate_card_download_process_failure_is_a_domain_error(self):
-        calls = 0
+    def test_rate_card_transport_failure_is_a_domain_error(self):
+        from botocore.exceptions import EndpointConnectionError
+        from tests import aws_stub
+        client = aws_stub.StubClient()
+        client.fail("get_object", EndpointConnectionError(endpoint_url="https://synthetic.invalid"))
 
-        def runner(_cmd, **_kwargs):
-            nonlocal calls
-            calls += 1
-            if calls == 1:
-                return SimpleNamespace(returncode=0, stdout="{}", stderr="")
-            raise OSError("aws process could not start")
+        with mock.patch.object(scan.awsio, "_CLIENTS", {}), \
+                mock.patch.object(scan.awsio, "_make_client",
+                                  lambda service, region, *, single_attempt: client):
+            with self.assertRaisesRegex(
+                scan.RateCardReadFailed,
+                r"s3://deployment-bucket/config/ratecard.csv:.*transport error",
+            ):
+                scan.load_ratecard(bucket="deployment-bucket")
 
-        with self.assertRaisesRegex(
-            scan.RateCardReadFailed,
-            r"s3://deployment-bucket/config/ratecard.csv:.*aws process could not start",
-        ):
-            scan.load_ratecard(bucket="deployment-bucket", runner=runner)
-
-    def test_rate_card_existence_check_has_a_finite_timeout(self):
-        def runner(_cmd, **kwargs):
-            raise subprocess.TimeoutExpired("aws", kwargs.get("timeout"))
-
-        with self.assertRaisesRegex(scan.RateCardReadFailed, "head-object timed out"):
-            scan.load_ratecard(bucket="deployment-bucket", runner=runner)
-
-    def test_rate_card_download_has_a_finite_timeout(self):
-        calls = 0
-
-        def runner(_cmd, **kwargs):
-            nonlocal calls
-            calls += 1
-            if calls == 1:
-                return SimpleNamespace(returncode=0, stdout="{}", stderr="")
-            raise subprocess.TimeoutExpired("aws", kwargs.get("timeout"))
-
-        with self.assertRaisesRegex(scan.RateCardReadFailed, "read timed out"):
-            scan.load_ratecard(bucket="deployment-bucket", runner=runner)
+    def test_an_oversized_card_is_refused_rather_than_read_into_memory(self):
+        from tests import aws_stub
+        client = aws_stub.StubClient()
+        client.seed(scan.RATECARD_KEY,
+                    "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
+                    "metrics_series,3.37,1000,series,0,USD,month,base_rate_only,test\n",
+                    bucket="deployment-bucket")
+        with mock.patch.object(scan, "MAX_RATECARD_BYTES", 8), \
+                mock.patch.object(scan.awsio, "_CLIENTS", {}), \
+                mock.patch.object(scan.awsio, "_make_client",
+                                  lambda service, region, *, single_attempt: client):
+            with self.assertRaisesRegex(scan.RateCardReadFailed, "ResponseTooLarge"):
+                scan.load_ratecard(bucket="deployment-bucket")
 
     def test_an_absent_optional_card_loads_as_none(self):
-        calls = []
+        from tests import aws_stub
+        client = aws_stub.StubClient()
 
-        def runner(cmd, **kwargs):
-            calls.append(cmd)
-            return SimpleNamespace(
-                returncode=255, stdout="",
-                stderr="An error occurred (404) when calling the HeadObject operation: Not Found",
-            )
-
-        self.assertIsNone(scan.load_ratecard(bucket="deployment-bucket", runner=runner))
-        self.assertIn("deployment-bucket", calls[0])
-        self.assertIn("config/ratecard.csv", calls[0])
+        with mock.patch.object(scan.awsio, "_CLIENTS", {}), \
+                mock.patch.object(scan.awsio, "_make_client",
+                                  lambda service, region, *, single_attempt: client):
+            self.assertIsNone(scan.load_ratecard(bucket="deployment-bucket"))
+        call = client.calls[0]
+        self.assertEqual(call["Bucket"], "deployment-bucket")
+        self.assertEqual(call["Key"], "config/ratecard.csv")
 
     def test_a_present_card_is_parsed_by_the_strict_loader(self):
-        responses = iter([
-            SimpleNamespace(returncode=0, stdout="{}", stderr=""),
-            SimpleNamespace(
-                returncode=0,
-                stdout=("dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
-                        "metrics_series,3.37,1000,series,0,USD,month,base_rate_only,test\n"),
-                stderr="",
-            ),
-        ])
+        from tests import aws_stub
+        client = aws_stub.StubClient()
+        client.seed(scan.RATECARD_KEY,
+                    "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
+                    "metrics_series,3.37,1000,series,0,USD,month,base_rate_only,test\n",
+                    bucket="deployment-bucket")
 
-        card = scan.load_ratecard(bucket="deployment-bucket", runner=lambda *_a, **_kw: next(responses))
+        with mock.patch.object(scan.awsio, "_CLIENTS", {}), \
+                mock.patch.object(scan.awsio, "_make_client",
+                                  lambda service, region, *, single_attempt: client):
+            card = scan.load_ratecard(bucket="deployment-bucket")
 
         self.assertEqual(card.currency, "USD")
         self.assertEqual(card.price("metrics_series", 2000), 6.74)

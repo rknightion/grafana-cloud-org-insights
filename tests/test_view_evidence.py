@@ -249,7 +249,7 @@ def test_real_t3_runner_transports_fresh_inventory_not_source_object_timestamps(
     upstream = inventory_body([{**X, "createdAt": "2000-01-01T00:00:00Z", "updatedAt": "2001-01-01T00:00:00Z", "description": PRIVATE}])
     with (mock.patch.object(scan.dataplane, "probe_all", return_value={}),
           mock.patch.object(hydrate, "_load_latest", return_value=None),
-          mock.patch.object(hydrate.subprocess, "run", return_value=SimpleNamespace(returncode=1)),
+          mock.patch.object(hydrate, "_load_latest", return_value=None),
           mock.patch.object(scan, "load_ratecard", return_value=None),
           mock.patch.object(scan, "assistant_gaps", return_value={})):
         result = scan.run_t3(client_for(upstream), cfg_for("t3"))

@@ -32,8 +32,11 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import subprocess
 from typing import Any, Mapping, NamedTuple, Sequence
+
+from collector import awsio
+
+REGION = "eu-west-1"
 
 TARGET_INTERVAL = dt.timedelta(days=7)
 # A baseline closer than this cannot answer "what changed this week".
@@ -90,25 +93,18 @@ class NoBaseline(RuntimeError):
 
 def list_scans(tier: str, *, bucket: str) -> list[tuple[str, dt.datetime]]:
     """Every timestamped scan for a tier, newest first. `latest.json` is excluded - it is a duplicate."""
-    proc = subprocess.run(
-        ["aws", "s3", "ls", f"s3://{bucket}/scans/{tier}/", "--region", "eu-west-1"],
-        capture_output=True, text=True,
-    )
-    if proc.returncode != 0:
-        raise NoBaseline(f"cannot list scans/{tier}/: {proc.stderr.strip()}")
+    try:
+        keys = awsio.list_prefix(bucket, f"scans/{tier}/", region=REGION)
+    except awsio.AwsError as exc:
+        raise NoBaseline(f"cannot list scans/{tier}/: {exc}") from exc
     out: list[tuple[str, dt.datetime]] = []
-    for line in proc.stdout.splitlines():
-        parts = line.split()
-        if not parts:
-            continue
-        name = parts[-1]
+    for key in keys:
+        name = key.rsplit("/", 1)[-1]
         if not name.endswith(".json") or name == "latest.json":
             continue
-        stamp = parse_key_timestamp(name)
+        stamp = parse_key_timestamp(key)
         if stamp:
-            # `aws s3 ls <prefix>/` prints the object NAME, not the full key. Returning it bare makes
-            # load_scan look at the bucket root and 404.
-            out.append((f"scans/{tier}/{name}", stamp))
+            out.append((key, stamp))
     return sorted(out, key=lambda pair: pair[1], reverse=True)
 
 
@@ -160,13 +156,11 @@ def select_baseline(
 
 
 def load_scan(key: str, *, bucket: str) -> dict[str, Any]:
-    proc = subprocess.run(
-        ["aws", "s3", "cp", f"s3://{bucket}/{key}", "-", "--region", "eu-west-1"],
-        capture_output=True, text=True,
-    )
-    if proc.returncode != 0:
-        raise NoBaseline(f"cannot read {key}: {proc.stderr.strip()}")
-    return json.loads(proc.stdout)
+    try:
+        fetched = awsio.get_object(bucket, key, region=REGION)
+    except awsio.AwsError as exc:
+        raise NoBaseline(f"cannot read {key}: {exc}") from exc
+    return json.loads(fetched.body)
 
 
 def summarise(scan: Mapping[str, Any]) -> dict[str, float]:

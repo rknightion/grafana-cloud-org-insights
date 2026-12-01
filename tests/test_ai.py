@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 import unittest
+from unittest import mock
 
 from collector import provision as prov
 from collector.coverage import Coverage
@@ -487,22 +488,16 @@ class GapStateTest(unittest.TestCase):
             gapstate.oldest_age_seconds({"a": "2026-08-19T12:00:00"}, NOW), 86400.0)
 
     def test_a_dry_run_computes_the_state_and_writes_nothing(self):
-        calls: list[list[str]] = []
-
-        class Proc:
-            returncode = 1
-            stdout = ""
-            stderr = ""
-
-        def runner(cmd, **kw):
-            calls.append(cmd)
-            return Proc()
-
-        state = gapstate.update(["a"], bucket="b", now=NOW, dry_run=True, runner=runner)
+        from tests import aws_stub
+        from collector import awsio
+        client = aws_stub.StubClient()
+        with mock.patch.object(awsio, "_CLIENTS", {}), \
+                mock.patch.object(awsio, "_make_client",
+                                  lambda service, region, *, single_attempt: client):
+            state = gapstate.update(["a"], bucket="b", now=NOW, dry_run=True)
         self.assertEqual(list(state), ["a"])
-        self.assertEqual(len(calls), 1)
-        self.assertIn("cp", calls[0])
-        self.assertNotIn("--only-show-errors", calls[0])
+        self.assertEqual([c["operation"] for c in client.calls], ["GetObject"])
+        self.assertEqual(client.calls[0]["Key"], gapstate.KEY)
 
 
 class ThresholdProvenanceTest(unittest.TestCase):

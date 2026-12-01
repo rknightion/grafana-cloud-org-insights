@@ -1,51 +1,43 @@
-# Collector image (PLAN 7.1).
+# Collector image.
 #
 # Two deliberate properties, both load-bearing:
 #
-#   1. NO PYTHON DEPENDENCIES. There is no requirements.txt and no pip install step, because the
-#      collector has no third-party imports at all - `emit/mimir.py` hand-rolls protobuf and snappy
-#      rather than pulling them in. So there is nothing to pin, nothing to audit and no supply chain.
-#      If a future change adds an import, this image is where it becomes visible: the build keeps
-#      working and the task fails at runtime, so `--dry-run` parity (below) is the gate that catches it.
+#   1. ONE HASH-PINNED DEPENDENCY TREE. boto3 (with botocore and its transitive pins) is the only
+#      third-party runtime import, and `requirements.txt` is the only dependency file. The image
+#      installs it with `--require-hashes --no-deps`, so every version and every wheel hash is
+#      explicit and auditable. There is no second package manager, no pip in the final image, and no
+#      unpinned resolution at build time. `emit/mimir.py` still hand-rolls protobuf and snappy rather
+#      than adding another dependency.
 #
-#   2. The AWS CLI *is* a dependency, and a real one. `emit/s3.py`, `emit/lock.py`, `emit/carry.py`
-#      and `emit/diff.py` shell out to `aws` rather than importing boto3 - that is what keeps
-#      property 1 true. An image without it starts fine and then fails on the first S3 write.
+#   2. THERE IS NO AWS CLI. Every S3, SSM and CloudWatch Logs call goes through `collector/awsio.py`,
+#      the one boto3 boundary. This removed the previous CLI installer stage, and with it the
+#      arch-specific zip download and the runtime dependency on `aws` being on PATH. An image that
+#      lost the dependency fails at the first S3 read, which is why `--dry-run` parity below is the
+#      gate that catches it.
 #
 # Build for the platform the task runs on. Fargate ARM64 is ~20% cheaper than x86 for identical work
 # and the collector is pure Python, so there is no reason to pay for x86:
 #
 #   docker build --platform linux/arm64 -t gcinsight:dev .
 #
-# Local-parity check, which is the actual acceptance test for this image:
+# Local-parity check, which is the actual acceptance test for this image. Run it as the runtime user
+# and prove both that boto3 imports and that `aws` is gone:
 #
-#   docker run --rm -e GCINSIGHT_READ_TOKEN -e AWS_* gcinsight:dev --tier t1 --dry-run
+#   docker run --rm --user collector -e GCINSIGHT_READ_TOKEN -e AWS_* gcinsight:dev --tier t1 --dry-run
+#   docker run --rm --user collector --entrypoint python3 gcinsight:dev -c "import boto3"
+#   docker run --rm --entrypoint /usr/bin/aws gcinsight:dev --version   # must fail: no such file
 
-# Wolfi is glibc-based, unlike Alpine: the existing AWS CLI v2 distribution needs no libc shim.
-# Keep download/install tools in a separate stage. The final Chainguard Python image has neither
-# a shell nor a package manager, and both multi-platform bases are pinned by index digest.
-FROM cgr.dev/chainguard/wolfi-base@sha256:f451ed0bb366a673c00f8c785c525714aee443096c7e2376b7b98aa0b74c88d7 AS awscli
+# The dependency builder uses the SAME digest as the runtime, so the interpreter that builds the
+# wheels and the interpreter that imports them are the same minor version. Chainguard Python carries
+# ensurepip but no pip, so bootstrap it here only; the final stage removes ensurepip permanently.
+FROM cgr.dev/chainguard/python@sha256:996acbcf4149df29073e8063aa0fe504f548eb019c37b80828d1465f9dfdbb54 AS deps
+USER root
+COPY requirements.txt /tmp/requirements.txt
+RUN ["python3", "-m", "ensurepip", "--upgrade"]
+RUN ["python3", "-m", "pip", "install", "--disable-pip-version-check", "--no-cache-dir", "--require-hashes", "--no-deps", "--only-binary=:all:", "--target", "/deps", "-r", "/tmp/requirements.txt"]
 
-# The AWS CLI v2 zip is arch-specific and there is no `latest` alias that resolves per-arch, so the
-# URL is selected from the build platform rather than hardcoded - a hardcoded x86 zip installs
-# cleanly on ARM and then dies with `exec format error` on the first `aws` call.
-ARG TARGETARCH
-ARG AWSCLI_VERSION=2.36.28
-ARG AWSCLI_SHA256_AARCH64=5e5013af7d1996d78a842ee8f8e5010bfd2ca663e5f5f9487d1f1cb2c290f327
-ARG AWSCLI_SHA256_X86_64=1e050540227bc4dca8c2e9d503e358758dc4edd647f68e7f1a3899be6fc74bf6
-RUN set -eux; \
-    apk add --no-cache curl unzip; \
-    case "${TARGETARCH}" in \
-      arm64) awscli_arch=aarch64; awscli_sha256="${AWSCLI_SHA256_AARCH64}" ;; \
-      amd64) awscli_arch=x86_64; awscli_sha256="${AWSCLI_SHA256_X86_64}" ;; \
-      *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
-    esac; \
-    curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-${awscli_arch}-${AWSCLI_VERSION}.zip" -o /tmp/awscli.zip; \
-    echo "${awscli_sha256}  /tmp/awscli.zip" | sha256sum -c -; \
-    unzip -q /tmp/awscli.zip -d /tmp; \
-    /tmp/aws/install --bin-dir /usr/local/bin --install-dir /usr/local/aws-cli; \
-    rm -rf /tmp/awscli.zip /tmp/aws
-
+# Chainguard Python is glibc-based and the final image has neither a shell nor a package manager. Both
+# multi-platform bases are pinned by index digest.
 FROM cgr.dev/chainguard/python@sha256:996acbcf4149df29073e8063aa0fe504f548eb019c37b80828d1465f9dfdbb54
 USER root
 
@@ -58,11 +50,17 @@ LABEL org.opencontainers.image.source="${GCINSIGHT_SOURCE_URL}" \
       io.grafana.gcinsight.overlay.digest="${GCINSIGHT_OVERLAY_DIGEST}" \
       io.grafana.gcinsight.consumer.revision="${GCINSIGHT_CONSUMER_REVISION}"
 
-COPY --from=awscli /usr/local/aws-cli/ /usr/local/aws-cli/
-COPY --from=awscli /usr/local/bin/ /usr/local/bin/
+# A fixed vendor directory, on PYTHONPATH, rather than a hardcoded site-packages minor version: the
+# next base-digest bump can move Python's minor without silently copying a tree into the wrong path.
+# The packages are pure Python and the builder shares this digest, so the interpreter matches.
+COPY --from=deps /deps /app/vendor
+ENV PYTHONPATH=/app/vendor
 
-# The stdlib-only runtime needs neither ensurepip nor its bootstrap wheel. Derive the stdlib
-# path from Python rather than assuming a minor version. No third-party collector packages.
+# Prove resolution lands in the vendor tree, before the stdlib-only cleanup below.
+RUN ["python3", "-c", "import pathlib, boto3, botocore; p = pathlib.Path(boto3.__file__).resolve(); assert str(p).startswith('/app/vendor/'), p; assert botocore is not None"]
+
+# The runtime needs neither ensurepip nor its bootstrap wheel: dependencies were installed in the
+# builder. Derive the stdlib path from Python rather than assuming a minor version.
 RUN ["python3", "-c", "import importlib.util, pathlib, shutil, sysconfig; shutil.rmtree(pathlib.Path(sysconfig.get_path('stdlib')) / 'ensurepip'); shutil.rmtree('/usr/share/python-wheels'); assert importlib.util.find_spec('pip') is None; assert importlib.util.find_spec('ensurepip') is None"]
 
 WORKDIR /app
@@ -81,12 +79,12 @@ ENV PYTHONUNBUFFERED=1 \
 # Non-root. The collector reads the network and writes to S3; it needs nothing on the local
 # filesystem beyond the temp dirs the emitters create, so there is no reason to run as uid 0.
 # Use Python for image preparation because this runtime deliberately has no shell/useradd.
-RUN ["python3", "-c", "import os, pathlib; p = pathlib.Path('/etc/passwd'); p.write_text(p.read_text() + 'collector:x:10001:10001:collector:/home/collector:/sbin/nologin\\n'); p = pathlib.Path('/etc/group'); p.write_text(p.read_text() + 'collector:x:10001:\\n'); pathlib.Path('/home/collector').mkdir(); os.chown('/home/collector', 10001, 10001); os.chown('/app', 10001, 10001)"]
+RUN ["python3", "-c", "import os, pathlib; p = pathlib.Path('/etc/passwd'); p.write_text(p.read_text() + 'collector:x:10001:10001:collector:/home/collector:/sbin/nologin\\n'); p = pathlib.Path('/etc/group'); p.write_text(p.read_text() + 'collector:x:10001:\\n'); pathlib.Path('/home/collector').mkdir(); os.chown('/home/collector', 10001, 10001); os.chown('/app', 10001, 10001); os.chown('/app/vendor', 10001, 10001)"]
 ENV HOME=/home/collector
 USER collector:collector
 
-# Verify the official AWS distribution against the actual final-image libc, as the runtime user.
-RUN ["aws", "--version"]
+# Verify the dependency tree as the actual runtime user, not root.
+RUN ["python3", "-c", "import boto3"]
 
 # The tier is an ARGUMENT, not an env var, because EventBridge Scheduler's ECS target has no
 # container-override support - each tier gets its own task definition with its own `command`, and

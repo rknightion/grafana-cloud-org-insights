@@ -35,8 +35,9 @@ import json
 import os
 import pathlib
 import re
-import subprocess
 from typing import Any, Iterable, Sequence
+
+from collector import awsio
 
 SCHEMA = "dashboard.grafana.app/v2"
 INFINITY_TYPE = "yesoreyeram-infinity-datasource"
@@ -187,19 +188,13 @@ def read_view(name: str) -> dict[str, Any]:
             f"cannot read views/{name}.json: set GCINSIGHT_VIEWS_DIR to a local directory of views, "
             "or GCINSIGHT_S3_BUCKET to the deployed bucket"
         )
-    proc = subprocess.run(
-        ["aws", "s3", "cp", f"s3://{BUCKET}/views/{name}.json", "-", "--region", REGION],
-        capture_output=True, text=True,
-    )
-    if proc.returncode != 0:
-        error = proc.stderr.strip()
-        # Only an object-not-found response is optional absence. Access failures,
-        # missing buckets and transport errors must still abort assembly explicitly.
-        if ("An error occurred (404) when calling the HeadObject operation:" in error
-                or "An error occurred (NoSuchKey) when calling the GetObject operation:" in error):
-            raise FileNotFoundError(f"views/{name}.json: {error}")
-        raise RuntimeError(f"views/{name}.json: {error}")
-    return json.loads(proc.stdout)
+    try:
+        fetched = awsio.get_object(BUCKET, f"views/{name}.json", region=REGION)
+    except awsio.NotFound as exc:
+        raise FileNotFoundError(f"views/{name}.json: {exc}") from exc
+    except awsio.AwsError as exc:
+        raise RuntimeError(f"views/{name}.json: {exc}") from exc
+    return json.loads(fetched.body)
 
 
 def _infer_type(values: Sequence[Any]) -> str:

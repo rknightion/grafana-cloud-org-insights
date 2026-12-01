@@ -58,9 +58,9 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import subprocess
 from typing import Any, Callable, Collection, Mapping
 
+from collector import awsio
 from collector.emit import s3 as s3emit
 from collector.emit.carry import MAX_CARRY_AGE, MAX_FUTURE_SKEW
 
@@ -316,15 +316,12 @@ def _load_latest(tier: str, bucket: str) -> dict[str, Any] | None:
     A tier that has never run has no `latest.json`, which is the normal state of a fresh deployment.
     Failing the hydrating tier for it would mean T1 could not run until T2 and T3 both had.
     """
-    uri = f"s3://{bucket}/scans/{tier}/latest.json"
-    proc = subprocess.run(
-        ["aws", "s3", "cp", uri, "-", "--region", s3emit.REGION, "--only-show-errors"],
-        capture_output=True, text=True,
-    )
-    if proc.returncode != 0:
+    try:
+        fetched = awsio.get_object(bucket, f"scans/{tier}/latest.json", region=s3emit.REGION)
+    except awsio.AwsError:
         return None
     try:
-        return json.loads(proc.stdout)
+        return json.loads(fetched.body)
     except json.JSONDecodeError:
         return None
 

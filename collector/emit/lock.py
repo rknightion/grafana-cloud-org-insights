@@ -7,10 +7,11 @@ They also share the `grafana.com` rate-limit quota, which is per credential, so 
 merely duplicate work, it halves the effective pacing and pushes both toward the 429 wall that cost
 77 stacks of coverage once already.
 
-The primitive is S3 itself, not DynamoDB: `put-object --if-none-match '*'` is an atomic create that
-fails with 412 when the key exists, and `delete-object --if-match <etag>` is a compare-and-delete.
-Both verified present in aws-cli 2.36.24. That keeps the lock in the bucket the collector already
-owns, with no second service to provision, IAM or explain in the runbook.
+The primitive is S3 itself, not DynamoDB: a conditional put (`If-None-Match: *`) is an atomic create
+that fails with 412 when the key exists, and a conditional delete (`If-Match: <etag>`) is a
+compare-and-delete. Both are S3 API primitives, reached through `collector.awsio`. That keeps the lock
+in the bucket the collector already owns, with no second service to provision, IAM or explain in the
+runbook.
 
 **A lock is only as good as its expiry.** A Fargate task killed by OOM, a spot reclaim or `StopTask`
 never runs its release, so a naive lock wedges that tier until a human deletes an object they have no
@@ -25,13 +26,13 @@ from __future__ import annotations
 import json
 import os
 import socket
-import subprocess
-import tempfile
 import time
-from pathlib import Path
 from typing import Any, Callable
 
+from collector import awsio
+
 LOCK_PREFIX = "locks/"
+MAX_LOCK_BYTES = 64 * 1024
 
 # Added to the tier deadline to get the lock TTL. It must be strictly positive so a scan that runs
 # right up to its deadline still holds a valid lock when it is killed, rather than having already been
@@ -70,79 +71,44 @@ def default_holder() -> str:
 
 
 class S3Backend:
-    """The three aws-CLI calls the lock needs. Separated so the lock's decision logic is testable
-    without AWS - the interesting behaviour is staleness and release-safety, not subprocess plumbing.
+    """The three S3 calls the lock needs. Separated so the lock's decision logic is testable without
+    AWS - the interesting behaviour is staleness and release-safety, not provider plumbing.
     """
 
     def __init__(self, bucket: str, region: str) -> None:
         self.bucket = bucket
         self.region = region
 
-    def _run(self, args: list[str]) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            ["aws", "s3api", *args, "--bucket", self.bucket, "--region", self.region],
-            capture_output=True,
-            text=True,
-        )
-
     def put_if_absent(self, key: str, body: str) -> str:
-        # `--body` is a blob parameter and takes a FILE PATH ONLY - `--body -` fails with
-        # `ParamValidation: Blob values must be a path to a file`, it does not read stdin. Verified
-        # live against the real bucket, and invisible to any in-memory fake.
-        with tempfile.TemporaryDirectory() as tmp:
-            src = Path(tmp) / "lock.json"
-            src.write_text(body)
-            proc = subprocess.run(
-                ["aws", "s3api", "put-object", "--bucket", self.bucket, "--region", self.region,
-                 "--key", key, "--if-none-match", "*", "--content-type", "application/json",
-                 "--body", str(src)],
-                capture_output=True,
-                text=True,
-            )
-        if proc.returncode != 0:
-            err = proc.stderr
-            # 412. The CLI surfaces it as PreconditionFailed; match the HTTP prose too in case a
-            # future CLI reshapes the error name.
-            if "PreconditionFailed" in err or "pre-conditions you specified did not hold" in err:
-                raise PreconditionFailed(key)
-            raise LockBackendFailed(f"put {key}: {err.strip()}")
         try:
-            return str(json.loads(proc.stdout)["ETag"])
-        except (ValueError, KeyError) as exc:  # pragma: no cover - defensive
-            raise LockBackendFailed(f"put {key}: no ETag in response ({exc})") from exc
+            etag = awsio.put_object(self.bucket, key, body.encode(), region=self.region,
+                                    content_type="application/json", if_none_match="*")
+        except awsio.PreconditionFailed as exc:
+            raise PreconditionFailed(key) from exc
+        except awsio.AwsError as exc:
+            raise LockBackendFailed(f"put {key}: {exc}") from exc
+        if etag is None:
+            raise LockBackendFailed(f"put {key}: provider returned no ETag")
+        return etag
 
     def get(self, key: str) -> tuple[str, str] | None:
-        """Return `(body, etag)`, or None if the key is absent.
-
-        `get-object` writes the body to its positional path argument and its metadata JSON to stdout,
-        so the two are read from different places rather than teased apart from one stream.
-        """
-        with tempfile.TemporaryDirectory() as tmp:
-            dest = Path(tmp) / "lock.json"
-            proc = subprocess.run(
-                ["aws", "s3api", "get-object", "--bucket", self.bucket, "--region", self.region,
-                 "--key", key, str(dest)],
-                capture_output=True,
-                text=True,
-            )
-            if proc.returncode != 0:
-                if "NoSuchKey" in proc.stderr or "Not Found" in proc.stderr or "404" in proc.stderr:
-                    return None
-                raise LockBackendFailed(f"get {key}: {proc.stderr.strip()}")
-            body = dest.read_text() if dest.exists() else ""
+        """Return `(body, etag)`, or None if the key is absent."""
         try:
-            etag = str(json.loads(proc.stdout)["ETag"])
-        except (ValueError, KeyError) as exc:
-            raise LockBackendFailed(f"get {key}: no ETag in response ({exc})") from exc
-        return body, etag
+            fetched = awsio.get_object(self.bucket, key, region=self.region,
+                                       max_bytes=MAX_LOCK_BYTES)
+        except awsio.NotFound:
+            return None
+        except awsio.AwsError as exc:
+            raise LockBackendFailed(f"get {key}: {exc}") from exc
+        if fetched.etag is None:
+            raise LockBackendFailed(f"get {key}: provider returned no ETag")
+        return fetched.body.decode(), fetched.etag
 
     def delete_if_match(self, key: str, etag: str) -> bool:
-        proc = self._run(["delete-object", "--key", key, "--if-match", etag])
-        if proc.returncode == 0:
-            return True
-        if "PreconditionFailed" in proc.stderr or "pre-conditions" in proc.stderr:
-            return False
-        raise LockBackendFailed(f"delete {key}: {proc.stderr.strip()}")
+        try:
+            return awsio.delete_object(self.bucket, key, region=self.region, if_match=etag)
+        except awsio.AwsError as exc:
+            raise LockBackendFailed(f"delete {key}: {exc}") from exc
 
 
 class ScanLock:

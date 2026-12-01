@@ -3,10 +3,15 @@ wrong rather than one that is empty."""
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import json
 import unittest
+from unittest import mock
 
+from collector import identity
 from collector.emit import carry, guard
+from tests import aws_stub
 
 NOW = dt.datetime(2026, 8, 17, 20, 0, tzinfo=dt.timezone.utc)
 
@@ -231,6 +236,40 @@ class StateKeyTest(unittest.TestCase):
         uri = carry.save_state([("m", {"stack": "a"}, 1.0)], "t3", bucket="b", dry_run=True)
         self.assertIn("DRY-RUN", uri)
         self.assertIn("state/t3-metrics.json", uri)
+
+
+class LoadStateBoundaryTest(unittest.TestCase):
+    """Absent and unreadable both surface as `StateUnavailable`, never as an empty state."""
+
+    def install(self, client):
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(carry.awsio, "_CLIENTS", {}))
+        stack.enter_context(mock.patch.object(
+            carry.awsio, "_make_client",
+            lambda service, region, *, single_attempt: client))
+        return stack
+
+    def test_a_missing_state_object_is_unavailable(self):
+        with self.install(aws_stub.StubClient()):
+            with self.assertRaises(carry.StateUnavailable):
+                carry.load_state("t3", bucket="bucket")
+
+    def test_a_denied_read_is_unavailable_not_an_empty_state(self):
+        client = aws_stub.StubClient()
+        client.fail("get_object", aws_stub.client_error("AccessDenied", "GetObject", 403))
+        with self.install(client):
+            with self.assertRaises(carry.StateUnavailable):
+                carry.load_state("t3", bucket="bucket")
+
+    def test_state_parses_and_canonicalises_metric_names(self):
+        client = aws_stub.StubClient()
+        client.seed(carry.state_key("t3"),
+                    json.dumps({"tier": "t3", "metrics": [["Legacy.Name", {"stack": "a"}, 1.0]]}),
+                    bucket="bucket")
+        with self.install(client):
+            state = carry.load_state("t3", bucket="bucket")
+        self.assertEqual(state["tier"], "t3")
+        self.assertEqual(state["metrics"][0][0], identity.canonical_metric_name("Legacy.Name"))
 
 
 if __name__ == "__main__":

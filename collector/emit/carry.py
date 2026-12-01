@@ -27,12 +27,13 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import subprocess
-import tempfile
-from pathlib import Path
 from typing import Any, Collection, Mapping, Sequence
 
-from collector import identity
+from collector import awsio, identity
+
+# The carry-forward state is written and read in eu-west-1 explicitly, as it always has been. It is
+# not the bucket-region constant: changing it would point these two calls at another region.
+REGION = "eu-west-1"
 
 # **Must be re-derived whenever T3's cadence changes.** It was 14 days when T3 was weekly (two missed
 # runs). T3 moved to every 6 hours on 2026-08-19, and leaving it at 14 days would have meant 56
@@ -76,27 +77,21 @@ def save_state(
     uri = f"s3://{bucket}/{key}"
     if dry_run:
         return f"DRY-RUN {uri}"
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "state.json"
-        path.write_text(json.dumps(payload))
-        proc = subprocess.run(
-            ["aws", "s3", "cp", str(path), uri, "--region", "eu-west-1", "--only-show-errors"],
-            capture_output=True, text=True,
-        )
-        if proc.returncode != 0:
-            raise RuntimeError(f"{uri}: {proc.stderr.strip()}")
+    try:
+        awsio.put_object(bucket, key, json.dumps(payload).encode(), region=REGION,
+                         content_type="application/json")
+    except awsio.AwsError as exc:
+        raise RuntimeError(f"{uri}: {exc}") from exc
     return uri
 
 
 def load_state(tier: str, *, bucket: str) -> dict[str, Any]:
-    proc = subprocess.run(
-        ["aws", "s3", "cp", f"s3://{bucket}/{state_key(tier)}", "-", "--region", "eu-west-1"],
-        capture_output=True, text=True,
-    )
-    if proc.returncode != 0:
-        raise StateUnavailable(f"{state_key(tier)}: {proc.stderr.strip()}")
     try:
-        state = json.loads(proc.stdout)
+        fetched = awsio.get_object(bucket, state_key(tier), region=REGION)
+    except awsio.AwsError as exc:
+        raise StateUnavailable(f"{state_key(tier)}: {exc}") from exc
+    try:
+        state = json.loads(fetched.body)
         for metric in state.get("metrics", []):
             if isinstance(metric, list) and metric:
                 metric[0] = identity.canonical_metric_name(str(metric[0]))

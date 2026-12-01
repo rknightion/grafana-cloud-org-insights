@@ -127,24 +127,37 @@ class OptionalViewStateTest(unittest.TestCase):
                 self.assertNotIn("filterExpression", query)
 
     def test_real_build_reader_failure_surface_is_not_optional_absence(self):
-        # Exercise the actual AWS-CLI read adapter, not a replacement read_view implementation.
-        errors = ("An error occurred (401) when calling the HeadObject operation: Unauthorized",
-                  "An error occurred (403) when calling the HeadObject operation: Forbidden",
-                  "Could not connect to the endpoint URL: synthetic.invalid")
+        # Exercise the real boto3 boundary and read_view, not a replacement implementation.
+        from botocore.exceptions import EndpointConnectionError
+        from tests import aws_stub
+        failures = (
+            aws_stub.client_error("AccessDenied", "GetObject", 401),
+            aws_stub.client_error("AccessDenied", "GetObject", 403),
+            EndpointConnectionError(endpoint_url="https://synthetic.invalid"),
+        )
+
+        def patched(client):
+            return (mock.patch.object(build.awsio, "_CLIENTS", {}),
+                    mock.patch.object(build.awsio, "_make_client",
+                                      lambda service, region, *, single_attempt: client))
+
         with mock.patch.object(build, "VIEWS_DIR", ""), mock.patch.object(build, "BUCKET", "synthetic"):
-            for error in errors:
-                with self.subTest(error=error), mock.patch.object(build.subprocess, "run", return_value=
-                        subprocess.CompletedProcess([], 1, "", error)):
-                    with self.assertRaisesRegex(RuntimeError, error.split(":")[0].replace("(", r"\(").replace(")", r"\)")):
+            for failure in failures:
+                client = aws_stub.StubClient()
+                client.fail("get_object", failure)
+                cache, factory = patched(client)
+                with self.subTest(error=str(failure)), cache, factory:
+                    with self.assertRaises(RuntimeError) as caught:
                         build.read_view(VIEW)
-            with mock.patch.object(build.subprocess, "run", return_value=
-                    subprocess.CompletedProcess([], 0, "not JSON", "")):
-                with self.assertRaises(json.JSONDecodeError):
-                    build.read_view(VIEW)
-            with mock.patch.object(build.subprocess, "run", return_value=subprocess.CompletedProcess(
-                    [], 1, "", "An error occurred (404) when calling the HeadObject operation: Not Found")):
-                with self.assertRaises(FileNotFoundError):
-                    build.read_view(VIEW)
+                self.assertNotIn("synthetic provider prose", str(caught.exception))
+            client = aws_stub.StubClient()
+            client.seed(f"views/{VIEW}.json", b"not JSON", bucket="synthetic")
+            cache, factory = patched(client)
+            with cache, factory, self.assertRaises(json.JSONDecodeError):
+                build.read_view(VIEW)
+            cache, factory = patched(aws_stub.StubClient())
+            with cache, factory, self.assertRaises(FileNotFoundError):
+                build.read_view(VIEW)
 
     def test_public_cli_invalid_json_is_failure_not_measured_empty(self):
         with tempfile.TemporaryDirectory() as directory:

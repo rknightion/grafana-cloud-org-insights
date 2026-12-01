@@ -31,11 +31,11 @@ jobs:
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
         with:
           just-version: '1.59.0'
-      # The collector has no third-party imports: `emit/mimir.py` hand-rolls protobuf and snappy,
-      # and the S3 and diff paths shell out to the AWS CLI. Pytest is CI tooling only; a product
-      # dependency file appearing here means somebody added a dependency that the Fargate image
-      # does not have.
-      - name: Lint (refuse a dependency file)
+      # The collector's only third-party import is boto3, installed from the hash-pinned
+      # requirements.txt. `emit/mimir.py` still hand-rolls protobuf and snappy. Pytest is CI tooling
+      # only; a second product dependency file means somebody added something the Fargate image does
+      # not install.
+      - name: Lint (hash-pinned dependency file)
         run: just lint
       - name: Install test runner
         run: just setup

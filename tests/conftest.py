@@ -20,3 +20,12 @@ os.environ.setdefault("GCINSIGHT_VIEWS_DIR", str(ROOT / "testdata" / "views"))
 # The Infinity datasource URL is baked into a published dashboard, so it cannot fall back to a local
 # directory. A placeholder keeps `bucket_url()` answerable in tests without implying a real bucket.
 os.environ.setdefault("GCINSIGHT_S3_BUCKET", "gcinsight-test-bucket")
+
+# The suite is offline by construction. boto3's default chain would otherwise read a developer's SSO
+# profile or instance metadata, and a missed fake could reach a real account. Point every service at a
+# discard port and empty the shared config, so a test that escapes its stub fails immediately instead
+# of performing a live read or write.
+os.environ["AWS_EC2_METADATA_DISABLED"] = "true"
+os.environ["AWS_CONFIG_FILE"] = os.devnull
+os.environ["AWS_SHARED_CREDENTIALS_FILE"] = os.devnull
+os.environ["AWS_ENDPOINT_URL"] = "http://127.0.0.1:9"

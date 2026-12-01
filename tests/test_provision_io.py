@@ -7,6 +7,7 @@ credential itself cannot be stopped from deleting the organisation's own service
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import io
 import json
@@ -125,36 +126,48 @@ class StackUrlAuthorityTest(unittest.TestCase):
 
 
 class SsmStoreFailClosedTest(unittest.TestCase):
+    @contextlib.contextmanager
+    def installed(self, client):
+        with mock.patch.object(cli.awsio, "_CLIENTS", {}), \
+                mock.patch.object(cli.awsio, "_make_client",
+                                  lambda service, region, *, single_attempt: client):
+            yield client
+
     def test_a_successful_empty_store_is_a_known_bootstrap_state(self):
-        proc = SimpleNamespace(returncode=0, stdout=json.dumps({"Parameters": []}), stderr="")
-        with mock.patch.object(cli.subprocess, "run", return_value=proc):
+        from tests import aws_stub
+        with self.installed(aws_stub.StubClient()) as client:
             self.assertEqual(cli.ssm_load_all(), {})
+        self.assertEqual(client.calls[0]["Path"], pr.SSM_PREFIX)
 
     def test_a_failed_first_page_is_not_an_empty_bootstrap_store(self):
-        proc = SimpleNamespace(returncode=255, stdout="", stderr="AccessDenied")
-        with mock.patch.object(cli.subprocess, "run", return_value=proc):
+        from tests import aws_stub
+        client = aws_stub.StubClient()
+        client.fail("get_parameters_by_path",
+                    aws_stub.client_error("AccessDenied", "GetParametersByPath", 403))
+        with self.installed(client):
             with self.assertRaises(cli.SsmStoreUnreadable):
                 cli.ssm_load_all()
 
     def test_a_failed_later_page_does_not_return_a_dangerous_partial_store(self):
-        first = SimpleNamespace(
-            returncode=0,
-            stdout=json.dumps({
-                "Parameters": [{"Name": pr.ssm_path("a"), "Value": json.dumps({"token": "x"})}],
-                "NextToken": "next",
-            }),
-            stderr="",
-        )
-        failed = SimpleNamespace(returncode=255, stdout="", stderr="expired session")
-        with mock.patch.object(cli.subprocess, "run", side_effect=[first, failed]):
+        from tests import aws_stub
+        client = aws_stub.StubClient()
+        client.ssm_pages = [
+            {"Parameters": [{"Name": pr.ssm_path("a"), "Value": json.dumps({"token": "x"})}],
+             "NextToken": "next"},
+            aws_stub.client_error("ExpiredToken", "GetParametersByPath", 400),
+        ]
+        with self.installed(client):
             with self.assertRaises(cli.SsmStoreUnreadable):
                 cli.ssm_load_all()
 
-    def test_invalid_aws_json_is_unknown_not_empty(self):
-        proc = SimpleNamespace(returncode=0, stdout="not-json", stderr="")
-        with mock.patch.object(cli.subprocess, "run", return_value=proc):
-            with self.assertRaises(cli.SsmStoreUnreadable):
-                cli.ssm_load_all()
+    def test_an_unparseable_parameter_value_is_retained_as_an_invalid_record(self):
+        """botocore has already parsed the provider response, so the only unparseable value left is
+        the credential record itself - exactly the half-finished-write state pruning must still see."""
+        from tests import aws_stub
+        client = aws_stub.StubClient()
+        client.parameters = [{"Name": pr.ssm_path("a"), "Value": "not-json"}]
+        with self.installed(client):
+            self.assertEqual(cli.ssm_load_all(), {"a": {"invalid_record": True}})
 
     def test_main_stops_before_any_stack_repair_or_prune_when_ssm_is_unknown(self):
         class InventoryOnlyGcom:

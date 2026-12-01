@@ -48,7 +48,7 @@ def test_selected_full_t2_public_boundary(body, status, measured, capsys, caplog
             edges.enter_context(mock.patch.object(scan, "gather_" + name, return_value=({}, [])))
         edges.enter_context(mock.patch.object(scan.label_risk_src, "probe_all", return_value={}))
         edges.enter_context(mock.patch.object(scan, "load_ratecard", return_value=None))
-        edges.enter_context(mock.patch.object(hydrate.subprocess, "run", return_value=SimpleNamespace(returncode=1)))
+        edges.enter_context(mock.patch.object(hydrate, "_load_latest", return_value=None))
         result = scan.run_t2(client_for(body, status), cfg_for())
     if measured:
         assert result["data"]["reports_inventory"] == {"obs-hub": {"available": True, "report_count": 1}}

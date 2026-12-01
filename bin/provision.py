@@ -47,7 +47,6 @@ import argparse
 import datetime as dt
 import json
 import os
-import subprocess
 import sys
 import time
 import urllib.error
@@ -57,6 +56,7 @@ from typing import Any, Iterable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from collector import awsio                               # noqa: E402
 from collector import identity                             # noqa: E402
 from collector import provision as pr                      # noqa: E402
 from collector.httpclient import RateLimiter, ReadOnlyClient  # noqa: E402
@@ -239,43 +239,29 @@ class Stack:
 def ssm_load_all() -> dict[str, dict[str, Any]]:
     """Every stored credential, by slug, in ONE paginated sweep.
 
-    Deliberately not a `get-parameter` per stack: each `aws` invocation is a fresh process at roughly a
-    second, so 269 of them cost ~4.5 minutes of a Fargate task's life doing nothing but starting Python.
-    `get-parameters-by-path` returns 10 per page, so the whole estate is ~27 calls.
+    Deliberately not a `GetParameter` per stack: a per-stack request would cost 269 round trips, where
+    `GetParametersByPath` returns 10 per page and the whole estate is ~27 requests through one client.
 
     A parameter whose value will not parse remains present as an invalid-record sentinel. That is the
     state a half-finished write leaves behind: the stack needs a re-mint, while pruning must still know
     that the parameter exists.
     """
     out: dict[str, dict[str, Any]] = {}
-    token: str | None = None
-    while True:
-        cmd = ["aws", "ssm", "get-parameters-by-path", "--path", pr.SSM_PREFIX, "--recursive",
-               "--with-decryption", "--region", SSM_REGION, "--output", "json"]
-        if token:
-            cmd += ["--next-token", token]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
-        if proc.returncode != 0:
-            detail = proc.stderr.strip()[:200] or f"aws exited {proc.returncode}"
-            raise SsmStoreUnreadable(detail)
+    try:
+        parameters = awsio.get_parameters_by_path(pr.SSM_PREFIX, region=SSM_REGION,
+                                                  recursive=True, with_decryption=True)
+    except awsio.AwsError as exc:
+        raise SsmStoreUnreadable(str(exc)) from exc
+    for param in parameters:
+        slug = str(param.get("Name", "")).rsplit("/", 1)[-1]
         try:
-            body = json.loads(proc.stdout or "{}")
-        except ValueError as exc:
-            raise SsmStoreUnreadable("aws returned invalid JSON") from exc
-        if not isinstance(body, dict) or not isinstance(body.get("Parameters"), list):
-            raise SsmStoreUnreadable("aws response did not contain a Parameters list")
-        for param in body["Parameters"]:
-            slug = str(param.get("Name", "")).rsplit("/", 1)[-1]
-            try:
-                out[slug] = json.loads(param.get("Value") or "")
-            except ValueError:
-                # This parameter is known to exist but its credential is unusable. Keep the slug in the
-                # inventory so pruning still sees the object; `probe` treats the missing token as the
-                # repairable, per-stack state it is.
-                out[slug] = {"invalid_record": True}
-        token = body.get("NextToken")
-        if not token:
-            return out
+            out[slug] = json.loads(param.get("Value") or "")
+        except ValueError:
+            # This parameter is known to exist but its credential is unusable. Keep the slug in the
+            # inventory so pruning still sees the object; `probe` treats the missing token as the
+            # repairable, per-stack state it is.
+            out[slug] = {"invalid_record": True}
+    return out
 
 
 def ssm_put(slug: str, record: dict[str, Any], dry_run: bool) -> bool:
@@ -283,25 +269,23 @@ def ssm_put(slug: str, record: dict[str, Any], dry_run: bool) -> bool:
         keys = ",".join(sorted(k for k in record if k != "token"))
         print(f"    DRY-RUN ssm put {pr.ssm_path(slug)} (keys: {keys}, token redacted)")
         return True
-    proc = subprocess.run(
-        ["aws", "ssm", "put-parameter", "--name", pr.ssm_path(slug), "--type", "SecureString",
-         "--value", json.dumps(record), "--overwrite", "--region", SSM_REGION],
-        capture_output=True, text=True,
-    )
-    if proc.returncode != 0:
-        print(f"    ssm put FAILED for {slug}: {proc.stderr.strip()[:200]}", file=sys.stderr)
-    return proc.returncode == 0
+    try:
+        awsio.put_parameter(pr.ssm_path(slug), json.dumps(record), region=SSM_REGION,
+                            parameter_type="SecureString", overwrite=True)
+    except awsio.AwsError as exc:
+        print(f"    ssm put FAILED for {slug}: {exc}", file=sys.stderr)
+        return False
+    return True
 
 
 def ssm_delete(slug: str, dry_run: bool) -> bool:
     if dry_run:
         print(f"    DRY-RUN ssm delete {pr.ssm_path(slug)}")
         return True
-    proc = subprocess.run(
-        ["aws", "ssm", "delete-parameter", "--name", pr.ssm_path(slug), "--region", SSM_REGION],
-        capture_output=True, text=True,
-    )
-    return proc.returncode == 0
+    try:
+        return awsio.delete_parameter(pr.ssm_path(slug), region=SSM_REGION)
+    except awsio.AwsError:
+        return False
 
 
 def ssm_list_slugs() -> list[str]:

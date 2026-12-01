@@ -1,0 +1,24 @@
+# The collector's complete runtime dependency tree, and the only dependency file.
+#
+# boto3 is the collector's one third-party runtime dependency. botocore, s3transfer, jmespath,
+# python-dateutil, six and urllib3 are the transitive pins it needs, so the image can install with
+# `--require-hashes --no-deps` and audit exactly this list. Every line carries a sha256 hash; a
+# version without one is refused at build time.
+#
+# Pinned rather than ranged: the image is what runs, and a transitive bump must be a reviewed diff.
+# Renovate tracks this file (see renovate.json). `just lint` refuses any other dependency file and
+# refuses a line without a hash.
+boto3==1.44.16 \
+    --hash=sha256:2cb7e76959733cdf5cc00feaf8de11c97d53e70a33bfdcb10f10ab46d9fa0a7b
+botocore==1.44.16 \
+    --hash=sha256:ce4214fde5f76d3a154284cd9476c31cbaf36d744215bfde31b2b0a5fbcce385
+jmespath==1.1.0 \
+    --hash=sha256:a5663118de4908c91729bea0acadca56526eb2698e83de10cd116ae0f4e97c64
+python-dateutil==2.9.0.post0 \
+    --hash=sha256:a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427
+s3transfer==0.19.3 \
+    --hash=sha256:24eb7535804306355e31c952a90022bf5b2f9d760f9a11062c7493a217c08553
+six==1.17.0 \
+    --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274
+urllib3==2.8.0 \
+    --hash=sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3

@@ -507,13 +507,16 @@ partitioning. Verify link macros with Grafana's actual template service, not a r
 
 ## Container runtime
 
-The collector image uses a digest-pinned Chainguard Python/Wolfi glibc runtime and a separate
-Wolfi installer stage for the checksum-pinned official AWS CLI v2. The final runtime has no
-shell or package manager. Collector subprocesses must invoke `aws` with argv, not shell
-pipelines. Python and AWS startup are proved on both amd64 and arm64; that is not a live
-AWS-service, full-estate workload, vendor-support or memory-bound witness. Keep package
-metadata visible to Trivy and preserve the gate on fixable HIGH/CRITICAL findings and the ignore
-policy. Findings with no available fix do not block publication (`trivy-ignore-unfixed`).
+The collector image uses a digest-pinned Chainguard Python glibc runtime. boto3, with botocore and
+its transitive pins, is the only third-party runtime dependency; `requirements.txt` is the one
+dependency file and every line is hash-pinned. A builder stage installs it with
+`pip install --require-hashes --no-deps` into `/app/vendor`; the final runtime has no shell,
+package manager, pip, ensurepip or AWS CLI. Every S3, SSM and CloudWatch Logs call goes through
+`collector/awsio.py`, the one boto3 boundary, and no runtime module builds an `aws` argv. Python and
+the boto3 import are proved on both amd64 and arm64; that is not a live AWS-service, full-estate
+workload, vendor-support or memory-bound witness. Keep package metadata visible to Trivy and
+preserve the gate on fixable HIGH/CRITICAL findings and the ignore policy. Findings with no available
+fix do not block publication (`trivy-ignore-unfixed`).
 
 ## Task interface
 

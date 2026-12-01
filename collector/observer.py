@@ -11,14 +11,12 @@ import hashlib
 import json
 import os
 import re
-import selectors
-import subprocess
-import tempfile
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from collector import awsio
 from collector.outcome_events import EVENT_KIND, MAX_EVENT_BYTES, MAX_SEQUENCE, RECEIPT_VIEWS, parse_event, parse_timestamp, validate_event
 from collector.runtime_identity import verified_ecs_runtime
 
@@ -390,87 +388,15 @@ def reduce_projections(records, priors, *, now, observation_started_at=None,
     return results
 
 
-@dataclass
-class CommandResult:
-    returncode: int
-    stdout: bytes
-    stderr: bytes
-    failure: str | None = None
+@dataclass(frozen=True)
+class AwsScope:
+    """The observer's bounded provider edge: one region and one wall-clock deadline.
 
-
-class Aws:
-    """CLI process edge; bounded pipes and deadline, never a shell."""
-    def __init__(self, region, deadline):
-        self.region, self.deadline = region, deadline
-
-    def call(self, service, operation, arguments):
-        remaining = self.deadline - time.monotonic()
-        if remaining <= 0:
-            return CommandResult(1, b"", b"", "deadline")
-        argv = ["aws", "--region", self.region, "--no-cli-pager", "--no-cli-auto-prompt", "--cli-connect-timeout", "5", "--cli-read-timeout", "20", "--output", "json", service, operation, *arguments]
-        env = dict(os.environ, AWS_MAX_ATTEMPTS="1", AWS_PAGER="", AWS_CLI_AUTO_PROMPT="off")
-        try:
-            process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
-        except OSError:
-            return CommandResult(1, b"", b"", "read_failed")
-        buffers = {"stdout": bytearray(), "stderr": bytearray()}
-        selector = selectors.DefaultSelector()
-        selector.register(process.stdout, selectors.EVENT_READ, "stdout")
-        selector.register(process.stderr, selectors.EVENT_READ, "stderr")
-        stop_at = time.monotonic() + min(20, remaining)
-        failure = None
-        try:
-            while selector.get_map():
-                wait = stop_at - time.monotonic()
-                if wait <= 0:
-                    failure = "deadline"
-                    break
-                for key, _ in selector.select(min(wait, 0.1)):
-                    data = os.read(key.fd, 65536)
-                    if not data:
-                        selector.unregister(key.fileobj)
-                        continue
-                    if sum(len(b) for b in buffers.values()) + len(data) > MAX_RESPONSE_BYTES:
-                        failure = "cap"
-                        break
-                    buffers[key.data].extend(data)
-                if service == "s3api" and operation == "get-object":
-                    try:
-                        if Path(arguments[-1]).stat().st_size > MAX_OBJECT_BYTES:
-                            failure = "cap"
-                    except FileNotFoundError:
-                        pass
-                if failure:
-                    break
-            if failure:
-                process.kill()
-            try:
-                rc = process.wait(timeout=max(0.01, min(1, stop_at - time.monotonic())))
-            except subprocess.TimeoutExpired:
-                process.kill()
-                rc = process.wait(timeout=1)
-                failure = "deadline"
-        finally:
-            if process.poll() is None:
-                process.kill()
-                process.wait(timeout=1)
-            selector.close()
-            process.stdout.close()
-            process.stderr.close()
-        return CommandResult(rc, bytes(buffers["stdout"]), bytes(buffers["stderr"]), failure)
-
-
-# Match exact AWS service error codes, never classify arbitrary error prose.
-# AWS_MAX_ATTEMPTS=1 can add the CLI's exact retry annotation even on the
-# first response. Accept that bounded grammar, not arbitrary provider prose.
-ERROR_CODE = re.compile(rb"An error occurred \(([^()\r\n]{1,80})\) when calling the (GetObject|PutObject) operation(?: \(reached max retries: [0-9]{1,10}\))?:")
-
-
-def _code(result, operation):
-    if result.failure:
-        return None
-    match = ERROR_CODE.search(result.stderr)
-    return match[1].decode("ascii", "replace") if match and match[2].decode() == operation else None
+    Every call is a single attempt because the deadline, not the SDK's retry loop, owns the time
+    budget. `awsio` maps provider codes to typed failures; this module never parses prose.
+    """
+    region: str
+    deadline: float
 
 
 @dataclass
@@ -481,48 +407,53 @@ class Prior:
     raw: bytes | None = None
 
 
-def read_prior(aws, bucket, tier, now, directory):
-    target = Path(directory) / f"get-{tier}.json"
-    target.touch(mode=0o600, exist_ok=True)
-    os.chmod(target, 0o600)
-    result = aws.call("s3api", "get-object", ["--bucket", bucket, "--key", f"views/outcomes/{tier}.json", str(target)])
-    if result.returncode != 0 or result.failure:
-        code = _code(result, "GetObject")
-        if code == "NoSuchKey":
-            return Prior("missing")
-        if code in {"AccessDenied", "403"}:
-            return Prior("existence_unknown")
+def read_prior(scope, bucket, tier, now):
+    try:
+        fetched = awsio.get_object(bucket, f"views/outcomes/{tier}.json", region=scope.region,
+                                   max_bytes=MAX_OBJECT_BYTES, deadline=scope.deadline,
+                                   single_attempt=True)
+    except awsio.NotFound:
+        return Prior("missing")
+    except awsio.AccessDenied as exc:
+        # Only the exact denial proves the object exists but is unreadable. Any other auth failure
+        # (an expired token, for example) proves nothing about existence and must not bootstrap.
+        return Prior("existence_unknown") if exc.code in {"AccessDenied", "403"} else Prior("failed")
+    except awsio.AwsError:
         return Prior("failed")
     try:
-        metadata = strict_json(result.stdout)
-        etag = metadata.get("ETag")
+        etag = fetched.etag
         if not isinstance(etag, str) or not 1 <= len(etag) <= 256 or any(ord(c) < 32 for c in etag):
             raise ValueError("etag")
-        with target.open("rb") as handle:
-            raw = handle.read(MAX_OBJECT_BYTES + 1)
-        if len(raw) > MAX_OBJECT_BYTES:
-            raise ValueError("cap")
-        projection = validate_projection(strict_json(raw), tier, now)
-        return Prior("present", projection, etag, raw)
+        projection = validate_projection(strict_json(fetched.body), tier, now)
+        return Prior("present", projection, etag, fetched.body)
     except (OSError, ValueError, TypeError, AttributeError, ObserverError, RecursionError):
         return Prior("failed")
 
 
-def query(aws, log_group, now, *, observation_started_at=None):
+def query(scope, log_group, now, *, observation_started_at=None):
     start = observation_started_at if observation_started_at is not None else now - timedelta(seconds=LOOKBACK_SECONDS)
-    request = dict(logGroupName=log_group, startTime=int(start.timestamp() * 1000),
-                   endTime=int(now.timestamp() * 1000), filterPattern='{ $.kind = "' + EVENT_KIND + '" }', limit=10000)
+    expression = '{ $.kind = "' + EVENT_KIND + '" }'
     records, tokens, event_ids = [], set(), set()
     total_bytes = 0
+    token = None
     for _ in range(MAX_PAGES):
-        result = aws.call("logs", "filter-log-events", ["--no-paginate", "--cli-input-json", json.dumps(request, separators=(",", ":"))])
-        total_bytes += len(result.stdout)
-        if result.failure or result.returncode != 0:
-            return records, "partial" if records else "unavailable", "cap" if result.failure == "cap" else "read_failed"
+        try:
+            page = awsio.filter_log_events(
+                log_group, region=scope.region,
+                start_ms=int(start.timestamp() * 1000), end_ms=int(now.timestamp() * 1000),
+                filter_pattern=expression, limit=10000, next_token=token,
+                deadline=scope.deadline, single_attempt=True)
+        except awsio.ResponseTooLarge:
+            return records, "partial" if records else "unavailable", "cap"
+        except awsio.AwsError:
+            return records, "partial" if records else "unavailable", "read_failed"
+        page_bytes = len(json.dumps(page, separators=(",", ":")).encode())
+        if page_bytes > MAX_RESPONSE_BYTES:
+            return records, "partial", "cap"
+        total_bytes += page_bytes
         if total_bytes > MAX_QUERY_BYTES:
             return records, "partial", "cap"
         try:
-            page = strict_json(result.stdout)
             events = page["events"]
             if type(events) is not list:
                 raise ValueError("events")
@@ -549,13 +480,12 @@ def query(aws, log_group, now, *, observation_started_at=None):
             if not isinstance(token, str) or not 1 <= len(token) <= 1024 or token in tokens:
                 return records, "partial", "cap"
             tokens.add(token)
-            request["nextToken"] = token
         except (ValueError, TypeError, KeyError, RecursionError):
             return records, "partial" if records else "unavailable", "read_failed"
     return records, "partial", "cap"
 
 
-def publish(aws, bucket, tier, current, records, priors, now, observation, directory):
+def publish(scope, bucket, tier, current, records, priors, now, observation):
     """At most three conditional mutations, remerging on every CAS conflict."""
     initialized = False
     for _ in range(3):
@@ -574,28 +504,29 @@ def publish(aws, bucket, tier, current, records, priors, now, observation, direc
         except ObserverError:
             return False, "state_cap"
         raw = encode(projection)
-        body = Path(directory) / f"put-{tier}.json"
-        body.write_bytes(raw)
-        os.chmod(body, 0o600)
         create = current.state != "present"
-        args = ["--bucket", bucket, "--key", f"views/outcomes/{tier}.json", "--body", str(body), "--content-type", "application/json"]
-        args += ["--if-none-match", "*"] if create else ["--if-match", current.etag]
-        result = aws.call("s3api", "put-object", args)
-        if result.returncode == 0 and result.failure is None:
-            priors[tier] = projection
-            if create:
-                verified = read_prior(aws, bucket, tier, now, directory)
-                if verified.state != "present" or hashlib.sha256(verified.raw).digest() != hashlib.sha256(raw).digest():
-                    return False, "created_but_readback_unverified"
-            return True, "published"
-        code = _code(result, "PutObject")
-        if code not in {"PreconditionFailed", "ConditionalRequestConflict", "412", "409"}:
+        try:
+            awsio.put_object(
+                bucket, f"views/outcomes/{tier}.json", raw, region=scope.region,
+                content_type="application/json",
+                if_none_match="*" if create else None,
+                if_match=None if create else current.etag,
+                deadline=scope.deadline, single_attempt=True)
+        except awsio.PreconditionFailed:
+            initialized = initialized or create
+            current = read_prior(scope, bucket, tier, now)
+            if current.state != "present":
+                # Bootstrap collision permits only a readable current object.
+                return False, "prior_read_denied" if current.state == "existence_unknown" else "prior_read_failed"
+            continue
+        except awsio.AwsError:
             return False, "write_failed"
-        initialized = initialized or create
-        current = read_prior(aws, bucket, tier, now, directory)
-        if current.state != "present":
-            # Bootstrap collision permits only a readable current object.
-            return False, "prior_read_denied" if current.state == "existence_unknown" else "prior_read_failed"
+        priors[tier] = projection
+        if create:
+            verified = read_prior(scope, bucket, tier, now)
+            if verified.state != "present" or hashlib.sha256(verified.raw).digest() != hashlib.sha256(raw).digest():
+                return False, "created_but_readback_unverified"
+        return True, "published"
     return False, "write_conflict"
 
 
@@ -662,20 +593,19 @@ def _main(argv=None):
     if not verified_ecs_runtime():
         print("runtime_identity_unverified")
         return 1
-    aws = Aws(args.region, time.monotonic() + args.deadline_seconds)
-    records, state, reason = query(aws, args.log_group, now, observation_started_at=start)
+    scope = AwsScope(args.region, time.monotonic() + args.deadline_seconds)
+    records, state, reason = query(scope, args.log_group, now, observation_started_at=start)
     end = now if state != "unavailable" else None
     observation = dict(observation_started_at=start, observation_completed_at=end, observation_state=state, reason=reason)
-    with tempfile.TemporaryDirectory(prefix="gcinsight-observer-") as directory:
-        current = {tier: read_prior(aws, args.bucket, tier, now, directory) for tier in TIERS}
-        priors = {tier: value.projection for tier, value in current.items() if value.state == "present"}
-        if any(value.state != "present" for value in current.values()) and state == "complete":
-            observation.update(observation_state="partial", reason="read_failed")
-        results = []
-        for tier in TIERS:
-            success, diagnostic = publish(aws, args.bucket, tier, current[tier], records, priors, now, observation, directory)
-            print(f"observer_{tier}_{diagnostic}")
-            results.append(success)
+    current = {tier: read_prior(scope, args.bucket, tier, now) for tier in TIERS}
+    priors = {tier: value.projection for tier, value in current.items() if value.state == "present"}
+    if any(value.state != "present" for value in current.values()) and state == "complete":
+        observation.update(observation_state="partial", reason="read_failed")
+    results = []
+    for tier in TIERS:
+        success, diagnostic = publish(scope, args.bucket, tier, current[tier], records, priors, now, observation)
+        print(f"observer_{tier}_{diagnostic}")
+        results.append(success)
     return 0 if all(results) else 1
 
 

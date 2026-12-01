@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import unittest
+from unittest import mock
 
 from collector.emit import diff
 
@@ -34,14 +35,16 @@ class KeyParsingTest(unittest.TestCase):
 
 class ListScansKeyTest(unittest.TestCase):
     def test_listed_keys_carry_the_full_prefix(self):
-        """`aws s3 ls <prefix>/` prints only the object NAME. Returning it bare made load_scan look at
-        the bucket root and 404 - caught on a live run, not by a unit test."""
-        import unittest.mock as mock
-        stdout = ("2026-08-10 20:30:57     888681 20260810T203057+0000.json\n"
-                  "2026-08-17 20:27:10     888681 20260817T202710+0000.json\n"
-                  "2026-08-17 20:27:12     888681 latest.json\n")
-        with mock.patch("subprocess.run",
-                        return_value=mock.Mock(returncode=0, stdout=stdout, stderr="")):
+        """A returned object NAME alone makes load_scan look at the bucket root and 404."""
+        from tests import aws_stub
+        client = aws_stub.StubClient()
+        for key in ("scans/t3/20260810T203057+0000.json",
+                    "scans/t3/20260817T202710+0000.json",
+                    "scans/t3/latest.json"):
+            client.seed(key, b"{}", bucket="b")
+        with mock.patch.object(diff.awsio, "_CLIENTS", {}), \
+                mock.patch.object(diff.awsio, "_make_client",
+                                  lambda service, region, *, single_attempt: client):
             scans = diff.list_scans("t3", bucket="b")
         self.assertEqual([key for key, _ in scans],
                          ["scans/t3/20260817T202710+0000.json",
@@ -49,6 +52,16 @@ class ListScansKeyTest(unittest.TestCase):
         for key, _ in scans:
             self.assertTrue(key.startswith("scans/t3/"))
         self.assertTrue(all("latest" not in key for key, _ in scans))
+
+    def test_a_listing_failure_is_no_baseline_not_an_empty_estate(self):
+        from tests import aws_stub
+        client = aws_stub.StubClient()
+        client.fail("list_objects_v2", aws_stub.client_error("AccessDenied", "ListObjectsV2", 403))
+        with mock.patch.object(diff.awsio, "_CLIENTS", {}), \
+                mock.patch.object(diff.awsio, "_make_client",
+                                  lambda service, region, *, single_attempt: client):
+            with self.assertRaises(diff.NoBaseline):
+                diff.list_scans("t3", bucket="b")
 
 
 class SelectionTest(unittest.TestCase):

@@ -11,11 +11,9 @@ import datetime as dt
 import json
 import math
 import re
-import subprocess
-import tempfile
-from pathlib import Path
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Mapping, Sequence
 
+from collector import awsio
 from collector.emit import s3 as s3emit
 from collector.emit.carry import MAX_FUTURE_SKEW
 
@@ -24,7 +22,6 @@ SCHEMA_VERSION = 1
 MAX_BYTES = 2 * 1024 * 1024
 MAX_MONTHS = 13
 MAX_ROWS = 20_000
-AWS_TIMEOUT = 30
 SOURCES = frozenset({"billing_observation", "bi_one_time"})
 ORG_FIELDS = frozenset({"users", "service_users", "user_tokens", "service_tokens", "user_excess",
                         "users_over_allowance", "system_excess", "billed_overage"})
@@ -199,25 +196,6 @@ def merge(previous: list[dict[str, Any]], snapshot: Mapping[str, Any],
     return _history(rows, current)
 
 
-def _run(args: list[str], runner: Callable[..., Any], reason: str) -> Any:
-    try:
-        return runner(args, capture_output=True, text=True, timeout=AWS_TIMEOUT)
-    except Exception:
-        raise HistoryError(reason) from None
-
-
-def _metadata(raw: Any) -> Mapping[str, Any]:
-    if not isinstance(raw, str) or len(raw.encode()) > 16_384:
-        raise HistoryError("read_failed")
-    try:
-        data = json.loads(raw)
-    except (ValueError, TypeError):
-        raise HistoryError("read_failed") from None
-    if not isinstance(data, Mapping):
-        raise HistoryError("read_failed")
-    return data
-
-
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result = {}
     for key, value in pairs:
@@ -227,52 +205,45 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def _args(command: str, bucket: str) -> list[str]:
-    if not isinstance(bucket, str) or not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", bucket):
-        raise HistoryError("invalid_bucket")
-    return ["aws", "s3api", command, "--bucket", bucket, "--key", KEY,
-            "--region", s3emit.REGION, "--output", "json"]
-
-
-def _read(bucket: str, runner: Callable[..., Any], current: dt.datetime) -> tuple[list[dict[str, Any]], str | None]:
-    head = _run(_args("head-object", bucket), runner, "read_failed")
-    if head.returncode != 0:
-        # Only exact missing-object service codes permit conditional bootstrap, not 403/auth errors.
-        error = head.stderr if isinstance(head.stderr, str) else ""
-        if re.search(r"\((?:404|NoSuchKey|NotFound)\) when calling the HeadObject operation", error):
-            return [], None
-        raise HistoryError("read_failed")
-    metadata = _metadata(head.stdout)
-    etag, length = metadata.get("ETag"), metadata.get("ContentLength")
+def _read(bucket: str, current: dt.datetime) -> tuple[list[dict[str, Any]], str | None]:
+    try:
+        head = awsio.head_object(bucket, KEY, region=s3emit.REGION)
+    except awsio.AwsError:
+        raise HistoryError("read_failed") from None
+    if head is None:
+        # Only exact missing-object classification permits conditional bootstrap, not 403/auth errors.
+        return [], None
+    etag, length = head.get("ETag"), head.get("ContentLength")
     if (not isinstance(etag, str) or not re.fullmatch(r'"[A-Za-z0-9-]{1,128}"', etag)
             or type(length) is not int or not 0 < length <= MAX_BYTES):
         raise HistoryError("read_failed")
-    with tempfile.TemporaryDirectory(prefix="gcinsight-ai-history-") as tmp:
-        target = Path(tmp) / "history.json"
-        proc = _run(_args("get-object", bucket) + ["--if-match", etag, str(target)], runner, "read_failed")
-        if proc.returncode != 0 or _metadata(proc.stdout).get("ETag") != etag:
-            raise HistoryError("read_failed")
-        try:
-            if target.stat().st_size != length or target.stat().st_size > MAX_BYTES:
-                raise HistoryError("read_failed")
-            payload = json.loads(target.read_bytes(), object_pairs_hook=_unique_object)
-        except (OSError, ValueError):
-            raise HistoryError("invalid_history") from None
+    try:
+        fetched = awsio.get_object(bucket, KEY, region=s3emit.REGION, max_bytes=MAX_BYTES,
+                                   if_match=etag)
+    except awsio.AwsError:
+        raise HistoryError("read_failed") from None
+    if (fetched.etag != etag
+            or (fetched.content_length is not None and fetched.content_length != length)
+            or len(fetched.body) != length):
+        raise HistoryError("read_failed")
+    try:
+        payload = json.loads(fetched.body, object_pairs_hook=_unique_object)
+    except ValueError:
+        raise HistoryError("invalid_history") from None
     if (not isinstance(payload, Mapping) or set(payload) != {"schema_version", "history"}
             or type(payload["schema_version"]) is not int or payload["schema_version"] != SCHEMA_VERSION):
         raise HistoryError("invalid_history")
     return _history(payload["history"], current), etag
 
 
-def load(*, bucket: str = s3emit.BUCKET, now: dt.datetime | None = None,
-         runner: Callable[..., Any] = subprocess.run) -> list[dict[str, Any]]:
+def load(*, bucket: str = s3emit.BUCKET, now: dt.datetime | None = None) -> list[dict[str, Any]]:
     """Read and validate, without replacing unavailable own-source data or writing."""
-    return _read(bucket, runner, _now(now))[0]
+    return _read(bucket, _now(now))[0]
 
 
 def update(snapshot: Mapping[str, Any], stacks: Sequence[Mapping[str, Any]], *,
-           bucket: str = s3emit.BUCKET, dry_run: bool = False, now: dt.datetime | None = None,
-           runner: Callable[..., Any] = subprocess.run) -> list[dict[str, Any]]:
+           bucket: str = s3emit.BUCKET, dry_run: bool = False,
+           now: dt.datetime | None = None) -> list[dict[str, Any]]:
     """Read/merge/conditionally write; rejected reads and CAS conflicts preserve prior state."""
     current = _now(now)
     # Validate source and inventory before issuing even an S3 read; history is not an input rescue.
@@ -283,24 +254,18 @@ def update(snapshot: Mapping[str, Any], stacks: Sequence[Mapping[str, Any]], *,
         _history(attached, current)
     raw = {key: value for key, value in snapshot.items() if key != "history"}
     candidate = _snapshot(raw, current, "invalid_snapshot", allow_rollover=True)
-    previous, etag = _read(bucket, runner, current)
+    previous, etag = _read(bucket, current)
     rows = merge(previous, candidate, stacks, current)
     if dry_run or candidate["period_status"] == "rollover_unverified" or rows == previous:
         return rows
     encoded = _encoded({"schema_version": SCHEMA_VERSION, "history": rows}, "invalid_history")
-    with tempfile.TemporaryDirectory(prefix="gcinsight-ai-history-") as tmp:
-        target = Path(tmp) / "history.json"
-        target.write_bytes(encoded)
-        conditional = ["--if-match", etag] if etag is not None else ["--if-none-match", "*"]
-        proc = _run(_args("put-object", bucket) + ["--body", str(target),
-                    "--content-type", "application/json", "--server-side-encryption", "AES256"] +
-                    conditional, runner, "write_failed")
-        if proc.returncode != 0:
-            raise HistoryError("write_failed")
-        try:
-            acknowledgement = _metadata(proc.stdout)
-        except HistoryError:
-            raise HistoryError("write_failed") from None
-        if not isinstance(acknowledgement.get("ETag"), str):
-            raise HistoryError("write_failed")
+    try:
+        written = awsio.put_object(
+            bucket, KEY, encoded, region=s3emit.REGION,
+            content_type="application/json", server_side_encryption="AES256",
+            if_match=etag, if_none_match=None if etag is not None else "*")
+    except awsio.AwsError:
+        raise HistoryError("write_failed") from None
+    if not isinstance(written, str):
+        raise HistoryError("write_failed")
     return rows

@@ -146,9 +146,7 @@ def test_t2_gather_compose_view_and_usage_dashboard_boundary(monkeypatch):
             edges.enter_context(mock.patch.object(scan, "gather_" + name, return_value=({}, [])))
         edges.enter_context(mock.patch.object(scan.label_risk_src, "probe_all", return_value={}))
         edges.enter_context(mock.patch.object(scan, "load_ratecard", return_value=None))
-        edges.enter_context(mock.patch.object(
-            scan.hydrate.subprocess, "run", return_value=SimpleNamespace(returncode=1),
-        ))
+        edges.enter_context(mock.patch.object(scan.hydrate, "_load_latest", return_value=None))
         result = scan.run_t2(client_for({"count": "14"}), cfg_for())
 
     data = result["data"]["irm_alert_groups"]

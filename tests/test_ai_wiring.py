@@ -4,6 +4,7 @@ import datetime as dt
 import json
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
+from types import SimpleNamespace
 
 import pytest
 
@@ -19,7 +20,19 @@ from tests.test_consumer_manifest import fixture, consumer_manifest
 
 
 @pytest.mark.parametrize("case", ["healthy", "limited", "peer_failed", "empty", "ai_unavailable"])
-def test_actual_cli_ai_history_obeys_every_publication_guard(tmp_path, case):
+def test_actual_cli_ai_history_obeys_every_publication_guard(tmp_path, monkeypatch, case):
+    # The first day of a month is a deliberate rollover-unverified preview, so a healthy
+    # current-month fixture needs a mid-month clock. This is a property of the source, not the
+    # test's subject; pinning it keeps the healthy case meaningful on the first of any month.
+    fixed = dt.datetime(2026, 11, 15, 12, tzinfo=dt.timezone.utc)
+
+    class FixedDatetime(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed.astimezone(tz) if tz else fixed.replace(tzinfo=None)
+
+    monkeypatch.setattr(ai_billing, "dt", SimpleNamespace(
+        datetime=FixedDatetime, timezone=dt.timezone, timedelta=dt.timedelta))
     stack = dict(scanner.STACK, id=1, url="https://synthetic.example.test")
     original = scanner.client_for
     values = fixture_values()
@@ -52,18 +65,14 @@ def test_actual_cli_ai_history_obeys_every_publication_guard(tmp_path, case):
             return Response(200, json.dumps(body).encode(), request.full_url)
         client._transport = transport
         return client, calls
-    store = S3()
-    real_update = ai_history.update
-    def update(*args, **kwargs):
-        return real_update(*args, **kwargs, runner=store)
+    store = S3(monkeypatch)
     with mock.patch.object(scanner, "STACK", stack), mock.patch.object(scanner, "client_for", client_for), \
          mock.patch.object(scan.credentials, "load_all", return_value={"synthetic": {"token": "synthetic"}}), \
-         mock.patch.object(scan.s3emit, "BUCKET", "synthetic-bucket"), \
-         mock.patch.object(ai_history, "update", side_effect=update):
+         mock.patch.object(scan.s3emit, "BUCKET", "synthetic-bucket"):
         result = scanner.exercise_cli(tmp_path, ai=True, dry_run=False,
              empty_estate=case == "empty", limited=case == "limited",
              failed=("/loki/api/v1/index/volume",) if case == "peer_failed" else ())
-    puts = [args for args, _kw in store.calls if args[2] == "put-object"]
+    puts = store.operation("PutObject")
     if case == "healthy":
         assert result["code"] == 0, result["stderr"]
         assert len(puts) == 1

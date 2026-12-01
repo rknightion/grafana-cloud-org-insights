@@ -123,55 +123,36 @@ def test_equal_time_attempts_expose_no_arbitrary_inventory_winner(tmp_path):
     assert projections["t1"]["rows"][1]["count"] is None
 
 
-FAKE_AWS = r'''#!/usr/bin/env python3
-import json, os, sys
-from pathlib import Path
-p=Path(os.environ['OBSERVER_FAKE_STATE'])
-s=json.loads(p.read_text())
-a=sys.argv[1:]
-s.setdefault('calls',[]).append(a)
-def finish(code=0, output=None, err=None):
- p.write_text(json.dumps(s))
- if output is not None: print(json.dumps(output))
- if err is not None: print(err,file=sys.stderr)
- sys.exit(code)
-def arg(name): return a[a.index(name)+1]
-def error(code,op):
- annotation=s.get('retry_annotation','')
- finish(254,err=f'aws: [ERROR]: An error occurred ({code}) when calling the {op} operation{annotation}: deliberately private provider prose')
-if 'filter-log-events' in a:
- request=json.loads(arg('--cli-input-json'))
- s.setdefault('requests',[]).append(request)
- finish(output=s['pages'].pop(0) if s.get('pages') else {'events':[]})
-key=arg('--key')
-if 'get-object' in a:
- directives=s.get('gets',{}).get(key,[])
- directive=directives.pop(0) if directives else None
- if directive and directive!='present': error(directive,'GetObject')
- obj=s.get('objects',{}).get(key)
- if obj is None: error('NoSuchKey','GetObject')
- Path(a[-1]).write_text(obj['raw'])
- finish(output={'ETag':obj['etag']})
-if 'put-object' in a:
- directives=s.get('puts',{}).get(key,[])
- directive=directives.pop(0) if directives else None
- if directive:
-  if isinstance(directive,dict):
-   s.setdefault('objects',{})[key]=directive['replace']
-   error('PreconditionFailed','PutObject')
-  error(directive,'PutObject')
- existing=s.get('objects',{}).get(key)
- if '--if-none-match' in a and existing is not None: error('PreconditionFailed','PutObject')
- if '--if-match' in a and (existing is None or existing['etag']!=arg('--if-match')): error('PreconditionFailed','PutObject')
- raw=Path(arg('--body')).read_text()
- s.setdefault('objects',{})[key]={'raw':raw,'etag':'"synthetic"'}
- finish(output={'ETag':'"synthetic"'})
-finish(2)
-'''
+def _plan_client(plan, records):
+    """Build the boto3-shaped fake from the plan knobs these tests already use."""
+    from tests import aws_stub
+    bucket = "synthetic-bucket"
+    client = aws_stub.StubClient()
+    for key, directives in (plan.get("gets") or {}).items():
+        client.gets[(bucket, key)] = list(directives)
+    for key, held in (plan.get("objects") or {}).items():
+        client.seed(key, held["raw"], etag=held["etag"], bucket=bucket)
+    for key, directives in (plan.get("puts") or {}).items():
+        client.puts[(bucket, key)] = list(directives)
+    if "pages" in plan:
+        client.pages = list(plan["pages"] or [{"events": []}])
+    else:
+        client.pages = [{"events": records}]
+    return client
+
+
+def _state(client, bucket="synthetic-bucket"):
+    return {
+        "calls": client.calls,
+        "objects": {key: {"raw": held["raw"].decode(), "etag": held["etag"]}
+                    for (owner, key), held in client.objects.items() if owner == bucket},
+        "requests": client.requests,
+    }
 
 
 def production(tmp_path, monkeypatch, *, records=None, plan=None, arguments=(), clock=None):
     from collector import observer
+    from tests import aws_stub
     if clock is not None:
         class FixedDatetime(datetime):
             @classmethod
@@ -179,17 +160,15 @@ def production(tmp_path, monkeypatch, *, records=None, plan=None, arguments=(), 
                 return clock.astimezone(tz) if tz else clock.replace(tzinfo=None)
         monkeypatch.setattr(observer, "datetime", FixedDatetime)
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-    executable = tmp_path / "aws"
-    executable.write_text(FAKE_AWS)
-    executable.chmod(0o700)
-    path = tmp_path / "aws-state.json"
-    state = {"pages": [{"events": records if records is not None else trace(start=now)}], **(plan or {})}
-    path.write_text(json.dumps(state))
-    monkeypatch.setenv("OBSERVER_FAKE_STATE", str(path))
-    monkeypatch.setenv("PATH", str(tmp_path) + ":" + __import__("os").environ["PATH"])
+    state = _plan_client(plan or {}, records if records is not None else trace(start=now))
+    aws_stub.install(monkeypatch, state)
     monkeypatch.setattr(observer, "verified_ecs_runtime", lambda: True)
     rc = observer.main(["--bucket", "synthetic-bucket", "--region", "eu-west-1", "--log-group", "/synthetic/logs", *arguments])
-    return rc, json.loads(path.read_text())
+    return rc, _state(state)
+
+
+def _operations(state, operation):
+    return [call for call in state["calls"] if call["operation"] == operation]
 
 
 @pytest.mark.parametrize("birth, expected_start", [
@@ -245,44 +224,25 @@ def test_production_clipped_window_keeps_prior_conflict_and_partial_cap(tmp_path
     assert projection["rows"][1]["last_success_at"] is None
 
 
-@pytest.mark.parametrize("retry_annotation", ["", " (reached max retries: 0)"])
-def test_production_cli_bootstrap403_conditional_create_and_readback(tmp_path, monkeypatch, capsys, retry_annotation):
+def test_production_bootstrap_denial_conditional_create_and_readback(tmp_path, monkeypatch, capsys):
     key = "views/outcomes/t1.json"
-    rc, state = production(tmp_path, monkeypatch, plan={"gets": {key: ["AccessDenied", "present"]}, "retry_annotation": retry_annotation})
+    rc, state = production(tmp_path, monkeypatch, plan={"gets": {key: ["AccessDenied", "present"]}})
     assert rc == 0
-    writes = [a for a in state["calls"] if "put-object" in a]
-    assert len(writes) == 4 and all("--if-none-match" in a for a in writes)
+    writes = _operations(state, "PutObject")
+    assert len(writes) == 4 and all(write.get("IfNoneMatch") == "*" for write in writes)
     assert "prior_read_denied" in capsys.readouterr().out
     obj = json.loads(state["objects"][key]["raw"])
     assert obj["meta"]["observation_state"] == "partial"
     assert obj["meta"]["current_membership"] == "unknown"
-    assert all("--no-paginate" in a for a in state["calls"] if "filter-log-events" in a)
+    assert len(state["requests"]) == 1
 
 
-@pytest.mark.parametrize("annotation, operation, expected", [
-    ("", "GetObject", "NoSuchKey"),
-    (" (reached max retries: 0)", "GetObject", "NoSuchKey"),
-    (" (reached max retries: 2)", "PutObject", "NoSuchKey"),
-    (" (reached max retries: x)", "GetObject", None),
-    (" (reached max retries: 12345678901)", "GetObject", None),
-    (" (arbitrary provider text)", "GetObject", None),
-    (" (reached max retries: 0)", "DeleteObject", None),
-])
-def test_service_error_code_accepts_only_exact_retry_annotation(annotation, operation, expected):
-    from collector.observer import CommandResult, _code
-    stderr = f"aws: [ERROR]: An error occurred (NoSuchKey) when calling the {operation} operation{annotation}: private prose".encode()
-    result = CommandResult(254, b"", stderr)
-    assert _code(result, operation) == expected
-    assert _code(result, "PutObject" if operation == "GetObject" else "GetObject") is None
-    assert _code(CommandResult(254, b"", stderr, "deadline"), operation) is None
-
-
-def test_production_cli_existing_denied_bytes_preserved_and_denied_readback_nonzero(tmp_path, monkeypatch, capsys):
+def test_production_existing_denied_bytes_preserved_and_denied_readback_nonzero(tmp_path, monkeypatch, capsys):
     key = "views/outcomes/t1.json"
     original = '{"private":"prior-existing-bytes"}'
     rc, state = production(tmp_path, monkeypatch, plan={"objects": {key: {"raw": original, "etag": '"old"'}}, "gets": {key: ["AccessDenied", "AccessDenied"]}})
     assert rc == 1 and state["objects"][key]["raw"] == original
-    assert len([a for a in state["calls"] if "put-object" in a and key in a]) == 1
+    assert len([call for call in _operations(state, "PutObject") if call["Key"] == key]) == 1
     output = capsys.readouterr().out
     assert "private" not in output
     # Creation completion alone does not prove readable status storage.
@@ -293,18 +253,18 @@ def test_production_cli_existing_denied_bytes_preserved_and_denied_readback_nonz
     assert "created_but_readback_unverified" in capsys.readouterr().out
 
 
-def test_production_cli_malformed_prior_never_writes_key_and_auth_failure_never_bootstraps(tmp_path, monkeypatch):
+def test_production_malformed_prior_never_writes_key_and_auth_failure_never_bootstraps(tmp_path, monkeypatch):
     key = "views/outcomes/t1.json"
     rc, state = production(tmp_path, monkeypatch, plan={"objects": {key: {"raw": '{"meta":{}}', "etag": '"bad"'}}})
     assert rc == 1
-    assert not [a for a in state["calls"] if "put-object" in a and key in a]
+    assert not [call for call in _operations(state, "PutObject") if call["Key"] == key]
     other = tmp_path / "auth"
     other.mkdir()
     rc, state = production(other, monkeypatch, plan={"gets": {key: ["ExpiredToken"]}})
     assert rc == 1 and key not in state.get("objects", {})
 
 
-def test_production_cli_empty_page_paginates_then_cycle_is_partial(tmp_path, monkeypatch):
+def test_production_empty_page_paginates_then_cycle_is_partial(tmp_path, monkeypatch):
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     rc, state = production(tmp_path, monkeypatch, plan={"pages": [{"events": [], "nextToken": "provider-token"}, {"events": trace(start=now)}]})
     assert rc == 0
@@ -320,7 +280,7 @@ def test_production_cli_empty_page_paginates_then_cycle_is_partial(tmp_path, mon
     assert value["rows"][0]["state"] == "incomplete"
 
 
-def test_production_cli_cas_reread_revokes_retained_success(tmp_path, monkeypatch):
+def test_production_cas_reread_revokes_retained_success(tmp_path, monkeypatch):
     from collector.observer import reduce_projections, encode
     now = datetime.now(timezone.utc).replace(microsecond=0)
     start = now.isoformat().replace("+00:00", "Z")
@@ -336,26 +296,20 @@ def test_production_cli_cas_reread_revokes_retained_success(tmp_path, monkeypatc
     concurrent = {"raw": encode(newer["t1"]).decode(), "etag": '"new"'}
     rc, state = production(tmp_path, monkeypatch, records=[], plan={"objects": {key: old}, "puts": {key: [{"replace": concurrent}]}})
     assert rc == 0
-    writes = [a for a in state["calls"] if "put-object" in a and key in a]
-    assert len(writes) == 2 and all("--if-match" in a for a in writes)
+    writes = [call for call in _operations(state, "PutObject") if call["Key"] == key]
+    assert len(writes) == 2 and all(write.get("IfMatch") for write in writes)
     result = json.loads(state["objects"][key]["raw"])
     assert result["rows"][1]["last_success_at"] is None
     assert result["rows"][2]["last_success_at"] is None
 
 
-def test_aws_pipe_cap_terminates_and_reaps_before_json_parse(tmp_path, monkeypatch):
-    import os
-    import time
-    from collector.observer import Aws, MAX_RESPONSE_BYTES
-    executable = tmp_path / "aws"
-    executable.write_text("#!/usr/bin/env python3\nimport os\nwhile True: os.write(1,b'x'*65536)\n")
-    executable.chmod(0o700)
-    monkeypatch.setenv("PATH", str(tmp_path) + ":" + os.environ["PATH"])
-    before = time.monotonic()
-    result = Aws("eu-west-1", before + 5).call("logs", "filter-log-events", [])
-    assert result.failure == "cap"
-    assert len(result.stdout) + len(result.stderr) <= MAX_RESPONSE_BYTES
-    assert time.monotonic() - before < 5
+def test_an_oversized_existing_projection_is_not_read_or_replaced(tmp_path, monkeypatch):
+    from collector.observer import MAX_OBJECT_BYTES
+    key = "views/outcomes/t1.json"
+    rc, state = production(tmp_path, monkeypatch, plan={"objects": {key: {"raw": "x" * (MAX_OBJECT_BYTES + 1), "etag": '"big"'}}})
+    assert rc == 1
+    assert not [call for call in _operations(state, "PutObject") if call["Key"] == key]
+    assert state["objects"][key]["raw"] == "x" * (MAX_OBJECT_BYTES + 1)
 
 
 def test_cache_without_support_is_not_evidence_and_attempt_cap_refuses_update(tmp_path):
@@ -377,8 +331,8 @@ def test_production_write_denial_is_terminal_and_never_calls_delete_or_list(tmp_
     key = "views/outcomes/t1.json"
     rc, state = production(tmp_path, monkeypatch, plan={"gets": {key: ["AccessDenied"]}, "puts": {key: ["AccessDenied"]}})
     assert rc == 1
-    assert len([a for a in state["calls"] if "put-object" in a and key in a]) == 1
-    assert not any(any(v in a for v in ("list-objects", "list-objects-v2", "delete-object")) for a in state["calls"])
+    assert len([call for call in _operations(state, "PutObject") if call["Key"] == key]) == 1
+    assert not _operations(state, "DeleteObject") and not _operations(state, "ListObjectsV2")
     output = capsys.readouterr().out
     assert "prior_read_denied" in output and "write_failed" in output
     assert "deliberately private" not in output
@@ -391,21 +345,19 @@ def test_production_bootstrap_contender_rereads_then_merges_conditionally(tmp_pa
     concurrent = reduce_projections([], {}, now=now)["t1"]
     rc, state = production(tmp_path, monkeypatch, plan={"puts": {key: [{"replace": {"raw": encode(concurrent).decode(), "etag": '"contender"'}}]}})
     assert rc == 0
-    writes = [a for a in state["calls"] if "put-object" in a and key in a]
+    writes = [call for call in _operations(state, "PutObject") if call["Key"] == key]
     assert len(writes) == 2
-    assert "--if-none-match" in writes[0]
-    assert "--if-match" in writes[1] and '"contender"' in writes[1]
+    assert writes[0].get("IfNoneMatch") == "*"
+    assert writes[1].get("IfMatch") == '"contender"'
 
 
-def test_aws_total_deadline_reaps_silent_process(tmp_path, monkeypatch):
-    import os
+def test_an_expired_deadline_is_unavailable_without_calling_provider(tmp_path, monkeypatch):
     import time
-    from collector.observer import Aws
-    executable = tmp_path / "aws"
-    executable.write_text("#!/usr/bin/env python3\nimport time\ntime.sleep(30)\n")
-    executable.chmod(0o700)
-    monkeypatch.setenv("PATH", str(tmp_path) + ":" + os.environ["PATH"])
-    before = time.monotonic()
-    result = Aws("eu-west-1", before + 0.2).call("logs", "filter-log-events", [])
-    assert result.failure == "deadline"
-    assert time.monotonic() - before < 2
+    from collector import observer
+    from tests import aws_stub
+    client = aws_stub.StubClient()
+    aws_stub.install(monkeypatch, client)
+    records, state, reason = observer.query(observer.AwsScope("eu-west-1", time.monotonic() - 1),
+                                            "/synthetic/logs", datetime.now(timezone.utc))
+    assert (records, state, reason) == ([], "unavailable", "read_failed")
+    assert client.calls == []

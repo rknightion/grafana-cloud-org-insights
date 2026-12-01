@@ -493,13 +493,22 @@ No money conversion, complete-total claim or showback implementation follows fro
   for `/api/plugins/` and `/api/datasources/proxy/` call sites. A 200 on the discovered route is the
   contract; a guessed sibling path is not.
 
-## S3 and the AWS CLI
+## S3 and boto3
 
-- **`aws s3api put-object --body -` does not read stdin.** It fails with
- `ParamValidation: Blob values must be a path to a file`. `aws s3 cp s3://… -` *does* stream to stdout,
- so the asymmetry is real and only a live call reveals it.
-- **`aws s3 ls <prefix>/` prints the object name, not the full key.** Returning it bare sends the next
- request to the bucket root.
+- **A missing object has two spellings, and neither is a missing bucket.** `GetObject` raises
+ `NoSuchKey`; `HeadObject` for a missing key raises `404`. `NoSuchBucket` is a configuration failure
+ and must not be read as absence. Classify by the `ClientError` code and HTTP status, never by message
+ text: a provider or SDK change reshapes the prose and a missing object silently becomes an
+ unreadable one.
+- **Conditional writes are the lock's whole primitive.** `IfNoneMatch="*"` creates atomically and
+ `IfMatch=<ETag>` replaces or deletes only that version. `412 PreconditionFailed` (and S3's `409
+ ConditionalRequestConflict`) is the only "lost the race" signal; anything else is a backend failure,
+ not contention.
+- **Pass an ETag back exactly as S3 returned it, quotes included.** It is opaque; stripping quotes
+ makes an `IfMatch` that never matches, and the lock then reads as constantly contended.
+- **A streaming body has no size limit.** `ContentLength` is metadata, not a cap, and
+ `StreamingBody.read()` will allocate the whole object. Read in chunks against an explicit bound;
+ `collector/awsio.py` is the one place that does this.
 - **The writer IAM policy needs delete on the lock prefix, not just put on scans and views.** Without
  `s3:DeleteObject` there, every run leaves its lock behind and the next run of that tier refuses to
  start, which reads as a scheduling bug and is an IAM one.
@@ -622,9 +631,9 @@ shape. Read the schema at `/openapi/v3/apis/dashboard.grafana.app/v2` rather tha
 - **Missing AI snapshots require a dashboard rebuild after first publication.** The builder renders
  explicit unavailable text when an optional AI view is absent; it never writes a synthetic empty view.
  Rebuild after the first accepted T2 publication to replace those text panels with snapshot queries.
- Access and transport errors remain fatal. With AWS CLI 2.36.28, forcing `AWS_MAX_ATTEMPTS=1` changes
- the missing-object stderr spelling and prevents its narrow `FileNotFoundError` classification;
- dashboard builds use the normal retry environment. Do not treat every failed S3 read as absence.
+ Access and transport errors remain fatal. Classify a `ClientError` by its code and HTTP status,
+ never by message text; only `NoSuchKey` (or a HeadObject `404`) is absence, and `NoSuchBucket` is not.
+ Do not treat every failed S3 read as absence.
 - **`user_type="service"` is not proof of a service-account identity.** Live rows include human-shaped
  addresses. Present it as the service-token series category.
 - **Self-managed usage folds into its connected Cloud stack.** The metrics carry no
