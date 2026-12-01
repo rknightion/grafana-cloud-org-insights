@@ -54,7 +54,13 @@ assert labels["io.grafana.gcinsight.consumer.revision"] == sys.argv[5]
 PY
 
 docker image inspect "$TAG" --format 'image={{.Id}} os={{.Os}} arch={{.Architecture}} user={{.Config.User}} entrypoint={{json .Config.Entrypoint}}'
-docker run --rm --platform "$PLATFORM" --entrypoint aws "$TAG" --version
+# The runtime reaches S3, SSM and CloudWatch Logs through collector/awsio.py, so the image must not
+# carry an AWS CLI. A candidate that still answers `aws --version` is the regression: probe for it and
+# fail the build, rather than asserting its presence and aborting every correct candidate.
+if docker run --rm --platform "$PLATFORM" --entrypoint aws "$TAG" --version >/dev/null 2>&1; then
+  echo "consumer build: the image still carries an aws CLI; the boto3 runtime must have none" >&2
+  exit 1
+fi
 
 for kind in scan provisioner dashboards alerts; do
   docker_env=()

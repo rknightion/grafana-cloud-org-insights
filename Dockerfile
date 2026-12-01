@@ -21,7 +21,8 @@
 #   docker build --platform linux/arm64 -t gcinsight:dev .
 #
 # Local-parity check, which is the actual acceptance test for this image. Run it as the runtime user
-# and prove both that boto3 imports and that `aws` is gone:
+# and prove both that boto3 imports and that `aws` is gone. The build already fails if an `aws`
+# executable is on PATH, so the third line is a confirmation rather than the only guard:
 #
 #   docker run --rm --user collector -e GCINSIGHT_READ_TOKEN -e AWS_* gcinsight:dev --tier t1 --dry-run
 #   docker run --rm --user collector --entrypoint python3 gcinsight:dev -c "import boto3"
@@ -85,6 +86,9 @@ USER collector:collector
 
 # Verify the dependency tree as the actual runtime user, not root.
 RUN ["python3", "-c", "import boto3"]
+# Fail the image build, not a later manual probe, if an AWS CLI ever reappears: the runtime is
+# boto3 through collector/awsio.py and nothing may shell out to `aws`.
+RUN ["python3", "-c", "import shutil, sys; sys.exit('the image must not carry an aws CLI' if shutil.which('aws') else 0)"]
 
 # The tier is an ARGUMENT, not an env var, because EventBridge Scheduler's ECS target has no
 # container-override support - each tier gets its own task definition with its own `command`, and

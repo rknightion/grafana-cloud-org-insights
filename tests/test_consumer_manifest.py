@@ -973,7 +973,12 @@ class ConsumerShellTest(unittest.TestCase):
             "    *Config.Labels*) printf '{\"org.opencontainers.image.source\":\"%s\",\"org.opencontainers.image.revision\":\"%s\",\"io.grafana.gcinsight.overlay.digest\":\"sha256:%s\",\"io.grafana.gcinsight.consumer.revision\":\"%s\"}\\n' \"$EXPECTED_SOURCE\" \"$EXPECTED_REVISION\" \"$EXPECTED_OVERLAY\" \"$EXPECTED_CONSUMER\" ;;\n"
             "    *) echo 'image=sha256:test os=linux arch=arm64 user=collector entrypoint=[python3]' ;;\n"
             "  esac\n"
-            "elif [ \"$1\" = run ]; then echo verified; fi\n"
+            "elif [ \"$1\" = run ]; then\n"
+            "  case \"$*\" in\n"
+            "    *'--entrypoint aws'*) exit \"${AWS_CLI_STATUS:-127}\" ;;\n"
+            "  esac\n"
+            "  echo verified\n"
+            "fi\n"
         )
         docker.chmod(0o755)
         return fake_bin, log
@@ -1008,12 +1013,44 @@ class ConsumerShellTest(unittest.TestCase):
             self.assertIn(f"GCINSIGHT_SOURCE_REVISION={revision}", calls)
             self.assertIn(f"GCINSIGHT_OVERLAY_DIGEST=sha256:{body['overlay_digest']}", calls)
             self.assertIn(f"GCINSIGHT_CONSUMER_REVISION={consumer_revision}", calls)
+            self.assertIn("--entrypoint aws", calls, "the build must probe for the removed AWS CLI")
             invocations = [line.split() for line in calls.splitlines()]
             self.assertFalse(
                 [parts for parts in invocations if "push" in parts or "login" in parts],
                 f"docker publish invocation recorded: {calls}",
             )
             self.assertIn("local only; no registry login, push, or tag movement", result.stdout)
+
+    def test_a_candidate_that_still_carries_the_aws_cli_is_refused(self):
+        """The boto3 move removed the CLI, so an image that answers `aws --version` is the regression."""
+        with tempfile.TemporaryDirectory() as name:
+            temp = pathlib.Path(name)
+            product, revision = self.clean_product_copy(temp)
+            deployment, manifest, terraform, body = self.deployment(temp, revision)
+            fake_bin, log = self.fake_docker(temp)
+            env = {
+                **os.environ,
+                "PATH": f"{fake_bin}:{os.environ['PATH']}",
+                "DOCKER_LOG": str(log),
+                "AWS_CLI_STATUS": "0",
+                "EXPECTED_SOURCE": body["generic_source"]["repository"].removesuffix(".git"),
+                "EXPECTED_REVISION": revision,
+                "EXPECTED_OVERLAY": body["overlay_digest"],
+                "EXPECTED_CONSUMER": self.run_command(
+                    "git", "rev-parse", "HEAD", cwd=deployment).stdout.strip(),
+                "GCINSIGHT_CUSTOMER_IDENTIFIER_PATTERN": "synthetic-private-identifier-[0-9]{20}",
+            }
+            result = subprocess.run(
+                [str(product / "bin" / "consumer-build"),
+                 "--manifest", str(manifest),
+                 "--deployment-root", str(deployment),
+                 "--terraform", str(terraform),
+                 "--tag", "local/test:refused"],
+                cwd=product, env=env, check=False, text=True,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+            self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+            self.assertIn("still carries an aws CLI", result.stderr)
 
     def test_consumer_exec_runs_only_after_full_manifest_check(self):
         with tempfile.TemporaryDirectory() as name:
