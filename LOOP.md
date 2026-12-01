@@ -25,7 +25,7 @@ The tracker working model is `~/repos/agent-docs/docs/github-tracker.md` (mainta
   start at #143.
 
 ## Credentials
-- `just check` needs no AWS credentials, network or live estate; run it freely.
+- `just check` needs no AWS credentials, network or live estate; hosted CI runs it.
 - Names only: `NAME_PREFIX` and `GCINSIGHT_S3_BUCKET` for `just check-tags`;
   `GCINSIGHT_CUSTOMER_IDENTIFIER_PATTERN`, a CI-only secret, for `just check-identifiers`.
 - The per-stack reader token stays basic role None with the fixed query scope. Compare role drift as
@@ -36,10 +36,9 @@ The tracker working model is `~/repos/agent-docs/docs/github-tracker.md` (mainta
 - A named stack is per charter. This file names none.
 
 ## Traps
-- `just check` takes 413-696 s and `just test` self-limits at 540 s. Give a gate run at least
-  900 s; a 600 s or 700 s outer watchdog fails a healthy run, and a null exit is not a pass.
-- Every watcher (gate, CI, research), not only the gate run, gets the 1500 s deadline; say so in
-  each watcher brief.
+- `just check` takes 413-696 s and `just test` self-limits at 540 s, in hosted CI. A watcher on CI or
+  research gets a 1500 s deadline (600 s or 700 s fails a healthy run, and a null exit is not a pass);
+  say so in each watcher brief.
 - Two estate tiers, never mixed: a write-capable internal deployment tier, and a customer estate
   reached read-only (GET or existing read-only RPC routes) unless the charter names an exact write fence.
   Reader, image and publication grants never imply bucket lifecycle or policy writes.
