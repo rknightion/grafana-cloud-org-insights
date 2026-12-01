@@ -21,9 +21,8 @@ from tests import aws_stub
 class FakeS3:
     """In-memory stand-in with S3's real conditional semantics.
 
-    Models the two primitives the lock relies on, both verified present in aws-cli 2.36.24:
-    `put-object --if-none-match '*'` (atomic create) and `delete-object --if-match <etag>`
-    (compare-and-delete).
+    Models the two primitives the lock relies on: `PutObject` with `IfNoneMatch="*"` (atomic
+    create) and `DeleteObject` with `IfMatch=<etag>` (compare-and-delete).
     """
 
     def __init__(self) -> None:

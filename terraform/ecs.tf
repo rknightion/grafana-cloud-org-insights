@@ -164,8 +164,9 @@ resource "aws_ecs_task_definition" "scan" {
         { name = "GCINSIGHT_FLEET_DEFAULT_SCRAPE_INTERVAL", value = local.inputs.fleet_default_scrape_interval },
         { name = "GCINSIGHT_RUNTIME_CONFIG_DIGEST", value = local.inputs.scan_runtime_config_digest },
         { name = "GCINSIGHT_REQUIRE_EXPLICIT_CONFIG", value = local.inputs.require_explicit_consumer_config ? "1" : "0" },
-        # The bundled AWS CLI needs a region; without it every S3 call fails with a
-        # NoRegionError that reads like a credential problem.
+        # boto3 resolves a region from these when a call does not name one. The collector names its
+        # region explicitly; these keep the default chain from failing with a NoRegionError that
+        # reads like a credential problem.
         { name = "AWS_REGION", value = data.aws_region.current.region },
         { name = "AWS_DEFAULT_REGION", value = data.aws_region.current.region },
       ]

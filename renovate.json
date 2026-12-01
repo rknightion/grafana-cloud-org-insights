@@ -1,14 +1,3 @@
 {
-  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "pip_requirements": {
-    "fileMatch": ["(^|/)requirements\\.txt$"]
-  },
-  "packageRules": [
-    {
-      "description": "The collector's one hash-pinned runtime dependency file",
-      "matchManagers": ["pip_requirements"],
-      "matchFiles": ["requirements.txt"],
-      "rangeStrategy": "pin"
-    }
-  ]
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json"
 }
