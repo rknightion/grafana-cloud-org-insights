@@ -6,6 +6,7 @@ pagination and size caps run offline. No AWS account, credentials or network.
 
 from __future__ import annotations
 
+import io
 import pathlib
 import re
 import time
@@ -76,6 +77,31 @@ def test_an_expired_deadline_refuses_before_the_provider_is_called(monkeypatch):
         awsio.get_object("synthetic-bucket", "key", region=REGION,
                          deadline=time.monotonic() - 1)
     assert client.calls == []
+
+
+def test_a_slow_provider_is_fenced_by_the_caller_deadline(monkeypatch):
+    """The old CLI edge killed its process at the deadline; a synchronous SDK call needs a fence."""
+    client = aws_stub.StubClient()
+
+    def slow(**_kwargs):
+        time.sleep(0.2)
+        return {"Body": io.BytesIO(b"late"), "ETag": '"late"', "ContentLength": 4}
+
+    client.get_object = slow
+    aws_stub.install(monkeypatch, client)
+    started = time.monotonic()
+    with pytest.raises(awsio.DeadlineExceeded):
+        awsio.get_object("synthetic-bucket", "key", region=REGION,
+                         deadline=started + 0.02)
+    assert time.monotonic() - started < 0.15
+
+
+def test_single_attempt_clients_use_total_attempts_not_retries():
+    """`max_attempts` counts retries after the initial request; the observer needs one attempt."""
+    single = awsio._make_client("s3", REGION, single_attempt=True)
+    normal = awsio._make_client("s3", REGION, single_attempt=False)
+    assert single.meta.config.retries["total_max_attempts"] == 1
+    assert normal.meta.config.retries["total_max_attempts"] == awsio.MAX_TOTAL_ATTEMPTS
 
 
 def test_object_round_trip_uses_real_conditional_arguments(monkeypatch):

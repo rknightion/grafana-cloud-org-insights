@@ -48,7 +48,7 @@ from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
 CONNECT_TIMEOUT_SECONDS = 5
 READ_TIMEOUT_SECONDS = 20
-MAX_ATTEMPTS = 3
+MAX_TOTAL_ATTEMPTS = 3
 DEFAULT_MAX_BYTES = 64 * 1024 * 1024
 _CHUNK_BYTES = 65536
 
@@ -112,7 +112,10 @@ _CLIENTS_LOCK = threading.Lock()
 
 
 def _make_client(service: str, region: str, *, single_attempt: bool) -> Any:
-    retries = {"mode": "standard", "max_attempts": 1 if single_attempt else MAX_ATTEMPTS}
+    # `total_max_attempts` includes the initial request; `max_attempts` would add that many
+    # retries on top of it. The observer needs exactly one attempt.
+    retries = {"mode": "standard",
+               "total_max_attempts": 1 if single_attempt else MAX_TOTAL_ATTEMPTS}
     return boto3.session.Session().client(
         service,
         region_name=region,
@@ -148,11 +151,42 @@ def _translate(exc: BaseException, operation: str) -> AwsError:
     return Unavailable(operation)
 
 
-def _call(operation: str, method: Any, /, **kwargs: Any) -> Any:
+def _invoke(operation: str, method: Any, request: dict[str, Any]) -> Any:
     try:
-        return method(**kwargs)
+        return method(**request)
     except (ClientError, BotoCoreError, NoCredentialsError) as exc:
         raise _translate(exc, operation) from None
+
+
+def _run_bounded(operation: str, work: Any, deadline: float | None) -> Any:
+    """Run `work`, fencing the caller's wait at `deadline`.
+
+    botocore has no interrupt for a call already blocked on a socket. A short-lived daemon thread
+    lets the caller stop waiting at its deadline; the read timeout (20 s) bounds the abandoned
+    worker. The old CLI edge killed and reaped its process, so this is the closest equivalent
+    without a subprocess.
+    """
+    if deadline is None:
+        return work()
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise DeadlineExceeded(operation, code="Deadline")
+    outcome: dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            outcome["value"] = work()
+        except BaseException as exc:  # noqa: BLE001 - re-raised on the caller's thread
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=run, name=f"awsio-{operation}", daemon=True)
+    worker.start()
+    worker.join(remaining)
+    if worker.is_alive():
+        raise DeadlineExceeded(operation, code="Deadline")
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["value"]
 
 
 def _check_deadline(operation: str, deadline: float | None) -> None:
@@ -187,10 +221,14 @@ def get_object(bucket: str, key: str, *, region: str, max_bytes: int | None = DE
     request: dict[str, Any] = {"Bucket": bucket, "Key": key}
     if if_match is not None:
         request["IfMatch"] = if_match
-    response = _call("GetObject", client.get_object, **request)
-    body = _read_body(response["Body"], "GetObject", max_bytes, deadline)
-    return Fetched(body=body, etag=response.get("ETag"),
-                   content_length=response.get("ContentLength"))
+
+    def work() -> Fetched:
+        response = _invoke("GetObject", client.get_object, request)
+        body = _read_body(response["Body"], "GetObject", max_bytes, deadline)
+        return Fetched(body=body, etag=response.get("ETag"),
+                       content_length=response.get("ContentLength"))
+
+    return _run_bounded("GetObject", work, deadline)
 
 
 def put_object(bucket: str, key: str, body: bytes | Path, *, region: str,
@@ -209,11 +247,14 @@ def put_object(bucket: str, key: str, body: bytes | Path, *, region: str,
         request["IfMatch"] = if_match
     if server_side_encryption is not None:
         request["ServerSideEncryption"] = server_side_encryption
-    if isinstance(body, Path):
-        with body.open("rb") as handle:
-            response = _call("PutObject", client.put_object, **request, Body=handle)
-    else:
-        response = _call("PutObject", client.put_object, **request, Body=body)
+
+    def work() -> Any:
+        if isinstance(body, Path):
+            with body.open("rb") as handle:
+                return _invoke("PutObject", client.put_object, {**request, "Body": handle})
+        return _invoke("PutObject", client.put_object, {**request, "Body": body})
+
+    response = _run_bounded("PutObject", work, deadline)
     return response.get("ETag")
 
 
@@ -227,7 +268,8 @@ def delete_object(bucket: str, key: str, *, region: str, if_match: str | None = 
     if if_match is not None:
         request["IfMatch"] = if_match
     try:
-        _call("DeleteObject", client.delete_object, **request)
+        _run_bounded("DeleteObject",
+                     lambda: _invoke("DeleteObject", client.delete_object, request), deadline)
     except PreconditionFailed:
         return False
     return True
@@ -238,8 +280,10 @@ def head_object(bucket: str, key: str, *, region: str, deadline: float | None = 
     """Object metadata, or None when the object is absent. Other failures raise."""
     _check_deadline("HeadObject", deadline)
     client = _client("s3", region, single_attempt=single_attempt)
+    request = {"Bucket": bucket, "Key": key}
     try:
-        return _call("HeadObject", client.head_object, Bucket=bucket, Key=key)
+        return _run_bounded("HeadObject",
+                            lambda: _invoke("HeadObject", client.head_object, request), deadline)
     except NotFound:
         return None
 
@@ -255,7 +299,9 @@ def list_prefix(bucket: str, prefix: str, *, region: str, deadline: float | None
         request: dict[str, Any] = {"Bucket": bucket, "Prefix": prefix}
         if token is not None:
             request["ContinuationToken"] = token
-        page = _call("ListObjectsV2", client.list_objects_v2, **request)
+        page = _run_bounded("ListObjectsV2",
+                            lambda: _invoke("ListObjectsV2", client.list_objects_v2, request),
+                            deadline)
         for item in page.get("Contents") or []:
             keys.append(str(item["Key"]))
         if not page.get("IsTruncated"):
@@ -278,7 +324,10 @@ def get_parameters_by_path(path: str, *, region: str, recursive: bool = True,
                                    "WithDecryption": with_decryption}
         if token is not None:
             request["NextToken"] = token
-        page = _call("GetParametersByPath", client.get_parameters_by_path, **request)
+        page = _run_bounded(
+            "GetParametersByPath",
+            lambda: _invoke("GetParametersByPath", client.get_parameters_by_path, request),
+            deadline)
         parameters.extend(page.get("Parameters") or [])
         token = page.get("NextToken")
         if not token:
@@ -291,8 +340,12 @@ def put_parameter(name: str, value: str, *, region: str, parameter_type: str = "
     """Write one SSM parameter. Never logs the value."""
     _check_deadline("PutParameter", deadline)
     client = _client("ssm", region, single_attempt=single_attempt)
-    _call("PutParameter", client.put_parameter, Name=name, Value=value, Type=parameter_type,
-          Overwrite=overwrite)
+    _run_bounded(
+        "PutParameter",
+        lambda: _invoke("PutParameter", client.put_parameter,
+                        {"Name": name, "Value": value, "Type": parameter_type,
+                         "Overwrite": overwrite}),
+        deadline)
 
 
 def delete_parameter(name: str, *, region: str, deadline: float | None = None,
@@ -301,7 +354,9 @@ def delete_parameter(name: str, *, region: str, deadline: float | None = None,
     _check_deadline("DeleteParameter", deadline)
     client = _client("ssm", region, single_attempt=single_attempt)
     try:
-        _call("DeleteParameter", client.delete_parameter, Name=name)
+        _run_bounded("DeleteParameter",
+                     lambda: _invoke("DeleteParameter", client.delete_parameter, {"Name": name}),
+                     deadline)
     except NotFound:
         return False
     return True
@@ -319,4 +374,6 @@ def filter_log_events(log_group: str, *, region: str, start_ms: int, end_ms: int
                                "limit": limit}
     if next_token is not None:
         request["nextToken"] = next_token
-    return _call("FilterLogEvents", client.filter_log_events, **request)
+    return _run_bounded(
+        "FilterLogEvents",
+        lambda: _invoke("FilterLogEvents", client.filter_log_events, request), deadline)
