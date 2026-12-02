@@ -31,7 +31,7 @@
 # The dependency builder uses the SAME digest as the runtime, so the interpreter that builds the
 # wheels and the interpreter that imports them are the same minor version. Chainguard Python carries
 # ensurepip but no pip, so bootstrap it here only; the final stage removes ensurepip permanently.
-FROM cgr.dev/chainguard/python@sha256:996acbcf4149df29073e8063aa0fe504f548eb019c37b80828d1465f9dfdbb54 AS deps
+FROM cgr.dev/chainguard/python@sha256:5ead6b6baafa42750708f927b9caf2d724b8cefe436c95eec76de4deb678c429 AS deps
 USER root
 COPY requirements.txt /tmp/requirements.txt
 RUN ["python3", "-m", "ensurepip", "--upgrade"]
@@ -39,7 +39,7 @@ RUN ["python3", "-m", "pip", "install", "--disable-pip-version-check", "--no-cac
 
 # Chainguard Python is glibc-based and the final image has neither a shell nor a package manager. Both
 # multi-platform bases are pinned by index digest.
-FROM cgr.dev/chainguard/python@sha256:996acbcf4149df29073e8063aa0fe504f548eb019c37b80828d1465f9dfdbb54
+FROM cgr.dev/chainguard/python@sha256:5ead6b6baafa42750708f927b9caf2d724b8cefe436c95eec76de4deb678c429
 USER root
 
 ARG GCINSIGHT_SOURCE_URL=https://github.com/rknightion/grafana-cloud-org-insights
