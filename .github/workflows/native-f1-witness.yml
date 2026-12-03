@@ -1,0 +1,73 @@
+name: Disposable native F1 no-publish witness
+
+on:
+  push:
+    branches: [run-20261203-2/f1-native-proof-r1]
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: native ${{ matrix.arch }}
+    if: >-
+      github.repository == 'rknightion/grafana-cloud-org-insights' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/run-20261203-2/f1-native-proof-r1' &&
+      github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            runner_arch: X64
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            runner_arch: ARM64
+            arch: arm64
+    env:
+      SOURCE_SHA: '316b7e1904f4f35b606873b64be32113d849efc4'
+      SOURCE_TREE: '477184b665895a423e852a1cf316e89ffb3564ca'
+    steps:
+      - name: Require sealed source and native GitHub-hosted label
+        shell: bash
+        env:
+          EXPECTED_RUNNER_ARCH: ${{ matrix.runner_arch }}
+          HOSTED_KIND: ${{ runner.environment }}
+        run: |
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ && "$SOURCE_SHA" != "$GITHUB_SHA" ]]
+          [[ "$SOURCE_TREE" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$HOSTED_KIND" == github-hosted && "$RUNNER_ARCH" == "$EXPECTED_RUNNER_ARCH" ]]
+      - name: Checkout the exact witness commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: witness
+          persist-credentials: false
+      - name: Checkout the exact candidate commit's Docker inputs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          path: source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.gitattributes
+            /.dockerignore
+            /Dockerfile
+            /uv.lock
+            /pyproject.toml
+            /collector/
+            /bin/
+            /scan.py
+      - name: Reject a changed wheel hash, then build and probe the exact candidate
+        working-directory: source
+        shell: bash
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          [[ "$(git -C ../witness rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ -z "$(git -C ../witness status --porcelain)" ]]
+          printf 'witness=%s runner=%s\n' "$GITHUB_SHA" "$RUNNER_ARCH"
+          bash ../witness/hosted-native-no-publish.sh "$SOURCE_SHA" "$TARGET_ARCH" "$SOURCE_TREE"
