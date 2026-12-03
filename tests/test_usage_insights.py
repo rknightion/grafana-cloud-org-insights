@@ -22,13 +22,20 @@ from collector.sources import usage_insights as ui
 
 
 def vector(value):
-    return {"status": "success", "data": {"resultType": "vector",
-            "result": [{"metric": {}, "value": [0, str(value)]}]}}
+    return {
+        "status": "success",
+        "data": {"resultType": "vector", "result": [{"metric": {}, "value": [0, str(value)]}]},
+    }
 
 
 def series(rows):
-    return {"status": "success", "data": {"resultType": "vector",
-                     "result": [{"metric": m, "value": [0, str(v)]} for m, v in rows]}}
+    return {
+        "status": "success",
+        "data": {
+            "resultType": "vector",
+            "result": [{"metric": m, "value": [0, str(v)]} for m, v in rows],
+        },
+    }
 
 
 class QueryShapeTest(unittest.TestCase):
@@ -40,8 +47,9 @@ class QueryShapeTest(unittest.TestCase):
                     any(fn in template for fn in ("count_over_time", "sum_over_time")),
                     f"{field} does not aggregate in Loki",
                 )
-                self.assertTrue(template.startswith(("sum(", "count(")),
-                                f"{field} does not reduce to a scalar")
+                self.assertTrue(
+                    template.startswith(("sum(", "count(")), f"{field} does not reduce to a scalar"
+                )
 
     def test_every_breakdown_is_bounded(self):
         """An unbounded `sum by (dashboardUid)` on a stack with thousands of dashboards is a huge
@@ -55,8 +63,7 @@ class QueryShapeTest(unittest.TestCase):
                     bounded = f'source=~"{ui._SURFACE_DIRECT_PATTERN}"' in template
                 elif field == "surface_fallback_users":
                     bounded = (
-                        '"surface", "unknown"' in template
-                        and '"surface", "other"' in template
+                        '"surface", "unknown"' in template and '"surface", "other"' in template
                     )
                 self.assertTrue(bounded, f"{field} is neither topk-bounded nor a closed label set")
 
@@ -73,11 +80,16 @@ class QueryShapeTest(unittest.TestCase):
         Grafana-provisioned telemetry datasource.
         """
         from collector import provision as pr
+
         self.assertEqual(ui.DS_UID, pr.USAGE_INSIGHTS_DS_UID)
-        query_scopes = {p.get("scope") for p in pr.DESIRED_PERMISSIONS
-                        if p["action"] == "datasources:query"}
-        self.assertEqual(query_scopes, {f"datasources:uid:{ui.DS_UID}"},
-                         "the role must grant QUERY on this uid and nothing wider")
+        query_scopes = {
+            p.get("scope") for p in pr.DESIRED_PERMISSIONS if p["action"] == "datasources:query"
+        }
+        self.assertEqual(
+            query_scopes,
+            {f"datasources:uid:{ui.DS_UID}"},
+            "the role must grant QUERY on this uid and nothing wider",
+        )
 
     def test_distinct_datasources_means_types_not_uids(self):
         """The decision is which backend technologies are in use. Counting uid instances makes the
@@ -136,7 +148,9 @@ class QueryShapeTest(unittest.TestCase):
         self.assertNotIn("topk", query)
         self.assertIn("topk", ui.BREAKDOWNS["public_dashboards"][0])
         for expression in (
-            ui.SCALARS["public_events"], query, ui.BREAKDOWNS["public_dashboards"][0],
+            ui.SCALARS["public_events"],
+            query,
+            ui.BREAKDOWNS["public_dashboards"][0],
         ):
             self.assertIn('eventName="dashboard-view"', expression)
 
@@ -158,8 +172,11 @@ class QueryShapeTest(unittest.TestCase):
 
     def test_surface_queries_use_the_24_hour_window_and_bound_raw_source_output(self):
         for field in (
-            "surface_source_requests", "surface_user_id_requests", "surface_users",
-            "surface_fallback_users", "surface_unmapped_sources",
+            "surface_source_requests",
+            "surface_user_id_requests",
+            "surface_users",
+            "surface_fallback_users",
+            "surface_unmapped_sources",
         ):
             query, _labels = ui.BREAKDOWNS[field]
             with self.subTest(field=field):
@@ -169,8 +186,9 @@ class QueryShapeTest(unittest.TestCase):
         self.assertIn("count by (source)", ui.BREAKDOWNS["surface_users"][0])
         self.assertIn('userId!="-1"', ui.BREAKDOWNS["surface_users"][0])
         self.assertIn('userId!=""', ui.BREAKDOWNS["surface_users"][0])
-        self.assertIn(f"topk({ui.TOP_UNMAPPED_SOURCES}",
-                      ui.BREAKDOWNS["surface_unmapped_sources"][0])
+        self.assertIn(
+            f"topk({ui.TOP_UNMAPPED_SOURCES}", ui.BREAKDOWNS["surface_unmapped_sources"][0]
+        )
 
 
 class SurfaceSourceTest(unittest.TestCase):
@@ -193,8 +211,16 @@ class SurfaceSourceTest(unittest.TestCase):
     def test_surface_enum_is_closed_and_does_not_emit_unobserved_surfaces(self):
         self.assertEqual(
             set(ui.SURFACE_VALUES),
-            {"dashboard", "explore", "app_scenes", "assistant", "app", "kubernetes",
-             "unknown", "other"},
+            {
+                "dashboard",
+                "explore",
+                "app_scenes",
+                "assistant",
+                "app",
+                "kubernetes",
+                "unknown",
+                "other",
+            },
         )
 
     def test_probe_runs_surface_queries_through_the_stack_scoped_executor(self):
@@ -210,8 +236,13 @@ class SurfaceSourceTest(unittest.TestCase):
             if expr == ui.SCALARS["surface_other_user_id_requests"] % {"sel": sel}:
                 return vector(0)
             if expr == ui.BREAKDOWNS["surface_source_requests"][0] % {"sel": sel}:
-                return series([({"source": "dashboard"}, 6), ({"source": "scenes"}, 3),
-                               ({"source": "unknown"}, 1)])
+                return series(
+                    [
+                        ({"source": "dashboard"}, 6),
+                        ({"source": "scenes"}, 3),
+                        ({"source": "unknown"}, 1),
+                    ]
+                )
             if expr == ui.BREAKDOWNS["surface_user_id_requests"][0] % {"sel": sel}:
                 return series([({"source": "dashboard"}, 4), ({"source": "unknown"}, 1)])
             if expr == ui.BREAKDOWNS["surface_users"][0] % {"sel": sel}:
@@ -224,29 +255,50 @@ class SurfaceSourceTest(unittest.TestCase):
                 return vector(0)
             return series([])
 
-        with mock.patch.object(ui.time, "time", return_value=1_726_000_000) as clock, \
-                mock.patch.object(ui, "_execute_query", side_effect=execute):
+        with (
+            mock.patch.object(ui.time, "time", return_value=1_726_000_000) as clock,
+            mock.patch.object(ui, "_execute_query", side_effect=execute),
+        ):
             record = ui.probe_stack(
-                "alpha", "https://alpha.example", "token", instance_id="123", client=object(),
+                "alpha",
+                "https://alpha.example",
+                "token",
+                instance_id="123",
+                client=object(),
             )
 
         self.assertTrue(record["available"])
-        self.assertEqual(record["surface_requests"], [
-            {"surface": "dashboard", "count": 6.0},
-            {"surface": "app_scenes", "count": 3.0},
-            {"surface": "unknown", "count": 1.0},
-            {"surface": "other", "count": 1.0},
-        ])
-        self.assertEqual(record["surface_users"], [
-            {"surface": "dashboard", "count": 2.0},
-            {"surface": "unknown", "count": 1.0},
-        ])
-        self.assertEqual(record["surface_unmapped_sources"], [
-            {"source": "new-plugin", "count": 1.0},
-        ])
-        self.assertEqual(record["surface_users_available"], {
-            "dashboard": True, "app_scenes": False, "unknown": True, "other": False,
-        })
+        self.assertEqual(
+            record["surface_requests"],
+            [
+                {"surface": "dashboard", "count": 6.0},
+                {"surface": "app_scenes", "count": 3.0},
+                {"surface": "unknown", "count": 1.0},
+                {"surface": "other", "count": 1.0},
+            ],
+        )
+        self.assertEqual(
+            record["surface_users"],
+            [
+                {"surface": "dashboard", "count": 2.0},
+                {"surface": "unknown", "count": 1.0},
+            ],
+        )
+        self.assertEqual(
+            record["surface_unmapped_sources"],
+            [
+                {"source": "new-plugin", "count": 1.0},
+            ],
+        )
+        self.assertEqual(
+            record["surface_users_available"],
+            {
+                "dashboard": True,
+                "app_scenes": False,
+                "unknown": True,
+                "other": False,
+            },
+        )
         self.assertEqual({call[3] for call in calls}, {1_726_000_000})
         clock.assert_called_once()
         self.assertTrue(calls)
@@ -254,8 +306,9 @@ class SurfaceSourceTest(unittest.TestCase):
 
 class QueryMixSourceTest(unittest.TestCase):
     @staticmethod
-    def _probe_query_mix(*, datasource_distinct=1, datasource_requests=60,
-                         datasource_rows=None, fail_field=None):
+    def _probe_query_mix(
+        *, datasource_distinct=1, datasource_requests=60, datasource_rows=None, fail_field=None
+    ):
         calls = []
         sel = ui.selector(instance_id="123")
         if datasource_rows is None:
@@ -278,10 +331,12 @@ class QueryMixSourceTest(unittest.TestCase):
                 if expr == ui.SCALARS[field] % {"sel": sel}:
                     return vector(value)
             if expr == ui.BREAKDOWNS["query_mix_datasource_types"][0] % {"sel": sel}:
-                return series([
-                    ({"datasourceType": row["datasourceType"]}, row["count"])
-                    for row in datasource_rows
-                ])
+                return series(
+                    [
+                        ({"datasourceType": row["datasourceType"]}, row["count"])
+                        for row in datasource_rows
+                    ]
+                )
             if expr == ui.BREAKDOWNS["query_mix_panel_plugins"][0] % {"sel": sel}:
                 return series([])
             if expr in [template % {"sel": sel} for template in ui.SCALARS.values()]:
@@ -290,10 +345,16 @@ class QueryMixSourceTest(unittest.TestCase):
                 return series([])
             raise AssertionError(f"unexpected query: {expr}")
 
-        with mock.patch.object(ui.time, "time", return_value=1_726_000_000), \
-                mock.patch.object(ui, "_execute_query", side_effect=execute):
+        with (
+            mock.patch.object(ui.time, "time", return_value=1_726_000_000),
+            mock.patch.object(ui, "_execute_query", side_effect=execute),
+        ):
             record = ui.probe_stack(
-                "alpha", "https://alpha.example", "token", instance_id="123", client=object(),
+                "alpha",
+                "https://alpha.example",
+                "token",
+                instance_id="123",
+                client=object(),
             )
         return record, calls
 
@@ -324,21 +385,33 @@ class QueryMixSourceTest(unittest.TestCase):
                 return vector(0)
             return series([])
 
-        with mock.patch.object(ui.time, "time", return_value=1_726_000_000), \
-                mock.patch.object(ui, "_execute_query", side_effect=execute):
+        with (
+            mock.patch.object(ui.time, "time", return_value=1_726_000_000),
+            mock.patch.object(ui, "_execute_query", side_effect=execute),
+        ):
             record = ui.probe_stack(
-                "alpha", "https://alpha.example", "token", instance_id="123", client=object(),
+                "alpha",
+                "https://alpha.example",
+                "token",
+                instance_id="123",
+                client=object(),
             )
 
         self.assertTrue(record["available"])
         self.assertTrue(record["query_mix_complete"])
         self.assertEqual(record["query_mix_panel_plugins_distinct"], 1)
-        self.assertEqual(record["query_mix_datasource_types"], [
-            {"datasourceType": "prometheus", "count": 60},
-        ])
-        self.assertEqual(record["query_mix_panel_plugins"], [
-            {"panelPluginId": "timeseries", "count": 70},
-        ])
+        self.assertEqual(
+            record["query_mix_datasource_types"],
+            [
+                {"datasourceType": "prometheus", "count": 60},
+            ],
+        )
+        self.assertEqual(
+            record["query_mix_panel_plugins"],
+            [
+                {"panelPluginId": "timeseries", "count": 70},
+            ],
+        )
         self.assertEqual({call[1] for call in calls}, {"123"})
         self.assertEqual({call[2] for call in calls}, {1_726_000_000})
 
@@ -393,9 +466,13 @@ class QueryMixSourceTest(unittest.TestCase):
 
         ui._normalize_surface_breakdowns(record)
 
-        self.assertEqual(record["surface_users_available"], {
-            "dashboard": True, "app_scenes": False,
-        })
+        self.assertEqual(
+            record["surface_users_available"],
+            {
+                "dashboard": True,
+                "app_scenes": False,
+            },
+        )
         self.assertEqual(record["surface_users"], [{"surface": "dashboard", "count": 1.0}])
 
     def test_surface_users_are_withheld_when_no_surface_has_a_user_id(self):
@@ -416,27 +493,38 @@ class QueryMixSourceTest(unittest.TestCase):
 
 class ScalarParsingTest(unittest.TestCase):
     def test_an_empty_vector_is_zero_events_not_a_missing_measurement(self):
-        self.assertEqual(ui._scalar({"status": "success", "data": {
-            "resultType": "vector", "result": []}}), 0.0)
+        self.assertEqual(
+            ui._scalar({"status": "success", "data": {"resultType": "vector", "result": []}}), 0.0
+        )
 
     def test_a_malformed_value_raises_instead_of_becoming_zero(self):
         with self.assertRaises(ui.InsightsError):
-            ui._scalar({"status": "success", "data": {"resultType": "vector",
-                       "result": [{"value": ["x"]}]}})
+            ui._scalar(
+                {
+                    "status": "success",
+                    "data": {"resultType": "vector", "result": [{"value": ["x"]}]},
+                }
+            )
 
     def test_a_non_vector_response_raises_instead_of_becoming_zero(self):
         with self.assertRaises(ui.InsightsError):
             ui._scalar({"status": "success", "data": {"resultType": "streams", "result": []}})
 
     def test_a_malformed_breakdown_row_raises_instead_of_being_dropped(self):
-        body = {"status": "success", "data": {"resultType": "vector",
-                "result": [{"metric": {"dashboardName": "bad"}, "value": [0]}]}}
+        body = {
+            "status": "success",
+            "data": {
+                "resultType": "vector",
+                "result": [{"metric": {"dashboardName": "bad"}, "value": [0]}],
+            },
+        }
         with self.assertRaises(ui.InsightsError):
             ui._series(body, ("dashboardName",))
 
     def test_series_are_sorted_by_count_descending(self):
-        out = ui._series(series([({"dashboardName": "a"}, 5), ({"dashboardName": "b"}, 50)]),
-                         ("dashboardName",))
+        out = ui._series(
+            series([({"dashboardName": "a"}, 5), ({"dashboardName": "b"}, 50)]), ("dashboardName",)
+        )
         self.assertEqual([r["dashboardName"] for r in out], ["b", "a"])
 
     def test_a_missing_label_becomes_empty_string_not_None(self):
@@ -455,7 +543,9 @@ class ProbeTest(unittest.TestCase):
         available = {"available": True, "reason": None}
         with mock.patch.object(ui, "probe_stack", return_value=available) as probe:
             records = ui.probe_all(
-                stacks, {"active": {"token": "token"}}, concurrency=1,
+                stacks,
+                {"active": {"token": "token"}},
+                concurrency=1,
                 on_error=lambda slug, reason: errors.append((slug, reason)),
             )
 
@@ -483,8 +573,7 @@ class ProbeTest(unittest.TestCase):
 
         sel = ui.selector(instance_id="1")
 
-        def fake(base, token, expr, *, expected_instance_id, evaluation_time,
-                 timeout=90.0):
+        def fake(base, token, expr, *, expected_instance_id, evaluation_time, timeout=90.0):
             calls.append((expr, evaluation_time))
             if len(calls) == 1:
                 raise urllib.error.HTTPError("u", 403, "forbidden", {}, None)
@@ -495,8 +584,11 @@ class ProbeTest(unittest.TestCase):
                     return vector(1)
             for field, (template, _labels) in ui.BREAKDOWNS.items():
                 if expr == template % {"sel": sel}:
-                    if field in ("surface_source_requests", "surface_user_id_requests",
-                                 "surface_users"):
+                    if field in (
+                        "surface_source_requests",
+                        "surface_user_id_requests",
+                        "surface_users",
+                    ):
                         label = "source"
                         return series([({label: "dashboard"}, 1)])
                     return series([])
@@ -546,8 +638,10 @@ class ProbeTest(unittest.TestCase):
 
     def test_a_malformed_scalar_marks_the_whole_stack_unavailable(self):
         def fake(base, token, expr, *, expected_instance_id, evaluation_time, timeout=90.0):
-            return {"status": "success", "data": {"resultType": "vector",
-                    "result": [{"metric": {}, "value": [0]}]}}
+            return {
+                "status": "success",
+                "data": {"resultType": "vector", "result": [{"metric": {}, "value": [0]}]},
+            }
 
         original = ui._query
         ui._query = fake
@@ -584,26 +678,64 @@ class PillarTest(unittest.TestCase):
         {"slug": "nocred", "url": "https://nocred.grafana.net", "dashboardCnt": 5},
     ]
     PAYLOAD = {
-        "busy": {"slug": "busy", "available": True, "views": 1281, "viewers": 53,
-                 "dashboards_viewed": 40, "public_events": 11363, "anonymous_views": 869,
-                 "public_dashboards_distinct": 12,
-                 "requests": 57542, "request_errors": 176, "queries_total": 83297,
-                 "queries_cached": 7728, "panel_identity_requests": 5000,
-                 "panels_queried": 186, "datasources_queried": 5,
-                 "public_dashboards": [{"publicDashboardUid": "p1", "dashboardUid": "d1",
-                                        "dashboardName": "Public one", "count": 11347}],
-                 "top_dashboards": [{"dashboardUid": "d1", "dashboardName": "Public one",
-                                     "folderName": "", "count": 867}],
-                 "datasource_types": [{"datasourceType": "prometheus", "count": 21360}],
-                 "datasource_duration_ms": [{"datasourceType": "prometheus", "count": 987654}],
-                 "datasource_errors": [{"datasourceType": "prometheus", "count": 17}]},
-        "quiet": {"slug": "quiet", "available": True, "views": 0, "viewers": 0,
-                  "dashboards_viewed": 0, "public_events": 0, "anonymous_views": 0,
-                  "public_dashboards_distinct": 0,
-                  "requests": 3, "request_errors": 0, "queries_total": 3, "queries_cached": 0,
-                  "panel_identity_requests": 1, "panels_queried": 1, "datasources_queried": 1,
-                  "public_dashboards": [], "top_dashboards": [], "datasource_types": [],
-                  "datasource_duration_ms": [], "datasource_errors": []},
+        "busy": {
+            "slug": "busy",
+            "available": True,
+            "views": 1281,
+            "viewers": 53,
+            "dashboards_viewed": 40,
+            "public_events": 11363,
+            "anonymous_views": 869,
+            "public_dashboards_distinct": 12,
+            "requests": 57542,
+            "request_errors": 176,
+            "queries_total": 83297,
+            "queries_cached": 7728,
+            "panel_identity_requests": 5000,
+            "panels_queried": 186,
+            "datasources_queried": 5,
+            "public_dashboards": [
+                {
+                    "publicDashboardUid": "p1",
+                    "dashboardUid": "d1",
+                    "dashboardName": "Public one",
+                    "count": 11347,
+                }
+            ],
+            "top_dashboards": [
+                {
+                    "dashboardUid": "d1",
+                    "dashboardName": "Public one",
+                    "folderName": "",
+                    "count": 867,
+                }
+            ],
+            "datasource_types": [{"datasourceType": "prometheus", "count": 21360}],
+            "datasource_duration_ms": [{"datasourceType": "prometheus", "count": 987654}],
+            "datasource_errors": [{"datasourceType": "prometheus", "count": 17}],
+        },
+        "quiet": {
+            "slug": "quiet",
+            "available": True,
+            "views": 0,
+            "viewers": 0,
+            "dashboards_viewed": 0,
+            "public_events": 0,
+            "anonymous_views": 0,
+            "public_dashboards_distinct": 0,
+            "requests": 3,
+            "request_errors": 0,
+            "queries_total": 3,
+            "queries_cached": 0,
+            "panel_identity_requests": 1,
+            "panels_queried": 1,
+            "datasources_queried": 1,
+            "public_dashboards": [],
+            "top_dashboards": [],
+            "datasource_types": [],
+            "datasource_duration_ms": [],
+            "datasource_errors": [],
+        },
         "nocred": {"slug": "nocred", "available": False, "reason": "no_credential", "detail": ""},
     }
 
@@ -631,7 +763,8 @@ class PillarTest(unittest.TestCase):
             if spec.pillar == "J" and spec.store == "mimir":
                 with self.subTest(metric=spec.name):
                     self.assertEqual(
-                        spec.labels.get("version"), int(insights.METRIC_EPOCH),
+                        spec.labels.get("version"),
+                        int(insights.METRIC_EPOCH),
                     )
 
     def test_nothing_is_emitted_without_the_input(self):
@@ -695,12 +828,10 @@ class PillarTest(unittest.TestCase):
 
     def test_query_mix_keeps_top_twenty_and_one_other_remainder_per_stack_dimension(self):
         datasource_rows = [
-            {"datasourceType": f"type-{index:02d}", "count": 100 - index}
-            for index in range(25)
+            {"datasourceType": f"type-{index:02d}", "count": 100 - index} for index in range(25)
         ]
         panel_rows = [
-            {"panelPluginId": f"plugin-{index:02d}", "count": 60 - index}
-            for index in range(25)
+            {"panelPluginId": f"plugin-{index:02d}", "count": 60 - index} for index in range(25)
         ]
         payload = {
             "busy": {
@@ -747,7 +878,9 @@ class PillarTest(unittest.TestCase):
         metrics, views = insights.build(stacks, Coverage(tier="t2", total=4), payload)
         rows = views["insights_query_mix"]
         busy_ds = [r for r in rows if r[" Stack"] == "busy" and r["Dimension"] == "datasourceType"]
-        busy_plugins = [r for r in rows if r[" Stack"] == "busy" and r["Dimension"] == "panelPluginId"]
+        busy_plugins = [
+            r for r in rows if r[" Stack"] == "busy" and r["Dimension"] == "panelPluginId"
+        ]
         quiet_rows = [r for r in rows if r[" Stack"] == "quiet"]
 
         self.assertEqual(len(busy_ds), 21)
@@ -761,14 +894,23 @@ class PillarTest(unittest.TestCase):
         self.assertEqual(busy_plugins[-1]["Data requests"], 1990)
         self.assertEqual(busy_plugins[-1]["Distinct values seen"], 25)
         self.assertEqual(len(quiet_rows), 2)
-        self.assertTrue(all(r["Value"] == "other" and r["Data requests"] == 0
-                            and r["Distinct values seen"] == 0 for r in quiet_rows))
+        self.assertTrue(
+            all(
+                r["Value"] == "other" and r["Data requests"] == 0 and r["Distinct values seen"] == 0
+                for r in quiet_rows
+            )
+        )
         nopanel_rows = [r for r in rows if r[" Stack"] == "nopanel"]
         self.assertEqual({r["Dimension"] for r in nopanel_rows}, {"datasourceType"})
-        self.assertFalse(any(r["Data requests"] == 42 for r in nopanel_rows
-                             if r["Value"] == "other"))
-        self.assertTrue(all("type-" not in str(labels) and "plugin-" not in str(labels)
-                            for _name, labels, _value in metrics))
+        self.assertFalse(
+            any(r["Data requests"] == 42 for r in nopanel_rows if r["Value"] == "other")
+        )
+        self.assertTrue(
+            all(
+                "type-" not in str(labels) and "plugin-" not in str(labels)
+                for _name, labels, _value in metrics
+            )
+        )
         self.assertNotIn("nocred", {row[" Stack"] for row in rows})
 
     def test_complete_empty_query_mix_publishes_an_empty_view(self):
@@ -787,7 +929,9 @@ class PillarTest(unittest.TestCase):
         }
 
         _metrics, views = insights.build(
-            [{"slug": "alpha"}], Coverage(tier="t2", total=1), payload,
+            [{"slug": "alpha"}],
+            Coverage(tier="t2", total=1),
+            payload,
         )
 
         self.assertIn("insights_query_mix", views)
@@ -811,7 +955,9 @@ class PillarTest(unittest.TestCase):
         }
 
         _metrics, views = insights.build(
-            [{"slug": "alpha"}], Coverage(tier="t2", total=1), payload,
+            [{"slug": "alpha"}],
+            Coverage(tier="t2", total=1),
+            payload,
         )
 
         self.assertNotIn("insights_query_mix", views)
@@ -827,7 +973,9 @@ class PillarTest(unittest.TestCase):
             "alpha": {
                 "available": True,
                 "surface_users_available": {
-                    "dashboard": True, "app_scenes": False, "other": True,
+                    "dashboard": True,
+                    "app_scenes": False,
+                    "other": True,
                 },
                 "requests": 10,
                 "surface_requests": [
@@ -860,25 +1008,55 @@ class PillarTest(unittest.TestCase):
             "unavailable": {"available": False, "reason": "no_credential"},
         }
         metrics, views = insights.build(
-            stacks, Coverage(tier="t2", total=4), payload,
+            stacks,
+            Coverage(tier="t2", total=4),
+            payload,
         )
-        self.assertEqual(views["insights_surface_usage"], [
-            {" Stack": "alpha", "Surface": "dashboard", "Requests": 6,
-             "Share of stack requests %": 60.0, "Distinct identified users": 2,
-             "User identity": "observed"},
-            {" Stack": "alpha", "Surface": "app_scenes", "Requests": 3,
-             "Share of stack requests %": 30.0, "Distinct identified users": None,
-             "User identity": "unavailable"},
-            {" Stack": "beta", "Surface": "explore", "Requests": 2,
-             "Share of stack requests %": 100.0, "Distinct identified users": 1,
-             "User identity": "observed"},
-            {" Stack": "noids", "Surface": "dashboard", "Requests": 2,
-             "Share of stack requests %": 100.0, "Distinct identified users": None,
-             "User identity": "unavailable"},
-            {" Stack": "alpha", "Surface": "other", "Requests": 1,
-             "Share of stack requests %": 10.0, "Distinct identified users": 0,
-             "User identity": "observed"},
-        ])
+        self.assertEqual(
+            views["insights_surface_usage"],
+            [
+                {
+                    " Stack": "alpha",
+                    "Surface": "dashboard",
+                    "Requests": 6,
+                    "Share of stack requests %": 60.0,
+                    "Distinct identified users": 2,
+                    "User identity": "observed",
+                },
+                {
+                    " Stack": "alpha",
+                    "Surface": "app_scenes",
+                    "Requests": 3,
+                    "Share of stack requests %": 30.0,
+                    "Distinct identified users": None,
+                    "User identity": "unavailable",
+                },
+                {
+                    " Stack": "beta",
+                    "Surface": "explore",
+                    "Requests": 2,
+                    "Share of stack requests %": 100.0,
+                    "Distinct identified users": 1,
+                    "User identity": "observed",
+                },
+                {
+                    " Stack": "noids",
+                    "Surface": "dashboard",
+                    "Requests": 2,
+                    "Share of stack requests %": 100.0,
+                    "Distinct identified users": None,
+                    "User identity": "unavailable",
+                },
+                {
+                    " Stack": "alpha",
+                    "Surface": "other",
+                    "Requests": 1,
+                    "Share of stack requests %": 10.0,
+                    "Distinct identified users": 0,
+                    "User identity": "observed",
+                },
+            ],
+        )
         estate_rows = {row["Surface"]: row for row in views["insights_surface_usage_estate"]}
         self.assertEqual(estate_rows["dashboard"]["Requests"], 8)
         self.assertEqual(estate_rows["dashboard"]["Stacks queried"], 2)
@@ -887,9 +1065,12 @@ class PillarTest(unittest.TestCase):
         self.assertEqual(estate_rows["dashboard"]["Share of requests %"], 57.1)
         self.assertIsNone(estate_rows["app_scenes"]["Sum of per-stack users"])
         self.assertEqual(estate_rows["app_scenes"]["Stacks with user identity"], 0)
-        self.assertEqual(views["insights_surface_unmapped"], [
-            {" Stack": "alpha", "Source": "synthetic-plugin", "Requests": 1},
-        ])
+        self.assertEqual(
+            views["insights_surface_unmapped"],
+            [
+                {" Stack": "alpha", "Source": "synthetic-plugin", "Requests": 1},
+            ],
+        )
 
         surfaces = {
             (name, labels["surface"]): value
@@ -898,13 +1079,16 @@ class PillarTest(unittest.TestCase):
         }
         self.assertEqual({surface for _, surface in surfaces}, set(ui.SURFACE_VALUES))
         self.assertEqual(
-            surfaces[("gcinsight_dashboards_estate_surface_requests", "assistant")], 0.0,
+            surfaces[("gcinsight_dashboards_estate_surface_requests", "assistant")],
+            0.0,
         )
         self.assertEqual(
-            surfaces[("gcinsight_dashboards_estate_surface_requests", "dashboard")], 8.0,
+            surfaces[("gcinsight_dashboards_estate_surface_requests", "dashboard")],
+            8.0,
         )
-        self.assertNotIn("gcinsight_dashboards_estate_surface_users",
-                         {name for name, _surface in surfaces})
+        self.assertNotIn(
+            "gcinsight_dashboards_estate_surface_users", {name for name, _surface in surfaces}
+        )
         self.assertNotIn("synthetic-plugin", repr([labels for _, labels, _ in metrics]))
 
     def test_surface_metrics_match_the_declared_bounded_budget(self):
@@ -918,8 +1102,7 @@ class PillarTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(
                     declared[name].labels,
-                    {"surface": len(ui.SURFACE_VALUES),
-                     "version": budget.PILLAR_J_EPOCHS},
+                    {"surface": len(ui.SURFACE_VALUES), "version": budget.PILLAR_J_EPOCHS},
                 )
 
     def test_a_share_with_no_denominator_is_None_not_zero(self):
@@ -928,17 +1111,23 @@ class PillarTest(unittest.TestCase):
         self.assertIsNone(views["insights_dashboard_usage"][0]["Viewed share %"])
 
     def test_estate_stack_counts_split_measured_from_active(self):
-        self.assertEqual(self.by[("gcinsight_dashboards_estate_stacks",
-                                  (("kind", "measured"),))], 2.0)
-        self.assertEqual(self.by[("gcinsight_dashboards_estate_stacks",
-                                  (("kind", "with_views"),))], 1.0)
-        self.assertEqual(self.by[("gcinsight_dashboards_estate_stacks",
-                                  (("kind", "with_public_dashboards"),))], 1.0)
+        self.assertEqual(
+            self.by[("gcinsight_dashboards_estate_stacks", (("kind", "measured"),))], 2.0
+        )
+        self.assertEqual(
+            self.by[("gcinsight_dashboards_estate_stacks", (("kind", "with_views"),))], 1.0
+        )
+        self.assertEqual(
+            self.by[("gcinsight_dashboards_estate_stacks", (("kind", "with_public_dashboards"),))],
+            1.0,
+        )
 
     def test_no_measured_stack_emits_coverage_but_no_structural_estate_zeroes(self):
         payload = {
             str(stack["slug"]): {
-                "slug": str(stack["slug"]), "available": False, "reason": "no_credential",
+                "slug": str(stack["slug"]),
+                "available": False,
+                "reason": "no_credential",
             }
             for stack in self.STACKS
         }
@@ -947,9 +1136,11 @@ class PillarTest(unittest.TestCase):
         )
         names = {name for name, _labels, _value in metrics}
         self.assertEqual(
-            [value for name, labels, value in metrics
-             if name == "gcinsight_dashboards_estate_stacks"
-             and labels.get("kind") == "measured"],
+            [
+                value
+                for name, labels, value in metrics
+                if name == "gcinsight_dashboards_estate_stacks" and labels.get("kind") == "measured"
+            ],
             [0.0],
         )
         self.assertNotIn("gcinsight_dashboards_estate_views", names)
@@ -964,9 +1155,7 @@ class PillarTest(unittest.TestCase):
                 "datasource_errors": [],
             }
         }
-        metrics, views = insights.build(
-            [self.STACKS[0]], Coverage(tier="t2", total=1), payload
-        )
+        metrics, views = insights.build([self.STACKS[0]], Coverage(tier="t2", total=1), payload)
         self.assertTrue(metrics)
         row = views["insights_datasource_types"][0]
         self.assertEqual(row[" Datasource type"], "tempo")
@@ -1015,8 +1204,11 @@ class RegionalScopeTest(unittest.TestCase):
         sel = ui.selector(instance_id="654321")
         for field, template in ui.SCALARS.items():
             with self.subTest(field=field):
-                self.assertIn('instance_id="654321"', template % {"sel": sel},
-                              f"{field} would return the whole region, not this stack")
+                self.assertIn(
+                    'instance_id="654321"',
+                    template % {"sel": sel},
+                    f"{field} would return the whole region, not this stack",
+                )
         for field, (template, _l) in ui.BREAKDOWNS.items():
             with self.subTest(breakdown=field):
                 self.assertIn('instance_id="654321"', template % {"sel": sel})
@@ -1048,13 +1240,18 @@ class RuntimeGuardTest(unittest.TestCase):
 
     def test_an_unfiltered_query_is_refused_not_executed(self):
         with self.assertRaises(ui.RegionalQueryRefused):
-            ui._query("https://s", "tok", 'sum(count_over_time({instance_type="grafana"}[24h]))',
-                      expected_instance_id="654321")
+            ui._query(
+                "https://s",
+                "tok",
+                'sum(count_over_time({instance_type="grafana"}[24h]))',
+                expected_instance_id="654321",
+            )
 
     def test_the_refusal_names_the_fix(self):
         try:
-            ui._query("https://s", "tok", "sum(count_over_time({} [24h]))",
-                      expected_instance_id="654321")
+            ui._query(
+                "https://s", "tok", "sum(count_over_time({} [24h]))", expected_instance_id="654321"
+            )
         except ui.RegionalQueryRefused as exc:
             self.assertIn("selector()", str(exc))
         else:
@@ -1064,8 +1261,7 @@ class RuntimeGuardTest(unittest.TestCase):
         """It must reach the transport, not be refused. A connection failure proves it got that far."""
         expr = ui.SCALARS["views"] % {"sel": ui.selector(instance_id="654321")}
         with self.assertRaises(Exception) as caught:
-            ui._query("http://127.0.0.1:1", "tok", expr,
-                      expected_instance_id="654321", timeout=0.4)
+            ui._query("http://127.0.0.1:1", "tok", expr, expected_instance_id="654321", timeout=0.4)
         self.assertNotIsInstance(caught.exception, ui.RegionalQueryRefused)
 
     def test_query_uses_the_probe_evaluation_timestamp(self):
@@ -1087,8 +1283,12 @@ class RuntimeGuardTest(unittest.TestCase):
         expr = ui.SCALARS["views"] % {"sel": ui.selector(instance_id="654321")}
 
         ui._query(
-            "https://s", "tok", expr, expected_instance_id="654321",
-            evaluation_time=1_726_000_000, client=client,
+            "https://s",
+            "tok",
+            expr,
+            expected_instance_id="654321",
+            evaluation_time=1_726_000_000,
+            client=client,
         )
 
         self.assertEqual(
@@ -1134,15 +1334,31 @@ class EnvelopePersistenceTest(unittest.TestCase):
         service_accounts = ({"alpha": {"state": "ok", "accounts": []}}, [])
         # This contract intentionally enables all T2 inputs. The new source is default-off;
         # mock its frozen private envelope explicitly rather than changing the persistence assertion.
-        label_inventory = {"alpha": {"schema_version": 1, "signals": {
-            signal: {"data": "unknown", "state": "partial", "reason": "truncated",
-                     "window": "head" if signal == "metrics" else "24h",
-                     "register": [], "register_truncated": 0, "inputs": {}}
-            for signal in ("metrics", "logs", "traces", "profiles")
-        }}}
+        label_inventory = {
+            "alpha": {
+                "schema_version": 1,
+                "signals": {
+                    signal: {
+                        "data": "unknown",
+                        "state": "partial",
+                        "reason": "truncated",
+                        "window": "head" if signal == "metrics" else "24h",
+                        "register": [],
+                        "register_truncated": 0,
+                        "inputs": {},
+                    }
+                    for signal in ("metrics", "logs", "traces", "profiles")
+                },
+            }
+        }
         client = SimpleNamespace(attempts=SimpleNamespace(requests=0, retries=0))
         cfg = SimpleNamespace(
-            tier="t2", stack=None, limit=None, concurrency=1, cap="read", org_id="1",
+            tier="t2",
+            stack=None,
+            limit=None,
+            concurrency=1,
+            cap="read",
+            org_id="1",
             label_inventory_enabled=True,
         )
         with (
@@ -1157,20 +1373,24 @@ class EnvelopePersistenceTest(unittest.TestCase):
             mock.patch.object(scan, "gather_adaptive_traces", return_value=available),
             mock.patch.object(scan, "gather_public_dashboards", return_value=available),
             mock.patch.object(scan, "gather_alert_routing", return_value=available),
-            mock.patch.multiple(scan,
+            mock.patch.multiple(
+                scan,
                 gather_slo_inventory=mock.Mock(return_value=available),
                 slo_reads_enabled=mock.Mock(return_value=True),
                 gather_synthetic_inventory=mock.Mock(return_value=available),
-                synthetic_reads_enabled=mock.Mock(return_value=True)),
+                synthetic_reads_enabled=mock.Mock(return_value=True),
+            ),
             mock.patch.object(scan, "gather_signal_inventory", return_value=available),
             mock.patch.object(scan.label_risk_src, "probe_all", return_value=available[0]),
             mock.patch.object(scan.label_inventory_src, "probe_all", return_value=label_inventory),
             mock.patch.object(
-                scan, "gather_capability_adoption",
+                scan,
+                "gather_capability_adoption",
                 return_value=({"available": True, "values": {}}, []),
             ),
             mock.patch.object(
-                scan.hydrate, "hydrate",
+                scan.hydrate,
+                "hydrate",
                 side_effect=lambda _tier, own, **_kwargs: (dict(own), hydrate.Provenance()),
             ),
             mock.patch.object(scan.compose, "build_all", return_value=([], {}, {})),
@@ -1182,7 +1402,8 @@ class EnvelopePersistenceTest(unittest.TestCase):
         owned = {name for name, tier in hydrate.INPUT_OWNER.items() if tier == "t2"}
         self.assertTrue(owned, "expected t2 to own at least one input")
         self.assertLessEqual(
-            owned, set(envelope["data"]),
+            owned,
+            set(envelope["data"]),
             f"t2-owned inputs missing from the persisted envelope: {owned - set(envelope['data'])}",
         )
 

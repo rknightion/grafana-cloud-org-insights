@@ -43,7 +43,7 @@ _OPERATORS = ("!=", "=~", "!~", "=")
 _LABEL = r"[A-Za-z_][A-Za-z0-9_.\-/]*"
 _OP = r"!=|=~|!~|="
 _MATCHER = re.compile(
-    rf'^(?P<label>{_LABEL})(?P<op>{_OP})'
+    rf"^(?P<label>{_LABEL})(?P<op>{_OP})"
     rf'(?:"(?P<quoted>.*)"|(?P<bare>[^"=~][^"]*|))$'
 )
 
@@ -68,9 +68,7 @@ def parse(matcher: str) -> tuple[str, str, str] | None:
 
 def _regex(pattern: str) -> re.Pattern[str]:
     if len(pattern) > MAX_REGEX_LENGTH:
-        raise UnparsedMatcher(
-            f"regex is {len(pattern)} characters; maximum is {MAX_REGEX_LENGTH}"
-        )
+        raise UnparsedMatcher(f"regex is {len(pattern)} characters; maximum is {MAX_REGEX_LENGTH}")
     try:
         # `fullmatch` at the call site rather than wrapping in ^...$ - wrapping breaks on a pattern
         # containing a top-level alternation, where `^a|b$` anchors only the first branch.

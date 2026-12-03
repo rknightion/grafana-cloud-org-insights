@@ -1,4 +1,5 @@
 """Configured integration counts, not integration activity or usage. Zero series."""
+
 from collections.abc import Mapping, Sequence
 from typing import Any
 

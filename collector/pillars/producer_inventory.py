@@ -3,29 +3,51 @@
 Complete is a valid bounded response, never exhaustive coverage. Raw Loki service
 names are allowed only in the private input and this view under D-VOL20.
 """
+
 from __future__ import annotations
 
 VIEW_SCHEMAS = {
     "loki_volume_top_services": (
-        ("Stack", "string"), ("Service", "string"), ("Bytes", "number"),
-        ("Window seconds", "number"), ("Limit", "number"),
-        ("Returned producers", "number"), ("At limit", "boolean"),
-        ("Total bytes", "number"), ("Other bytes", "number"),
+        ("Stack", "string"),
+        ("Service", "string"),
+        ("Bytes", "number"),
+        ("Window seconds", "number"),
+        ("Limit", "number"),
+        ("Returned producers", "number"),
+        ("At limit", "boolean"),
+        ("Total bytes", "number"),
+        ("Other bytes", "number"),
         ("Response state", "string"),
     ),
     "alerting_rule_inventory": (
-        ("Stack", "string"), ("Family", "string"), ("Response state", "string"),
-        ("Rule groups", "number"), ("Alerting rules", "number"), ("Recording rules", "number"),
-        ("Firing", "number"), ("Pending", "number"), ("Active", "number"),
-        ("Suppressed", "number"), ("Unprocessed", "number"),
-        ("Active silences", "number"), ("Pending silences", "number"), ("Expired silences", "number"),
+        ("Stack", "string"),
+        ("Family", "string"),
+        ("Response state", "string"),
+        ("Rule groups", "number"),
+        ("Alerting rules", "number"),
+        ("Recording rules", "number"),
+        ("Firing", "number"),
+        ("Pending", "number"),
+        ("Active", "number"),
+        ("Suppressed", "number"),
+        ("Unprocessed", "number"),
+        ("Active silences", "number"),
+        ("Pending silences", "number"),
+        ("Expired silences", "number"),
     ),
 }
 RULE_COLUMNS = {
-    "rule_groups": "Rule groups", "alerting_rules": "Alerting rules", "recording_rules": "Recording rules",
-    "firing": "Firing", "pending": "Pending", "active": "Active", "suppressed": "Suppressed",
-    "unprocessed": "Unprocessed", "silences_active": "Active silences",
-    "silences_pending": "Pending silences", "silences_expired": "Expired silences",
+    "rule_groups": "Rule groups",
+    "alerting_rules": "Alerting rules",
+    "recording_rules": "Recording rules",
+    "firing": "Firing",
+    "pending": "Pending",
+    "active": "Active",
+    "suppressed": "Suppressed",
+    "unprocessed": "Unprocessed",
+    "silences_active": "Active silences",
+    "silences_pending": "Pending silences",
+    "silences_expired": "Expired silences",
 }
 
 
@@ -66,21 +88,34 @@ def build(stacks, loki_volume=None, rule_inventory=None):
         if producers is not None:
             # An empty selected response measures no returned producers, not zero total bytes.
             for producer in producers or [{"service_name": None, "bytes": None}]:
-                volume_rows.append({
-                    "Stack": slug, "Service": producer.get("service_name"), "Bytes": _count(producer.get("bytes")),
-                    "Window seconds": 86400, "Limit": 100, "Returned producers": len(producers),
-                    "At limit": len(producers) == 100, "Total bytes": None, "Other bytes": None,
-                    "Response state": "complete",
-                })
+                volume_rows.append(
+                    {
+                        "Stack": slug,
+                        "Service": producer.get("service_name"),
+                        "Bytes": _count(producer.get("bytes")),
+                        "Window seconds": 86400,
+                        "Limit": 100,
+                        "Returned producers": len(producers),
+                        "At limit": len(producers) == 100,
+                        "Total bytes": None,
+                        "Other bytes": None,
+                        "Response state": "complete",
+                    }
+                )
         for family in ("mimir", "loki", "alertmanager"):
             record = (rules.get(slug) or {}).get(family) or {}
             counts = {column: _count(record.get(key)) for key, column in RULE_COLUMNS.items()}
             if not any(value is not None for value in counts.values()):
                 continue
             state = record.get("state")
-            rule_rows.append({"Stack": slug, "Family": family,
-                              "Response state": state if state in {"complete", "partial"} else "unavailable",
-                              **counts})
+            rule_rows.append(
+                {
+                    "Stack": slug,
+                    "Family": family,
+                    "Response state": state if state in {"complete", "partial"} else "unavailable",
+                    **counts,
+                }
+            )
     views = {}
     if volume_rows:
         views["loki_volume_top_services"] = volume_rows

@@ -1,4 +1,5 @@
 """Fixed configured-report GET; all object details remain transient."""
+
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
@@ -30,8 +31,10 @@ def fetch_reports(client: ReadOnlyClient, stack: Mapping[str, Any], reader: str)
             if not isinstance(report, dict):
                 return {"available": False, "reason": "invalid_response"}
             identity = report.get("id")
-            if not ((type(identity) is int and identity > 0)
-                    or (isinstance(identity, str) and identity.strip())):
+            if not (
+                (type(identity) is int and identity > 0)
+                or (isinstance(identity, str) and identity.strip())
+            ):
                 return {"available": False, "reason": "invalid_response"}
         return {"available": True, "report_count": len(body)}
     except UnsafeSchema:
@@ -40,10 +43,16 @@ def fetch_reports(client: ReadOnlyClient, stack: Mapping[str, Any], reader: str)
         return {"available": False, "reason": "transport_error"}
 
 
-def probe_all(client: ReadOnlyClient, stacks: Sequence[Mapping[str, Any]],
-              credentials: Mapping[str, Mapping[str, Any]], *, concurrency: int = 8,
-              on_error: Callable[[str, str], None] | None = None) -> dict[str, Any]:
+def probe_all(
+    client: ReadOnlyClient,
+    stacks: Sequence[Mapping[str, Any]],
+    credentials: Mapping[str, Mapping[str, Any]],
+    *,
+    concurrency: int = 8,
+    on_error: Callable[[str, str], None] | None = None,
+) -> dict[str, Any]:
     """Left-join credentials onto the fresh inventory, never the reverse."""
+
     def probe(stack):
         slug = str(stack["slug"])
         token = str((credentials.get(slug) or {}).get("token") or "")

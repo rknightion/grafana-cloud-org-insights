@@ -47,14 +47,22 @@ MAX_INTERVALS = 12
 # `manual_scrape_interval` is not a Fleet Management or Alloy field today. It is matched wherever it
 # appears so a template that introduces the name is read rather than missed.
 _ALLOY_ATTRIBUTES = ("scrape_interval", "default_scrape_interval", "manual_scrape_interval")
-_ALLOY_ASSIGN = re.compile(
-    r"(?<![\w.])(" + "|".join(_ALLOY_ATTRIBUTES) + r")\s*=(?!=)\s*"
-)
+_ALLOY_ASSIGN = re.compile(r"(?<![\w.])(" + "|".join(_ALLOY_ATTRIBUTES) + r")\s*=(?!=)\s*")
 _ALLOY_HEADER = re.compile(r"([A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)+)\s*(?:\"[^\"\n]*\")?\s*$")
 
 # Go and Prometheus duration units, longest suffix first so `ms` is not read as `m`.
-_UNITS = (("ms", 0.001), ("us", 1e-6), ("µs", 1e-6), ("ns", 1e-9), ("h", 3600.0), ("m", 60.0),
-          ("s", 1.0), ("d", 86400.0), ("w", 604800.0), ("y", 31536000.0))
+_UNITS = (
+    ("ms", 0.001),
+    ("us", 1e-6),
+    ("µs", 1e-6),
+    ("ns", 1e-9),
+    ("h", 3600.0),
+    ("m", 60.0),
+    ("s", 1.0),
+    ("d", 86400.0),
+    ("w", 604800.0),
+    ("y", 31536000.0),
+)
 _DURATION = re.compile(r"^(?:\d+(?:\.\d+)?(?:ms|us|µs|ns|h|m|s|d|w|y))+$")
 _PART = re.compile(r"(\d+(?:\.\d+)?)(ms|us|µs|ns|h|m|s|d|w|y)")
 
@@ -97,13 +105,13 @@ def _mask_alloy(contents: str) -> tuple[str, list[tuple[int, int]]]:
             end = n if end < 0 else end + 2
             out[i:end] = [c if c == "\n" else " " for c in contents[i:end]]
             i = end
-        elif ch in "\"`":
+        elif ch in '"`':
             j = i + 1
             while j < n and contents[j] != ch:
-                j += 2 if ch == "\"" and contents[j] == "\\" else 1
+                j += 2 if ch == '"' and contents[j] == "\\" else 1
             end = min(j + 1, n)
             strings.append((i, end))
-            out[i + 1:end - 1] = " " * max(0, end - 1 - (i + 1))
+            out[i + 1 : end - 1] = " " * max(0, end - 1 - (i + 1))
             i = end
         else:
             i += 1
@@ -159,20 +167,27 @@ class _Alloy:
         self.labelled: list[tuple[int, int, str, str]] = []
         for start, stop, _header in self.blocks:
             line_start = self.masked.rfind("\n", 0, start) + 1
-            cut = max(self.masked.rfind("{", line_start, start), self.masked.rfind("}", line_start, start))
-            m = _LABELLED.match(self.contents[max(cut + 1, line_start):start].strip())
+            cut = max(
+                self.masked.rfind("{", line_start, start), self.masked.rfind("}", line_start, start)
+            )
+            m = _LABELLED.match(self.contents[max(cut + 1, line_start) : start].strip())
             if m:
                 self.labelled.append((start, stop, m.group(1), m.group(2)))
-        self.declares = {label: (start, stop) for start, stop, name, label in self.labelled
-                         if name == "declare"}
-        self.namespaces = {label for _s, _e, name, label in self.labelled if name.startswith("import.")}
+        self.declares = {
+            label: (start, stop) for start, stop, name, label in self.labelled if name == "declare"
+        }
+        self.namespaces = {
+            label for _s, _e, name, label in self.labelled if name.startswith("import.")
+        }
 
     def innermost(self, pos: int) -> int | None:
         starts = [start for start, stop, _h in self.blocks if start < pos < stop]
         return max(starts) if starts else None
 
     def declare_at(self, pos: int) -> str | None:
-        inside = [(start, label) for label, (start, stop) in self.declares.items() if start < pos < stop]
+        inside = [
+            (start, label) for label, (start, stop) in self.declares.items() if start < pos < stop
+        ]
         return max(inside)[1] if inside else None
 
     def attributes(self, start: int, stop: int) -> dict[str, str | None]:
@@ -182,7 +197,7 @@ class _Alloy:
             if self.innermost(m.start()) != start:
                 continue
             end = self.string_at.get(m.end())
-            out[m.group(1)] = self.contents[m.end() + 1:end - 1] if end else None
+            out[m.group(1)] = self.contents[m.end() + 1 : end - 1] if end else None
         return out
 
     def calls(self, component: str) -> list[tuple[int, int]]:
@@ -210,8 +225,11 @@ class _Alloy:
         return intervals, unparsed
 
     def opaque_invocations(self) -> list[tuple[int, int]]:
-        return [(start, stop) for start, stop, name, _label in self.labelled
-                if "." in name and name.split(".")[0] in self.namespaces]
+        return [
+            (start, stop)
+            for start, stop, name, _label in self.labelled
+            if "." in name and name.split(".")[0] in self.namespaces
+        ]
 
 
 def alloy_intervals(contents: str) -> tuple[list[float], int]:
@@ -234,7 +252,7 @@ def alloy_intervals(contents: str) -> tuple[list[float], int]:
             intervals.extend(found)
             unparsed += missing
         else:
-            seconds = parse_duration(contents[pos + 1:end - 1]) if end else None
+            seconds = parse_duration(contents[pos + 1 : end - 1]) if end else None
             if seconds is None:
                 unparsed += 1
             else:
@@ -296,8 +314,11 @@ def _parse_yaml(lines: list[tuple[int, str]], i: int, indent: int) -> tuple[Any,
     if i < len(lines) and lines[i][1].startswith("- ") or (i < len(lines) and lines[i][1] == "-"):
         seq: list[Any] = []
         item_indent = lines[i][0]
-        while i < len(lines) and lines[i][0] == item_indent and (
-                lines[i][1].startswith("- ") or lines[i][1] == "-"):
+        while (
+            i < len(lines)
+            and lines[i][0] == item_indent
+            and (lines[i][1].startswith("- ") or lines[i][1] == "-")
+        ):
             rest = lines[i][1][1:].lstrip()
             if not rest:
                 value, i = _parse_yaml(lines, i + 1, item_indent + 1)
@@ -306,7 +327,7 @@ def _parse_yaml(lines: list[tuple[int, str]], i: int, indent: int) -> tuple[Any,
             # `- key: value` opens a mapping whose further keys sit at the dash's content column.
             content_indent = item_indent + (len(lines[i][1]) - len(rest))
             lines[i] = (content_indent, rest)
-            if ":" in rest and not rest.startswith(("\"", "'")):
+            if ":" in rest and not rest.startswith(('"', "'")):
                 value, i = _parse_yaml(lines, i, content_indent)
             else:
                 value, i = _scalar(rest), i + 1
@@ -324,8 +345,10 @@ def _parse_yaml(lines: list[tuple[int, str]], i: int, indent: int) -> tuple[Any,
         if rest.strip() and not rest.strip().startswith("#"):
             mapping[str(key)] = _scalar(rest)
             i += 1
-        elif i + 1 < len(lines) and (lines[i + 1][0] > block_indent or (
-                lines[i + 1][0] == block_indent and lines[i + 1][1].startswith("- "))):
+        elif i + 1 < len(lines) and (
+            lines[i + 1][0] > block_indent
+            or (lines[i + 1][0] == block_indent and lines[i + 1][1].startswith("- "))
+        ):
             mapping[str(key)], i = _parse_yaml(lines, i + 1, block_indent + 1)
         else:
             mapping[str(key)] = None
@@ -377,9 +400,11 @@ def _otel_doc(contents: str) -> dict[str, Any] | None:
 def _wired_receivers(doc: dict[str, Any]) -> list[tuple[str, Any]]:
     in_use = _receivers_in_use(doc)
     receivers = doc.get("receivers")
-    return [(str(name), receiver)
-            for name, receiver in (receivers.items() if isinstance(receivers, dict) else ())
-            if in_use is None or str(name) in in_use]
+    return [
+        (str(name), receiver)
+        for name, receiver in (receivers.items() if isinstance(receivers, dict) else ())
+        if in_use is None or str(name) in in_use
+    ]
 
 
 def otel_collection_intervals(contents: str) -> tuple[list[float], int]:
@@ -441,12 +466,19 @@ def summarise(contents: Any, config_type: Any) -> dict[str, Any]:
     which attributes contributed (a value or an unparsed expression).
     """
     if not isinstance(contents, str) or not contents.strip():
-        return {"scrape_intervals": [], "scrape_interval_min_seconds": None,
-                "scrape_intervals_unparsed": 0, "interval_attributes": [], "opaque_modules": 0}
+        return {
+            "scrape_intervals": [],
+            "scrape_interval_min_seconds": None,
+            "scrape_intervals_unparsed": 0,
+            "interval_attributes": [],
+            "opaque_modules": 0,
+        }
     otel = str(config_type or "").upper().endswith("OTEL")
     if otel:
-        parts = {"scrape_interval": otel_intervals(contents),
-                 "collection_interval": otel_collection_intervals(contents)}
+        parts = {
+            "scrape_interval": otel_intervals(contents),
+            "collection_interval": otel_collection_intervals(contents),
+        }
     else:
         parts = {"scrape_interval": alloy_intervals(contents)}
     found = [v for values, _ in parts.values() for v in values]
@@ -464,8 +496,10 @@ def summarise(contents: Any, config_type: Any) -> dict[str, Any]:
 
 def format_seconds(values: Iterable[float]) -> str:
     """`15s, 1m` style, for a table cell."""
+
     def one(v: float) -> str:
         if v >= 60 and v % 60 == 0:
             return f"{int(v // 60)}m"
         return f"{v:g}s"
+
     return ", ".join(one(v) for v in values)

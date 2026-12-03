@@ -16,25 +16,82 @@ from collector.httpclient import ReadOnlyClient
 # The inventory carries 114 fields per stack. This is the deliberate subset the pillars use; adding a
 # field here is cheap, so prefer that over passing the raw record around.
 STACK_FIELDS = (
-    "id", "slug", "name", "orgId", "orgSlug", "url", "status", "plan", "planName", "trial",
-    "createdAt", "createdBy", "updatedAt", "updatedBy", "deleteProtection", "description",
-    "regionSlug", "regionPublicName", "clusterSlug", "provider", "providerRegion", "runningVersion",
-    "customAuth", "customDomain", "ssl", "support",
-    "dashboardCnt", "dashboardQuota", "alertCnt", "alertQuota", "userQuota", "datasourceCnts",
-    "currentActiveUsers", "currentActiveAdminUsers", "currentActiveEditorUsers",
-    "currentActiveViewerUsers", "dailyUserCnt", "dailyAdminCnt", "dailyEditorCnt", "dailyViewerCnt",
-    "billingActiveUsers", "billingGrafanaActiveUsers", "billingOnCallActiveUsers",
-    "billingStartDate", "billingEndDate",
-    "hmInstancePromId", "hmInstancePromUrl", "hmInstancePromCurrentActiveSeries",
-    "hmInstancePromCurrentUsage", "hmInstancePromBillingUsage",
-    "hmInstanceGraphiteId", "hmInstanceGraphiteCurrentUsage", "hmInstanceGraphiteBillingUsage",
-    "hlInstanceId", "hlInstanceUrl", "hlInstanceCurrentUsage", "hlInstanceBillingUsage",
-    "htInstanceId", "htInstanceUrl", "htInstanceCurrentUsage", "htInstanceBillingUsage",
-    "hpInstanceId", "hpInstanceUrl", "hpInstanceCurrentUsage", "hpInstanceBillingUsage",
-    "amInstanceId", "amInstanceUrl", "amInstanceStatus",
-    "agentManagementInstanceId", "agentManagementInstanceUrl", "agentManagementInstanceStatus",
-    "incident", "machineLearning", "k6OrgId",
-    "regionSyntheticMonitoringApiUrl", "regionAssistantUrl",
+    "id",
+    "slug",
+    "name",
+    "orgId",
+    "orgSlug",
+    "url",
+    "status",
+    "plan",
+    "planName",
+    "trial",
+    "createdAt",
+    "createdBy",
+    "updatedAt",
+    "updatedBy",
+    "deleteProtection",
+    "description",
+    "regionSlug",
+    "regionPublicName",
+    "clusterSlug",
+    "provider",
+    "providerRegion",
+    "runningVersion",
+    "customAuth",
+    "customDomain",
+    "ssl",
+    "support",
+    "dashboardCnt",
+    "dashboardQuota",
+    "alertCnt",
+    "alertQuota",
+    "userQuota",
+    "datasourceCnts",
+    "currentActiveUsers",
+    "currentActiveAdminUsers",
+    "currentActiveEditorUsers",
+    "currentActiveViewerUsers",
+    "dailyUserCnt",
+    "dailyAdminCnt",
+    "dailyEditorCnt",
+    "dailyViewerCnt",
+    "billingActiveUsers",
+    "billingGrafanaActiveUsers",
+    "billingOnCallActiveUsers",
+    "billingStartDate",
+    "billingEndDate",
+    "hmInstancePromId",
+    "hmInstancePromUrl",
+    "hmInstancePromCurrentActiveSeries",
+    "hmInstancePromCurrentUsage",
+    "hmInstancePromBillingUsage",
+    "hmInstanceGraphiteId",
+    "hmInstanceGraphiteCurrentUsage",
+    "hmInstanceGraphiteBillingUsage",
+    "hlInstanceId",
+    "hlInstanceUrl",
+    "hlInstanceCurrentUsage",
+    "hlInstanceBillingUsage",
+    "htInstanceId",
+    "htInstanceUrl",
+    "htInstanceCurrentUsage",
+    "htInstanceBillingUsage",
+    "hpInstanceId",
+    "hpInstanceUrl",
+    "hpInstanceCurrentUsage",
+    "hpInstanceBillingUsage",
+    "amInstanceId",
+    "amInstanceUrl",
+    "amInstanceStatus",
+    "agentManagementInstanceId",
+    "agentManagementInstanceUrl",
+    "agentManagementInstanceStatus",
+    "incident",
+    "machineLearning",
+    "k6OrgId",
+    "regionSyntheticMonitoringApiUrl",
+    "regionAssistantUrl",
 )
 
 
@@ -75,7 +132,9 @@ def fetch_inventory(client: ReadOnlyClient, cfg: Config) -> list[dict[str, Any]]
     paginated = any(key in body for key in controls)
     if paginated and (
         any(type(body.get(key)) is not int for key in controls)
-        or body["total"] != len(items) or body["pages"] != 1 or body["page"] != 1
+        or body["total"] != len(items)
+        or body["pages"] != 1
+        or body["page"] != 1
         or body["pageSize"] < max(1, len(items))
     ):
         raise RuntimeError("inventory failed: incomplete pagination")
@@ -108,24 +167,37 @@ def fetch_inventory(client: ReadOnlyClient, cfg: Config) -> list[dict[str, Any]]
             identity_complete = False
         elif type(org) is not int or str(org) != str(cfg.org_id):
             raise RuntimeError("inventory failed: org binding mismatch")
-        members.append({"id": identity, "slug": slug,
-                        "status": item.get("status") if item.get("status") in
-                        ("active", "paused") else "unknown"})
+        members.append(
+            {
+                "id": identity,
+                "slug": slug,
+                "status": item.get("status")
+                if item.get("status") in ("active", "paused")
+                else "unknown",
+            }
+        )
     evidence = None
     # Bound only the additive evidence, not the estate/source population. An oversized observation
     # remains usable under existing publication policy but its identity metadata stays unknown.
     if items and identity_complete and len(members) <= 10000:
         members.sort(key=lambda item: item["id"])
-        digest = hashlib.sha256(json.dumps(members, sort_keys=True,
-                                          separators=(",", ":")).encode()).hexdigest()
+        digest = hashlib.sha256(
+            json.dumps(members, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
         evidence = {
-            "source": "gcom_instances", "org_id": str(cfg.org_id),
-            "identity_sha256": digest, "members": members,
-            "observation": {"started_at": started, "completed_at": completed,
-                            "clock": "collector_utc"},
+            "source": "gcom_instances",
+            "org_id": str(cfg.org_id),
+            "identity_sha256": digest,
+            "members": members,
+            "observation": {
+                "started_at": started,
+                "completed_at": completed,
+                "clock": "collector_utc",
+            },
             "remote_snapshot_at": None,
             "response_completeness": "complete_for_response" if paginated else "unknown",
-            "visibility": "unknown", "authority": "unknown",
+            "visibility": "unknown",
+            "authority": "unknown",
         }
     return Inventory([{k: item.get(k) for k in STACK_FIELDS} for item in items], evidence)
 
@@ -150,21 +222,27 @@ def fetch_org_members(client: ReadOnlyClient, cfg: Config) -> dict[str, Any]:
         staff = member.get("grafanaStaffAccess")
         if staff_present and not isinstance(staff, Mapping):
             staff = {}
-        members.append({
-            "id": member.get("id"),
-            "user_id": member.get("userId"),
-            "name": member.get("userName"),
-            "email": member.get("userEmail"),
-            "login": member.get("userUsername"),
-            "role": member.get("role"),
-            "created_at": member.get("createdAt"),
-            "mfa_enabled": member.get("mfaEnabled"),
-            "staff_access": ({
-                "expires_at": staff.get("accessExpiresAt"),
-                "reason": staff.get("publicReason"),
-                "ticket_id": staff.get("ticketId"),
-            } if staff_present else None),
-        })
+        members.append(
+            {
+                "id": member.get("id"),
+                "user_id": member.get("userId"),
+                "name": member.get("userName"),
+                "email": member.get("userEmail"),
+                "login": member.get("userUsername"),
+                "role": member.get("role"),
+                "created_at": member.get("createdAt"),
+                "mfa_enabled": member.get("mfaEnabled"),
+                "staff_access": (
+                    {
+                        "expires_at": staff.get("accessExpiresAt"),
+                        "reason": staff.get("publicReason"),
+                        "ticket_id": staff.get("ticketId"),
+                    }
+                    if staff_present
+                    else None
+                ),
+            }
+        )
     return {"state": "ok", "members": members}
 
 
@@ -196,9 +274,7 @@ def user_record(user: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def fetch_stack_detail(
-    client: ReadOnlyClient, cfg: Config, slug: str
-) -> dict[str, Any]:
+def fetch_stack_detail(client: ReadOnlyClient, cfg: Config, slug: str) -> dict[str, Any]:
     """T2  -  per-stack users, plugins and service accounts. Daily, not hourly (SPEC §5.2)."""
     out: dict[str, Any] = {"slug": slug}
 
@@ -333,19 +409,21 @@ def fetch_access_policies(
                 if identity in seen:
                     continue
                 seen.add(identity)
-                out.append({
-                    "name": p.get("name"),
-                    # Needed to find one again: the delete/update call is also region-scoped.
-                    "region": region,
-                    "realms": [
-                        {"type": r.get("type"), "identifier": r.get("identifier")}
-                        for r in p.get("realms", [])
-                    ],
-                    "scopes": p.get("scopes"),
-                    "createdAt": p.get("createdAt"),
-                    "status": p.get("status"),
-                })
-            next_page = (((body.get("metadata") or {}).get("pagination") or {}).get("nextPage"))
+                out.append(
+                    {
+                        "name": p.get("name"),
+                        # Needed to find one again: the delete/update call is also region-scoped.
+                        "region": region,
+                        "realms": [
+                            {"type": r.get("type"), "identifier": r.get("identifier")}
+                            for r in p.get("realms", [])
+                        ],
+                        "scopes": p.get("scopes"),
+                        "createdAt": p.get("createdAt"),
+                        "status": p.get("status"),
+                    }
+                )
+            next_page = ((body.get("metadata") or {}).get("pagination") or {}).get("nextPage")
             if not next_page:
                 break
             if next_page in seen_next_pages:

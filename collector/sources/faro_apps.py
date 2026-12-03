@@ -1,4 +1,5 @@
 """Count the approved bare Faro app array; discard all app details at parse."""
+
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
@@ -11,7 +12,9 @@ MAX_APPS = 100_000
 APP_TYPES = ("web", "mobile", "unknown")
 
 
-def fetch_faro_apps(client: ReadOnlyClient, stack: Mapping[str, Any], reader: str) -> dict[str, Any]:
+def fetch_faro_apps(
+    client: ReadOnlyClient, stack: Mapping[str, Any], reader: str
+) -> dict[str, Any]:
     base, error = validated_base_url(stack)
     if error:
         return {"available": False, "reason": "invalid_url"}
@@ -37,10 +40,16 @@ def fetch_faro_apps(client: ReadOnlyClient, stack: Mapping[str, Any], reader: st
         return {"available": False, "reason": "transport_error"}
 
 
-def probe_all(client: ReadOnlyClient, stacks: Sequence[Mapping[str, Any]],
-              credentials: Mapping[str, Mapping[str, Any]], *, concurrency: int = 8,
-              on_error: Callable[[str, str], None] | None = None) -> dict[str, Any]:
+def probe_all(
+    client: ReadOnlyClient,
+    stacks: Sequence[Mapping[str, Any]],
+    credentials: Mapping[str, Mapping[str, Any]],
+    *,
+    concurrency: int = 8,
+    on_error: Callable[[str, str], None] | None = None,
+) -> dict[str, Any]:
     """Only fresh inventory stacks are eligible, never credential-map members."""
+
     def probe(stack):
         slug = str(stack["slug"])
         token = str((credentials.get(slug) or {}).get("token") or "")

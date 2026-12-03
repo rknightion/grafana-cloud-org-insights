@@ -3,6 +3,7 @@
 Only field names and JSON structure are examined, never string value semantics.
 This cannot undo receipt into memory, detect all secrets, or authorize other routes.
 """
+
 from __future__ import annotations
 
 import math
@@ -10,10 +11,19 @@ import math
 MAX_NODES = 100_000
 MAX_DEPTH = 32
 MAX_KEY_LENGTH = 256
-CREDENTIAL_FIELDS = frozenset({
-    "apikey", "grafanaapikey", "clientsecret", "password", "authorization",
-    "accesstoken", "refreshtoken", "secretkey", "privatekey",
-})
+CREDENTIAL_FIELDS = frozenset(
+    {
+        "apikey",
+        "grafanaapikey",
+        "clientsecret",
+        "password",
+        "authorization",
+        "accesstoken",
+        "refreshtoken",
+        "secretkey",
+        "privatekey",
+    }
+)
 
 
 class UnsafeSchema(ValueError):
@@ -33,8 +43,11 @@ def guard_resource(body):
             if nodes + len(pending) + len(value) > MAX_NODES:
                 raise UnsafeSchema("unsafe_schema")
             for key, child in value.items():
-                if (not isinstance(key, str) or len(key) > MAX_KEY_LENGTH
-                        or key.replace("_", "").replace("-", "").lower() in CREDENTIAL_FIELDS):
+                if (
+                    not isinstance(key, str)
+                    or len(key) > MAX_KEY_LENGTH
+                    or key.replace("_", "").replace("-", "").lower() in CREDENTIAL_FIELDS
+                ):
                     raise UnsafeSchema("unsafe_schema")
                 pending.append((child, depth + 1))
         elif isinstance(value, list):

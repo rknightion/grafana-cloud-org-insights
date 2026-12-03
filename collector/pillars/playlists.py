@@ -1,4 +1,5 @@
 """Point-in-time configured playlist count only. No product series or playlist details."""
+
 from collections.abc import Mapping, Sequence
 from typing import Any
 

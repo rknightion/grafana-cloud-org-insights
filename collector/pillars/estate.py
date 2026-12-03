@@ -12,6 +12,7 @@ from typing import Any, Iterable
 
 from collector.coverage import Coverage
 
+
 # The build 258 of 271 stacks run. Anything else is drift worth a look.
 def _modal(values: Iterable[str]) -> str | None:
     counts: dict[str, int] = {}
@@ -86,8 +87,9 @@ def _is_test_leftover(slug: str) -> bool:
     return slug.startswith("test")
 
 
-def build(stacks: list[dict[str, Any]], coverage: Coverage, now: dt.datetime | None = None
-          ) -> tuple[list[tuple[str, dict[str, str], float]], dict[str, list[dict[str, Any]]]]:
+def build(
+    stacks: list[dict[str, Any]], coverage: Coverage, now: dt.datetime | None = None
+) -> tuple[list[tuple[str, dict[str, str], float]], dict[str, list[dict[str, Any]]]]:
     now = now or dt.datetime.now(dt.timezone.utc)
     modal_version = _modal(str(s.get("runningVersion") or "") for s in stacks)
 
@@ -97,63 +99,85 @@ def build(stacks: list[dict[str, Any]], coverage: Coverage, now: dt.datetime | N
         version = str(s.get("runningVersion") or "")
         users = s.get("currentActiveUsers") or 0
         admins = s.get("currentActiveAdminUsers") or 0
-        rows.append({
-            # Leading space forces the display order Infinity's backend parser would otherwise
-            # alphabetise away (SPEC §7.4).
-            " Stack": slug,
-            "Region": s.get("regionSlug"),
-            "Cluster": s.get("clusterSlug"),
-            "Status": s.get("status"),
-            # Placement: correlate provider incidents and distinguish Cloud from provider regions.
-            "Provider": s.get("provider"),
-            "Provider region": s.get("providerRegion"),
-            # Commercial context only: reported plan and billing window, not priced entitlement.
-            "Plan name": s.get("planName"),
-            "Billing period start": s.get("billingStartDate"),
-            "Billing period end": s.get("billingEndDate"),
-            "Dashboards": s.get("dashboardCnt") or 0,
-            "Alert rules": s.get("alertCnt") or 0,
-            "Users (active)": users,
-            "Users (billed)": s.get("billingActiveUsers") or 0,
-            "Users (daily)": s.get("dailyUserCnt") or 0,
-            # Daily role mix supports access reviews; it is not the billed-user denominator.
-            # Missing optional counts stay unknown, while an observed zero stays zero.
-            "Admins (daily)": s.get("dailyAdminCnt"),
-            "Editors (daily)": s.get("dailyEditorCnt"),
-            "Viewers (daily)": s.get("dailyViewerCnt"),
-            "Admin share %": round(100 * admins / users, 1) if users else None,
-            "Active series": s.get("hmInstancePromCurrentActiveSeries") or 0,
-            "Age (days)": _age_days(s.get("createdAt"), now),
-            # Legacy column: configuration update age, not last activity.
-            "Idle (days)": _age_days(s.get("updatedAt"), now),
-            "Version drift": version != modal_version,
-            "Delete protection": bool(s.get("deleteProtection")),
-            "Test leftover": _is_test_leftover(slug),
-            "Created by": s.get("createdBy") or None,
-            "Updated by": s.get("updatedBy") or None,
-        })
+        rows.append(
+            {
+                # Leading space forces the display order Infinity's backend parser would otherwise
+                # alphabetise away (SPEC §7.4).
+                " Stack": slug,
+                "Region": s.get("regionSlug"),
+                "Cluster": s.get("clusterSlug"),
+                "Status": s.get("status"),
+                # Placement: correlate provider incidents and distinguish Cloud from provider regions.
+                "Provider": s.get("provider"),
+                "Provider region": s.get("providerRegion"),
+                # Commercial context only: reported plan and billing window, not priced entitlement.
+                "Plan name": s.get("planName"),
+                "Billing period start": s.get("billingStartDate"),
+                "Billing period end": s.get("billingEndDate"),
+                "Dashboards": s.get("dashboardCnt") or 0,
+                "Alert rules": s.get("alertCnt") or 0,
+                "Users (active)": users,
+                "Users (billed)": s.get("billingActiveUsers") or 0,
+                "Users (daily)": s.get("dailyUserCnt") or 0,
+                # Daily role mix supports access reviews; it is not the billed-user denominator.
+                # Missing optional counts stay unknown, while an observed zero stays zero.
+                "Admins (daily)": s.get("dailyAdminCnt"),
+                "Editors (daily)": s.get("dailyEditorCnt"),
+                "Viewers (daily)": s.get("dailyViewerCnt"),
+                "Admin share %": round(100 * admins / users, 1) if users else None,
+                "Active series": s.get("hmInstancePromCurrentActiveSeries") or 0,
+                "Age (days)": _age_days(s.get("createdAt"), now),
+                # Legacy column: configuration update age, not last activity.
+                "Idle (days)": _age_days(s.get("updatedAt"), now),
+                "Version drift": version != modal_version,
+                "Delete protection": bool(s.get("deleteProtection")),
+                "Test leftover": _is_test_leftover(slug),
+                "Created by": s.get("createdBy") or None,
+                "Updated by": s.get("updatedBy") or None,
+            }
+        )
 
     active = [s for s in stacks if s.get("status") == "active"]
     leftovers = [s for s in stacks if _is_test_leftover(str(s["slug"]))]
     drifted = [s for s in stacks if str(s.get("runningVersion") or "") != modal_version]
-    us_regions = [s for s in stacks if str(s.get("regionSlug") or "").startswith(("prod-us", "us-"))]
+    us_regions = [
+        s for s in stacks if str(s.get("regionSlug") or "").startswith(("prod-us", "us-"))
+    ]
 
     metrics: list[tuple[str, dict[str, str], float]] = [
         ("gcinsight_estate_stacks", {"status": "total"}, float(len(stacks))),
         ("gcinsight_estate_stacks", {"status": "active"}, float(len(active))),
         ("gcinsight_estate_stacks", {"status": "paused"}, float(len(stacks) - len(active))),
-        ("gcinsight_estate_test_leftover_stacks", {"kind": "idle"},
-         float(len([s for s in leftovers if not (s.get("currentActiveUsers") or 0)]))),
-        ("gcinsight_estate_test_leftover_stacks", {"kind": "billing"},
-         float(len([s for s in leftovers if (s.get("currentActiveUsers") or 0)]))),
+        (
+            "gcinsight_estate_test_leftover_stacks",
+            {"kind": "idle"},
+            float(len([s for s in leftovers if not (s.get("currentActiveUsers") or 0)])),
+        ),
+        (
+            "gcinsight_estate_test_leftover_stacks",
+            {"kind": "billing"},
+            float(len([s for s in leftovers if (s.get("currentActiveUsers") or 0)])),
+        ),
         ("gcinsight_estate_version_drift_stacks", {}, float(len(drifted))),
         ("gcinsight_estate_us_region_stacks", {}, float(len(us_regions))),
         ("gcinsight_estate_dashboards", {}, float(sum(s.get("dashboardCnt") or 0 for s in stacks))),
         ("gcinsight_estate_alert_rules", {}, float(sum(s.get("alertCnt") or 0 for s in stacks))),
         # Named separately and deliberately: only the billed figure is valid in a cost calculation.
-        ("gcinsight_estate_active_users", {}, float(sum(s.get("currentActiveUsers") or 0 for s in stacks))),
-        ("gcinsight_cost_billed_users", {}, float(sum(s.get("billingActiveUsers") or 0 for s in stacks))),
-        ("gcinsight_estate_daily_users", {}, float(sum(s.get("dailyUserCnt") or 0 for s in stacks))),
+        (
+            "gcinsight_estate_active_users",
+            {},
+            float(sum(s.get("currentActiveUsers") or 0 for s in stacks)),
+        ),
+        (
+            "gcinsight_cost_billed_users",
+            {},
+            float(sum(s.get("billingActiveUsers") or 0 for s in stacks)),
+        ),
+        (
+            "gcinsight_estate_daily_users",
+            {},
+            float(sum(s.get("dailyUserCnt") or 0 for s in stacks)),
+        ),
     ]
 
     # Provisioned capability nobody switched on. Measured 2026-08-18: incident 0/271, machineLearning
@@ -186,16 +210,25 @@ def build(stacks: list[dict[str, Any]], coverage: Coverage, now: dt.datetime | N
         ("k6", sum(1 for s in stacks if s.get("k6OrgId"))),
     ):
         metrics.append(("gcinsight_estate_feature_stacks", {"kind": kind}, float(enabled)))
-    for role, field in (("admin", "currentActiveAdminUsers"), ("editor", "currentActiveEditorUsers"),
-                        ("viewer", "currentActiveViewerUsers")):
+    for role, field in (
+        ("admin", "currentActiveAdminUsers"),
+        ("editor", "currentActiveEditorUsers"),
+        ("viewer", "currentActiveViewerUsers"),
+    ):
         metrics.append(
-            ("gcinsight_estate_users_by_role", {"role": role},
-             float(sum(s.get(field) or 0 for s in stacks)))
+            (
+                "gcinsight_estate_users_by_role",
+                {"role": role},
+                float(sum(s.get(field) or 0 for s in stacks)),
+            )
         )
     for region in sorted({str(s.get("regionSlug") or "unknown") for s in stacks}):
         metrics.append(
-            ("gcinsight_estate_stacks_by_region", {"region": region},
-             float(len([s for s in stacks if str(s.get("regionSlug") or "unknown") == region])))
+            (
+                "gcinsight_estate_stacks_by_region",
+                {"region": region},
+                float(len([s for s in stacks if str(s.get("regionSlug") or "unknown") == region])),
+            )
         )
     metrics.extend(coverage.as_metrics())
 
@@ -203,7 +236,9 @@ def build(stacks: list[dict[str, Any]], coverage: Coverage, now: dt.datetime | N
         "estate": sorted(rows, key=lambda r: -(r["Active series"] or 0)),
         # Split deliberately: a leftover with no users costs nothing and is a governance finding; one
         # with users is a cost finding. Conflating them was the error the review caught.
-        "estate_leftovers_idle": [r for r in rows if r["Test leftover"] and not r["Users (active)"]],
+        "estate_leftovers_idle": [
+            r for r in rows if r["Test leftover"] and not r["Users (active)"]
+        ],
         "estate_leftovers_billing": sorted(
             [r for r in rows if r["Test leftover"] and r["Users (active)"]],
             key=lambda r: -(r["Active series"] or 0),

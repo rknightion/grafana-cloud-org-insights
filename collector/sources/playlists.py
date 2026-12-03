@@ -1,4 +1,5 @@
 """Count-only reader for the witnessed legacy playlist collection route."""
+
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
@@ -12,7 +13,9 @@ MAX_PLAYLISTS = 100_000
 _FIELDS = frozenset({"interval", "name", "uid"})
 
 
-def fetch_playlists(client: ReadOnlyClient, stack: Mapping[str, Any], reader: str) -> dict[str, Any]:
+def fetch_playlists(
+    client: ReadOnlyClient, stack: Mapping[str, Any], reader: str
+) -> dict[str, Any]:
     base, error = validated_base_url(stack)
     if error:
         return {"available": False, "reason": "invalid_url"}
@@ -39,10 +42,16 @@ def fetch_playlists(client: ReadOnlyClient, stack: Mapping[str, Any], reader: st
         return {"available": False, "reason": "transport_error"}
 
 
-def probe_all(client: ReadOnlyClient, stacks: Sequence[Mapping[str, Any]],
-              credentials: Mapping[str, Mapping[str, Any]], *, concurrency: int = 8,
-              on_error: Callable[[str, str], None] | None = None) -> dict[str, Any]:
+def probe_all(
+    client: ReadOnlyClient,
+    stacks: Sequence[Mapping[str, Any]],
+    credentials: Mapping[str, Mapping[str, Any]],
+    *,
+    concurrency: int = 8,
+    on_error: Callable[[str, str], None] | None = None,
+) -> dict[str, Any]:
     """Left-join credentials onto fresh inventory; never iterate a credential population."""
+
     def probe(stack):
         slug = str(stack["slug"])
         token = str((credentials.get(slug) or {}).get("token") or "")

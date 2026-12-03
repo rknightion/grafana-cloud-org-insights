@@ -47,7 +47,9 @@ def _http_state(status: int) -> str:
     }.get(status, HTTP_ERROR)
 
 
-def _get_list(client: ReadOnlyClient, url: str, token: str, what: str) -> tuple[list[Any] | None, str, str]:
+def _get_list(
+    client: ReadOnlyClient, url: str, token: str, what: str
+) -> tuple[list[Any] | None, str, str]:
     try:
         response = client.get(url, bearer=token)
     except Exception as exc:  # noqa: BLE001 - one stack must not fail the estate sweep
@@ -221,26 +223,33 @@ def probe_stack(client: ReadOnlyClient, stack: Mapping[str, Any], token: str) ->
     if validation := _validate_contacts(contacts):
         return unavailable(slug, INVALID_RESPONSE, validation)
     contact_names = {
-        item.get("name") for item in contacts
+        item.get("name")
+        for item in contacts
         if isinstance(item, Mapping) and isinstance(item.get("name"), str) and item.get("name")
     }
     direct = [_receiver(rule) for rule in rules]
     missing = [
-        receiver for receiver in direct
+        receiver
+        for receiver in direct
         if receiver and receiver not in contact_names and receiver != BUILTIN_DEFAULT_RECEIVER
     ]
     builtin = [
-        receiver for receiver in direct
+        receiver
+        for receiver in direct
         if receiver == BUILTIN_DEFAULT_RECEIVER and receiver not in contact_names
     ]
     classified = [_rule_row(rule, contact_names) for rule in rules]
     service_routes = [
-        route for rule, row in zip(rules, classified)
+        route
+        for rule, row in zip(rules, classified)
         if (route := _service_route(rule, row)) is not None
     ]
     findings = sorted(
-        (row for row in classified
-         if row["routing"] == "inherited" or row["receiver_state"] != PROVISIONED),
+        (
+            row
+            for row in classified
+            if row["routing"] == "inherited" or row["receiver_state"] != PROVISIONED
+        ),
         key=_finding_priority,
     )
     return {
@@ -267,12 +276,10 @@ def probe_stack(client: ReadOnlyClient, stack: Mapping[str, Any], token: str) ->
         ),
         "rules_missing_receiver": len(missing),
         "rules_active_missing_receiver": sum(
-            1 for row in classified
-            if not row["paused"] and row["receiver_state"] == MISSING
+            1 for row in classified if not row["paused"] and row["receiver_state"] == MISSING
         ),
         "rules_paused_missing_receiver": sum(
-            1 for row in classified
-            if row["paused"] and row["receiver_state"] == MISSING
+            1 for row in classified if row["paused"] and row["receiver_state"] == MISSING
         ),
         "rules_unverified_builtin": len(builtin),
         "contact_point_integrations": len(contacts),

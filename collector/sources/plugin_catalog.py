@@ -11,6 +11,7 @@ public/app/features/plugins/admin/components/PluginListItemBadges.tsx displays i
 The minimized real responses and their observation/digests live in plugin_catalog
 fixtures. Catalogue version is current metadata, not what any stack has installed.
 """
+
 from collections.abc import Mapping, Sequence
 import re
 from typing import Any
@@ -49,7 +50,9 @@ def _fetch(client: ReadOnlyClient, slug: str) -> dict[str, Any]:
         if status != "enterprise" and status != "active":
             return _unavailable("unknown_status")
         result: dict[str, Any] = {
-            "available": True, "enterprise": status == "enterprise", "status": status,
+            "available": True,
+            "enterprise": status == "enterprise",
+            "status": status,
             "basis": "current_public_catalogue",
         }
         version = body.get("version")
@@ -60,8 +63,9 @@ def _fetch(client: ReadOnlyClient, slug: str) -> dict[str, Any]:
         return _unavailable("transport_error")
 
 
-def fetch_catalogue(client: ReadOnlyClient,
-                    freshstacks: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+def fetch_catalogue(
+    client: ReadOnlyClient, freshstacks: Sequence[Mapping[str, Any]]
+) -> dict[str, Any]:
     """Discover safe IDs from fresh inventory keys; one anonymous bounded GET per ID.
 
     Repeated types are deduplicated. Zero configured counts still have metadata;
@@ -74,8 +78,9 @@ def fetch_catalogue(client: ReadOnlyClient,
     for stack in freshstacks:
         counts = stack.get("datasourceCnts")
         if isinstance(counts, Mapping):
-            ids.update(slug for slug in counts
-                       if isinstance(slug, str) and PLUGIN_ID.fullmatch(slug))
+            ids.update(
+                slug for slug in counts if isinstance(slug, str) and PLUGIN_ID.fullmatch(slug)
+            )
     if len(ids) > MAX_PLUGINS:
         return {slug: _unavailable("discovery_limit") for slug in sorted(ids)}
     return {slug: _fetch(client, slug) for slug in sorted(ids)}

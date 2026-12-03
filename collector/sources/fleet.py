@@ -50,7 +50,14 @@ KEPT_ATTRIBUTES = ("collector.version", "collector.os", "platform", "source", "s
 KEPT_FIELDS = ("collectorType",)
 
 # Never kept. `collector.ID` is a hostname; the rest are per-workload and unbounded.
-DROPPED_ATTRIBUTES = ("collector.ID", "cluster", "namespace", "workloadName", "workloadType", "release")
+DROPPED_ATTRIBUTES = (
+    "collector.ID",
+    "cluster",
+    "namespace",
+    "workloadName",
+    "workloadType",
+    "release",
+)
 
 # How many distinct values of one attribute to report per stack. A stack running one Alloy version has a
 # one-row breakdown; a stack mid-upgrade has two or three. Beyond this it is not a fleet, it is drift,
@@ -148,8 +155,12 @@ def probe_stack(stack: Mapping[str, Any], cap: str) -> dict[str, Any]:
     if not isinstance(collectors, Mapping):
         return {"available": False, "reason": "invalid_collectors_response"}
     if "_http" in collectors:
-        return {"available": False, "reason": "http_error", "http": collectors["_http"],
-                "failed_rpc": "collectors"}
+        return {
+            "available": False,
+            "reason": "http_error",
+            "http": collectors["_http"],
+            "failed_rpc": "collectors",
+        }
     # Protobuf JSON omits an empty repeated field, so a healthy empty List response is `{}`.
     # An explicitly present non-list value remains malformed and must not become a measured zero.
     raw_collectors = collectors.get("collectors", [])
@@ -162,8 +173,12 @@ def probe_stack(stack: Mapping[str, Any], cap: str) -> dict[str, Any]:
     if not isinstance(pipelines, Mapping):
         return {"available": False, "reason": "invalid_pipelines_response"}
     if "_http" in pipelines:
-        return {"available": False, "reason": "http_error", "http": pipelines["_http"],
-                "failed_rpc": "pipelines"}
+        return {
+            "available": False,
+            "reason": "http_error",
+            "http": pipelines["_http"],
+            "failed_rpc": "pipelines",
+        }
     raw_pipelines = pipelines.get("pipelines", [])
     if not isinstance(raw_pipelines, list) or any(
         not isinstance(record, Mapping) for record in raw_pipelines
@@ -180,8 +195,7 @@ def probe_stack(stack: Mapping[str, Any], cap: str) -> dict[str, Any]:
     # longer exist is not a fact about anything.
     reach = M.targets(plist, alive)
     pipe_rows = [
-        pipeline_record(p, n, e)
-        for p, n, e in zip(plist, reach["counts"], reach["enabled_counts"])
+        pipeline_record(p, n, e) for p, n, e in zip(plist, reach["counts"], reach["enabled_counts"])
     ]
 
     return {
@@ -193,15 +207,16 @@ def probe_stack(stack: Mapping[str, Any], cap: str) -> dict[str, Any]:
         "pipelines": len(plist),
         "pipelines_enabled": sum(1 for p in plist if p.get("enabled")),
         "pipelines_generated": sum(
-            1 for p in plist if (p.get("source") or {}).get("type") == "SOURCE_TYPE_GRAFANA"),
+            1 for p in plist if (p.get("source") or {}).get("type") == "SOURCE_TYPE_GRAFANA"
+        ),
         # FM configured and nothing LIVE registered. Against `alive`, not against every registration:
         # a stack whose collectors are all dead is the exact case the old check called healthy.
         "provisioned_but_empty": bool(plist) and not alive,
         "collectors_unmatched": reach["unmatched"],
         "matchers_unparsed": reach["unparsed"],
-        "collector_versions": sorted({
-            str((c.get("attributes") or {}).get("collector.version") or "?") for c in alive
-        }),
+        "collector_versions": sorted(
+            {str((c.get("attributes") or {}).get("collector.version") or "?") for c in alive}
+        ),
         "attributes": attribute_breakdown(alive),
         "pipeline_detail": pipe_rows,
         # Marks a payload whose pipeline rows carry scrape intervals. A hydrated scan from before

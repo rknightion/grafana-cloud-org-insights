@@ -30,8 +30,14 @@ INCOMPLETE_INVENTORY = "incomplete_inventory"
 # 35 values, so widening this list would manufacture a bridge between disjoint namespaces.
 DASHBOARD_IDENTITY_LABELS = ("service_name",)
 _PROMQL_ESCAPES = {
-    "a": "\a", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t",
-    "v": "\v", "\\": "\\",
+    "a": "\a",
+    "b": "\b",
+    "f": "\f",
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+    "v": "\v",
+    "\\": "\\",
 }
 
 
@@ -74,8 +80,9 @@ def _body(response: Any, slug: str, what: str) -> tuple[Any | None, dict[str, An
     try:
         return response.json(), None
     except Exception as exc:  # noqa: BLE001 - malformed JSON is a source state
-        return None, unavailable(slug, INVALID_RESPONSE,
-                                 f"{what}: invalid JSON ({type(exc).__name__})")
+        return None, unavailable(
+            slug, INVALID_RESPONSE, f"{what}: invalid JSON ({type(exc).__name__})"
+        )
 
 
 def _panel_queries(dashboard: Mapping[str, Any]) -> list[str] | None:
@@ -86,7 +93,9 @@ def _panel_queries(dashboard: Mapping[str, Any]) -> list[str] | None:
 
     def visit(panel: Mapping[str, Any]) -> bool:
         targets = panel.get("targets", [])
-        if not isinstance(targets, list) or not all(isinstance(target, Mapping) for target in targets):
+        if not isinstance(targets, list) or not all(
+            isinstance(target, Mapping) for target in targets
+        ):
             return False
         for target in targets:
             # These are the query-bearing fields used by Grafana's Prometheus and Loki datasources.
@@ -96,7 +105,9 @@ def _panel_queries(dashboard: Mapping[str, Any]) -> list[str] | None:
                 if isinstance(value, str):
                     queries.append(value)
         children = panel.get("panels", [])
-        if not isinstance(children, list) or not all(isinstance(child, Mapping) for child in children):
+        if not isinstance(children, list) or not all(
+            isinstance(child, Mapping) for child in children
+        ):
             return False
         return all(visit(child) for child in children)
 
@@ -139,7 +150,7 @@ def _promql_string(query: str, start: int) -> tuple[str | None, int] | None:
             end += 1
             continue
         if escape in "01234567":
-            digits = query[end:end + 3]
+            digits = query[end : end + 3]
             if len(digits) != 3 or any(digit not in "01234567" for digit in digits):
                 valid = False
                 end += 1
@@ -157,7 +168,7 @@ def _promql_string(query: str, start: int) -> tuple[str | None, int] | None:
             valid = False
             end += 1
             continue
-        digits = query[end + 1:end + 1 + width]
+        digits = query[end + 1 : end + 1 + width]
         if len(digits) != width or any(digit not in "0123456789abcdefABCDEF" for digit in digits):
             valid = False
             end += 1
@@ -206,12 +217,12 @@ def _promql_tokens(query: str) -> list[tuple[str, str]] | None:
             tokens.append(("close", char))
             index += 1
             continue
-        if char == "=" and query[index:index + 2] not in ("==", "=~"):
+        if char == "=" and query[index : index + 2] not in ("==", "=~"):
             tokens.append(("equal", char))
             index += 1
             continue
-        if query[index:index + 2] in ("==", "=~", "!=", "!~"):
-            tokens.append(("other", query[index:index + 2]))
+        if query[index : index + 2] in ("==", "=~", "!=", "!~"):
+            tokens.append(("other", query[index : index + 2]))
             index += 2
             continue
         tokens.append(("other", char))
@@ -256,8 +267,8 @@ def _matcher_identity_selectors(tokens: Sequence[tuple[str, str]]) -> set[str] |
             value_kind, value = tokens[index + 2]
             if (
                 label_kind not in ("identifier", "string")
-                or operator not in (("equal", "="), ("other", "!="),
-                                    ("other", "=~"), ("other", "!~"))
+                or operator
+                not in (("equal", "="), ("other", "!="), ("other", "=~"), ("other", "!~"))
                 or value_kind != "string"
             ):
                 return None
@@ -293,12 +304,11 @@ def _query_identity_selectors(query: str) -> set[str] | None:
         if index > 0 and tokens[index - 1] == ("other", "$"):
             index = end + 1
             continue
-        matcher_tokens = tokens[index + 1:end]
+        matcher_tokens = tokens[index + 1 : end]
         selectors = _matcher_identity_selectors(matcher_tokens)
         if selectors is None:
             if any(
-                token_kind in ("identifier", "string")
-                and token_value in DASHBOARD_IDENTITY_LABELS
+                token_kind in ("identifier", "string") and token_value in DASHBOARD_IDENTITY_LABELS
                 for token_kind, token_value in matcher_tokens
             ):
                 return None
@@ -325,7 +335,10 @@ def _identity_selectors(body: Any) -> list[str] | None:
 
 
 def _attach_dashboard_details(
-    client: ReadOnlyClient, slug: str, base: str, token: str,
+    client: ReadOnlyClient,
+    slug: str,
+    base: str,
+    token: str,
     dashboards: list[dict[str, Any]],
 ) -> dict[str, Any]:
     detailed: list[dict[str, Any]] = []
@@ -333,23 +346,27 @@ def _attach_dashboard_details(
         uid = str(dashboard["uid"])
         try:
             response = client.get(
-                f"{base}/{DASHBOARD_DETAIL_PATH}/{urllib.parse.quote(uid, safe='')}", bearer=token,
+                f"{base}/{DASHBOARD_DETAIL_PATH}/{urllib.parse.quote(uid, safe='')}",
+                bearer=token,
             )
         except Exception as exc:  # noqa: BLE001 - one failed detail invalidates the stack census
             return {
-                "detail_available": False, "detail_reason": TRANSPORT_ERROR,
+                "detail_available": False,
+                "detail_reason": TRANSPORT_ERROR,
                 "detail": f"dashboard detail: {type(exc).__name__}"[:240],
             }
         body, error = _body(response, slug, "dashboard detail")
         if error:
             return {
-                "detail_available": False, "detail_reason": error["reason"],
+                "detail_available": False,
+                "detail_reason": error["reason"],
                 "detail": error.get("detail", ""),
             }
         selectors = _identity_selectors(body)
         if selectors is None:
             return {
-                "detail_available": False, "detail_reason": INVALID_RESPONSE,
+                "detail_available": False,
+                "detail_reason": INVALID_RESPONSE,
                 "detail": "dashboard detail has invalid dashboard or panel query structure",
             }
         detailed.append({**dashboard, "identity_selectors": selectors})
@@ -357,8 +374,11 @@ def _attach_dashboard_details(
 
 
 def probe_dashboards_stack(
-    client: ReadOnlyClient, stack: Mapping[str, Any], token: str,
-    *, include_detail: bool = False,
+    client: ReadOnlyClient,
+    stack: Mapping[str, Any],
+    token: str,
+    *,
+    include_detail: bool = False,
 ) -> dict[str, Any]:
     """Enumerate the complete search result, never a top-N sample."""
     slug = str(stack.get("slug") or "")
@@ -370,7 +390,8 @@ def probe_dashboards_stack(
     expected = stack.get("dashboardCnt")
     if isinstance(expected, bool) or not isinstance(expected, int) or expected < 0:
         return unavailable(
-            slug, INVALID_RESPONSE,
+            slug,
+            INVALID_RESPONSE,
             "inventory carries no valid dashboardCnt for completeness verification",
         )
 
@@ -389,44 +410,64 @@ def probe_dashboards_stack(
         if error:
             return error
         if not isinstance(batch, list) or not all(isinstance(item, Mapping) for item in batch):
-            return unavailable(slug, INVALID_RESPONSE,
-                               "dashboard search is not an array of objects")
+            return unavailable(
+                slug, INVALID_RESPONSE, "dashboard search is not an array of objects"
+            )
         for index, item in enumerate(batch):
             uid, title, kind = item.get("uid"), item.get("title"), item.get("type")
             if not isinstance(uid, str) or not uid:
-                return unavailable(slug, INVALID_RESPONSE,
-                                   f"dashboard search page {page} item {index} has invalid uid")
+                return unavailable(
+                    slug,
+                    INVALID_RESPONSE,
+                    f"dashboard search page {page} item {index} has invalid uid",
+                )
             if uid in seen:
-                return unavailable(slug, INVALID_RESPONSE,
-                                   f"dashboard uid {uid!r} was repeated")
+                return unavailable(slug, INVALID_RESPONSE, f"dashboard uid {uid!r} was repeated")
             if not isinstance(title, str) or not title or kind != "dash-db":
-                return unavailable(slug, INVALID_RESPONSE,
-                                   f"dashboard search page {page} item {index} is malformed")
+                return unavailable(
+                    slug,
+                    INVALID_RESPONSE,
+                    f"dashboard search page {page} item {index} is malformed",
+                )
             folder = item.get("folderTitle")
             if folder is not None and not isinstance(folder, str):
-                return unavailable(slug, INVALID_RESPONSE,
-                                   f"dashboard search page {page} item {index} has invalid folder")
+                return unavailable(
+                    slug,
+                    INVALID_RESPONSE,
+                    f"dashboard search page {page} item {index} has invalid folder",
+                )
             tags = item.get("tags", [])
             if not isinstance(tags, list) or any(not isinstance(tag, str) for tag in tags):
-                return unavailable(slug, INVALID_RESPONSE,
-                                   f"dashboard search page {page} item {index} has invalid tags")
+                return unavailable(
+                    slug,
+                    INVALID_RESPONSE,
+                    f"dashboard search page {page} item {index} has invalid tags",
+                )
             seen.add(uid)
             # Tags are tenant-authored and can contain arbitrary identity detail. Pillar K needs only
             # the explicit service contract, so unrelated tags are discarded at the source boundary.
             service_tags = [tag for tag in tags if tag.casefold().startswith("service:")]
-            dashboards.append({
-                "uid": uid, "title": title, "folder": folder or "",
-                "service_tags": service_tags,
-            })
+            dashboards.append(
+                {
+                    "uid": uid,
+                    "title": title,
+                    "folder": folder or "",
+                    "service_tags": service_tags,
+                }
+            )
         if len(batch) < SEARCH_PAGE_SIZE:
             if len(dashboards) != expected:
                 return unavailable(
-                    slug, INCOMPLETE_INVENTORY,
+                    slug,
+                    INCOMPLETE_INVENTORY,
                     f"dashboard search returned {len(dashboards)} of inventory dashboardCnt={expected}",
                 )
             result = {
-                "slug": slug, "available": True, "reason": OK,
-                "completeness": "paged_to_short_response", "dashboards": dashboards,
+                "slug": slug,
+                "available": True,
+                "reason": OK,
+                "completeness": "paged_to_short_response",
+                "dashboards": dashboards,
                 "detail_enabled": include_detail,
             }
             if include_detail:
@@ -439,12 +480,15 @@ def probe_dashboards_stack(
                     # treating later failed reads as a trustworthy no.
                     result["dashboards"] = dashboards
             return result
-    return unavailable(slug, TRUNCATED,
-                       f"dashboard search still returned full pages after {MAX_PAGES} pages")
+    return unavailable(
+        slug, TRUNCATED, f"dashboard search still returned full pages after {MAX_PAGES} pages"
+    )
 
 
 def probe_datasources_stack(
-    client: ReadOnlyClient, stack: Mapping[str, Any], token: str,
+    client: ReadOnlyClient,
+    stack: Mapping[str, Any],
+    token: str,
 ) -> dict[str, Any]:
     slug = str(stack.get("slug") or "")
     base, error = validated_base_url(stack)
@@ -466,8 +510,9 @@ def probe_datasources_stack(
     for index, item in enumerate(body):
         values = (item.get("uid"), item.get("name"), item.get("type"))
         if not all(isinstance(value, str) and value for value in values):
-            return unavailable(slug, INVALID_RESPONSE,
-                               f"datasource item {index} has invalid uid, name or type")
+            return unavailable(
+                slug, INVALID_RESPONSE, f"datasource item {index} has invalid uid, name or type"
+            )
         uid, name, kind = values
         if uid in seen:
             return unavailable(slug, INVALID_RESPONSE, f"datasource uid {uid!r} was repeated")
@@ -485,8 +530,7 @@ def _probe_all(
     concurrency: int = CONCURRENCY,
     on_error: Callable[[str, str], None] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    selected = [stack for stack in stacks
-                if stack.get("slug") and stack.get("status") != "paused"]
+    selected = [stack for stack in stacks if stack.get("slug") and stack.get("status") != "paused"]
 
     def one(stack: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
         slug = str(stack.get("slug") or "")
@@ -507,20 +551,30 @@ def _probe_all(
 
 
 def probe_dashboards_all(
-    client: ReadOnlyClient, stacks: Sequence[Mapping[str, Any]],
-    credentials: Mapping[str, Mapping[str, Any]], **kwargs: Any,
+    client: ReadOnlyClient,
+    stacks: Sequence[Mapping[str, Any]],
+    credentials: Mapping[str, Mapping[str, Any]],
+    **kwargs: Any,
 ) -> dict[str, dict[str, Any]]:
     include_detail = bool(kwargs.pop("include_detail", False))
     return _probe_all(
         lambda source_client, stack, token: probe_dashboards_stack(
-            source_client, stack, token, include_detail=include_detail,
+            source_client,
+            stack,
+            token,
+            include_detail=include_detail,
         ),
-        client, stacks, credentials, **kwargs,
+        client,
+        stacks,
+        credentials,
+        **kwargs,
     )
 
 
 def probe_datasources_all(
-    client: ReadOnlyClient, stacks: Sequence[Mapping[str, Any]],
-    credentials: Mapping[str, Mapping[str, Any]], **kwargs: Any,
+    client: ReadOnlyClient,
+    stacks: Sequence[Mapping[str, Any]],
+    credentials: Mapping[str, Mapping[str, Any]],
+    **kwargs: Any,
 ) -> dict[str, dict[str, Any]]:
     return _probe_all(probe_datasources_stack, client, stacks, credentials, **kwargs)

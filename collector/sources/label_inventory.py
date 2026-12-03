@@ -22,6 +22,7 @@ immediately after label_risk and before gcom detail in run_t2. Exhaustion produc
 partial/deadline, including stacks not yet visited. Request bodies/values are
 transient; errors are fixed enums. label_risk's behavior is not changed.
 """
+
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
@@ -46,15 +47,33 @@ SIGNALS = label_risk.SIGNALS
 MAX_SECONDS = 900.0
 LOKI_SERIES_SELECTOR = '{service_name=~".+"}'
 LOKI_SERIES_BYTES = 1024 * 1024  # Frozen C2 24h witness; never enlarge the existing transport cap.
-STATIC_NAMES = frozenset({"host", "hostname", "cluster", "namespace", "node",
-                          "k8s_cluster_name", "k8s_namespace_name", "k8s_node_name",
-                          "k8s.cluster.name", "k8s.namespace.name", "k8s.node.name"})
-_NAME_PRIORITY = re.compile(r"(?:user|session|request|trace|span|uuid|guid|ip|email|timestamp|url|path|pod|instance)[._-]?(?:id|name)?", re.I)
+STATIC_NAMES = frozenset(
+    {
+        "host",
+        "hostname",
+        "cluster",
+        "namespace",
+        "node",
+        "k8s_cluster_name",
+        "k8s_namespace_name",
+        "k8s_node_name",
+        "k8s.cluster.name",
+        "k8s.namespace.name",
+        "k8s.node.name",
+    }
+)
+_NAME_PRIORITY = re.compile(
+    r"(?:user|session|request|trace|span|uuid|guid|ip|email|timestamp|url|path|pod|instance)[._-]?(?:id|name)?",
+    re.I,
+)
 _SHAPES = {
     "uuid": re.compile(r"^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$", re.I),
     "hex_id": re.compile(r"^[0-9a-f]{16,64}$", re.I),
     "epoch": re.compile(r"^(?:1[0-9]{9}|[12][0-9]{12}|[12][0-9]{15}|[12][0-9]{18})$"),
-    "url_with_id": re.compile(r"^https?://[^\s]+/(?:[^\s/]+/)*[^\s/]*(?:[0-9]{6,}|[0-9a-f]{8}-[0-9a-f-]{27,})[^\s]*$", re.I),
+    "url_with_id": re.compile(
+        r"^https?://[^\s]+/(?:[^\s/]+/)*[^\s/]*(?:[0-9]{6,}|[0-9a-f]{8}-[0-9a-f-]{27,})[^\s]*$",
+        re.I,
+    ),
 }
 
 
@@ -67,10 +86,17 @@ class Bounds:
     response_bytes: int = 2 * 1024 * 1024
 
     def __post_init__(self) -> None:
-        limits = {"keys": 256, "values": 256, "names": 500, "rows": 256,
-                  "response_bytes": 2 * 1024 * 1024}
-        if any(type(getattr(self, k)) is not int or not 1 <= getattr(self, k) <= v
-               for k, v in limits.items()):
+        limits = {
+            "keys": 256,
+            "values": 256,
+            "names": 500,
+            "rows": 256,
+            "response_bytes": 2 * 1024 * 1024,
+        }
+        if any(
+            type(getattr(self, k)) is not int or not 1 <= getattr(self, k) <= v
+            for k, v in limits.items()
+        ):
             raise ValueError("invalid label inventory bounds")
 
 
@@ -106,9 +132,12 @@ def bounded_transport(cap: int) -> Callable:
                 # Headerless/mapping process-edge responses remain supported.
                 declared = fh.headers.get("Content-Length")
             if declared is not None:
-                if (not isinstance(declared, str) or not declared.strip().isascii()
-                        or not declared.strip().isdecimal()
-                        or fh.headers.get("Transfer-Encoding")):
+                if (
+                    not isinstance(declared, str)
+                    or not declared.strip().isascii()
+                    or not declared.strip().isdecimal()
+                    or fh.headers.get("Transfer-Encoding")
+                ):
                     raise ValueError("invalid_response_framing")
                 declared = int(declared.strip())
             body = bytearray()
@@ -125,17 +154,28 @@ def bounded_transport(cap: int) -> Callable:
             if len(body) <= cap and declared is not None and len(body) != declared:
                 raise ValueError("incomplete_response_body")
             return Response(fh.status, bytes(body), "", {})
+
     return send
 
 
 def _input(state="complete", reason="none", *, truncated=False, overflow=False, samples=None):
-    return {"state": state, "reason": reason, "names_truncated": int(truncated),
-            "values_overflow": int(overflow), "samples": samples or []}
+    return {
+        "state": state,
+        "reason": reason,
+        "names_truncated": int(truncated),
+        "values_overflow": int(overflow),
+        "samples": samples or [],
+    }
 
 
 def _sample(value: int, semantics="exact", *, kind="dynamic", population=None):
-    return {"value": value, "semantics": semantics, "population": population,
-            "population_semantics": "exact", "label_kind": kind}
+    return {
+        "value": value,
+        "semantics": semantics,
+        "population": population,
+        "population_semantics": "exact",
+        "label_kind": kind,
+    }
 
 
 def _reason(exc: Exception) -> str:
@@ -156,9 +196,17 @@ def _name_class(name: str) -> str:
 
 def _row(scope: str, name: str, count: int | None = None, semantics="exact") -> dict:
     kind = _name_class(name)
-    return {"name": name if kind == "ordinary" else None, "name_class": kind,
-            "name_count": 1, "scope": scope, "distinct_count": count if kind == "ordinary" else None,
-            "count_semantics": semantics, "shape_counts": {}, "series_count": None, "stream_count": None}
+    return {
+        "name": name if kind == "ordinary" else None,
+        "name_class": kind,
+        "name_count": 1,
+        "scope": scope,
+        "distinct_count": count if kind == "ordinary" else None,
+        "count_semantics": semantics,
+        "shape_counts": {},
+        "series_count": None,
+        "stream_count": None,
+    }
 
 
 def _strings(raw: Any) -> list[str]:
@@ -170,45 +218,82 @@ def _strings(raw: Any) -> list[str]:
     return sorted(set(raw))
 
 
-def _read(client: ReadOnlyClient, stack: Mapping[str, Any], cap: str, signal: str,
-          start: int, end: int, bounds: Bounds, transport: Callable,
-          key: tuple[str, str] | None = None) -> tuple[list, bool]:
+def _read(
+    client: ReadOnlyClient,
+    stack: Mapping[str, Any],
+    cap: str,
+    signal: str,
+    start: int,
+    end: int,
+    bounds: Bounds,
+    transport: Callable,
+    key: tuple[str, str] | None = None,
+) -> tuple[list, bool]:
     if client.remaining() <= 0:
         raise TimeoutError("deadline")
     host, tenant, prefix = SIGNALS[signal]
     base = stack.get(host)
     parts = urllib.parse.urlsplit(base if isinstance(base, str) else "")
-    if (parts.scheme != "https" or not parts.hostname or parts.username or parts.password
-            or parts.path not in ("", "/") or parts.query or parts.fragment or not stack.get(tenant)):
+    if (
+        parts.scheme != "https"
+        or not parts.hostname
+        or parts.username
+        or parts.password
+        or parts.path not in ("", "/")
+        or parts.query
+        or parts.fragment
+        or not stack.get(tenant)
+    ):
         raise ValueError("missing_endpoint")
     if signal == "profiles":
         body = {"start": start * 1000, "end": end * 1000}
         if key is not None:
             body["name"] = key[1]
-        response = label_risk.profile_read(stack, cap, "/querier.v1.QuerierService/" +
-            ("LabelNames" if key is None else "LabelValues"), body,
-            timeout=min(10.0, client.remaining()), transport=transport)
+        response = label_risk.profile_read(
+            stack,
+            cap,
+            "/querier.v1.QuerierService/" + ("LabelNames" if key is None else "LabelValues"),
+            body,
+            timeout=min(10.0, client.remaining()),
+            transport=transport,
+        )
     else:
         params: dict[str, object] = {"start": start, "end": end}
         if signal == "metrics":
-            params = {"limit": bounds.names if key is None else bounds.values, "count_method": "inmemory"}
+            params = {
+                "limit": bounds.names if key is None else bounds.values,
+                "count_method": "inmemory",
+            }
             route = "/cardinality/label_names" if key is None else "/cardinality/label_values"
             if key is not None:
                 params["label_names[]"] = key[1]
         elif signal == "logs":
             params = {"start": start * 1_000_000_000, "end": end * 1_000_000_000}
-            route = "/labels" if key is None else "/label/" + urllib.parse.quote(key[1], safe="") + "/values"
+            route = (
+                "/labels"
+                if key is None
+                else "/label/" + urllib.parse.quote(key[1], safe="") + "/values"
+            )
         else:
             if key == ("intrinsic", "name"):
                 # C4's intrinsic alias is name, NOT the guessed intrinsic.name.
                 route = "/tag/name/values"
                 params.update(limit=500, maxStaleValues=0)
             else:
-                route = "/tags" if key is None else "/tag/" + urllib.parse.quote(".".join(key), safe="") + "/values"
-        response = client.get(base.rstrip("/") + prefix + route, params=params,
-            headers={"Accept": "application/json; allow-utf8-labelnames=true",
-                     **(LOKI_READ_HEADERS if signal == "logs" else {})},
-            basic=(str(stack[tenant]), cap))
+                route = (
+                    "/tags"
+                    if key is None
+                    else "/tag/" + urllib.parse.quote(".".join(key), safe="") + "/values"
+                )
+        response = client.get(
+            base.rstrip("/") + prefix + route,
+            params=params,
+            headers={
+                "Accept": "application/json; allow-utf8-labelnames=true",
+                **(LOKI_READ_HEADERS if signal == "logs" else {}),
+            },
+            basic=(str(stack[tenant]), cap),
+        )
     if response.status != 200:
         raise ValueError("http_error")
     if len(response.body) > bounds.response_bytes:
@@ -223,19 +308,29 @@ def _read(client: ReadOnlyClient, stack: Mapping[str, Any], cap: str, signal: st
         raw = doc.get("cardinality")
         total = doc.get("label_names_count")
         values_total = doc.get("label_values_count_total")
-        if (not isinstance(raw, list) or not label_rules._count(total)
-                or not label_rules._count(values_total)):
+        if (
+            not isinstance(raw, list)
+            or not label_rules._count(total)
+            or not label_rules._count(values_total)
+        ):
             raise ValueError("invalid_response")
         rows = []
         for item in raw:
-            if (not isinstance(item, dict) or not isinstance(item.get("label_name"), str)
-                    or not item["label_name"] or not label_rules._count(item.get("label_values_count"))):
+            if (
+                not isinstance(item, dict)
+                or not isinstance(item.get("label_name"), str)
+                or not item["label_name"]
+                or not label_rules._count(item.get("label_values_count"))
+            ):
                 raise ValueError("invalid_response")
             item["label_name"].encode("utf-8")
             rows.append(("label", item["label_name"], item["label_values_count"]))
-        if (len({r[1] for r in rows}) != len(rows) or total < len(rows)
-                or values_total < sum(r[2] for r in rows)
-                or (not total and (rows or values_total))):
+        if (
+            len({r[1] for r in rows}) != len(rows)
+            or total < len(rows)
+            or values_total < sum(r[2] for r in rows)
+            or (not total and (rows or values_total))
+        ):
             raise ValueError("invalid_response")
         return rows, partial or total != len(rows) or len(rows) >= bounds.names
     if signal == "traces":
@@ -256,8 +351,9 @@ def _read(client: ReadOnlyClient, stack: Mapping[str, Any], cap: str, signal: st
                 names.extend((scope["name"], name, None) for name in tags)
             return sorted(set(names)), True  # No complete enumeration witness.
         raw = doc.get("tagValues")
-        if not isinstance(raw, list) or any(not isinstance(v, dict) or
-            not isinstance(v.get("value"), str) for v in raw):
+        if not isinstance(raw, list) or any(
+            not isinstance(v, dict) or not isinstance(v.get("value"), str) for v in raw
+        ):
             raise ValueError("invalid_response")
         if key == ("intrinsic", "name") and any(v.get("type") != "string" for v in raw):
             raise ValueError("invalid_response")
@@ -288,19 +384,36 @@ def _read(client: ReadOnlyClient, stack: Mapping[str, Any], cap: str, signal: st
 def _mimir_values(doc: dict, name: str, limit: int) -> dict:
     """C1 head-only shape; reconcile before reducing. Never persist this document."""
     labels, total = doc.get("labels"), doc.get("series_count_total")
-    if (not label_rules._count(total) or not isinstance(labels, list) or len(labels) != 1
-            or not isinstance(labels[0], dict) or labels[0].get("label_name") != name):
+    if (
+        not label_rules._count(total)
+        or not isinstance(labels, list)
+        or len(labels) != 1
+        or not isinstance(labels[0], dict)
+        or labels[0].get("label_name") != name
+    ):
         raise ValueError("invalid_response")
     label = labels[0]
-    count, population, values = label.get("label_values_count"), label.get("series_count"), label.get("cardinality")
-    if (not label_rules._count(count) or not label_rules._count(population)
-            or population > total or not isinstance(values, list) or len(values) > limit
-            or count < len(values)):
+    count, population, values = (
+        label.get("label_values_count"),
+        label.get("series_count"),
+        label.get("cardinality"),
+    )
+    if (
+        not label_rules._count(count)
+        or not label_rules._count(population)
+        or population > total
+        or not isinstance(values, list)
+        or len(values) > limit
+        or count < len(values)
+    ):
         raise ValueError("invalid_response")
     seen, series = set(), 0
     for value in values:
-        if (not isinstance(value, dict) or not isinstance(value.get("label_value"), str)
-                or not label_rules._count(value.get("series_count"))):
+        if (
+            not isinstance(value, dict)
+            or not isinstance(value.get("label_value"), str)
+            or not label_rules._count(value.get("series_count"))
+        ):
             raise ValueError("invalid_response")
         raw = value["label_value"]
         raw.encode("utf-8")
@@ -308,11 +421,19 @@ def _mimir_values(doc: dict, name: str, limit: int) -> dict:
             raise ValueError("invalid_response")
         seen.add(raw)
         series += value["series_count"]
-    if (series > population or (count == len(values) and series != population)
-            or (not count and population) or (count and not values)):
+    if (
+        series > population
+        or (count == len(values) and series != population)
+        or (not count and population)
+        or (count and not values)
+    ):
         raise ValueError("invalid_response")
-    return {"count": count, "population": population, "values": values,
-            "partial": count != len(values) or len(values) >= limit}
+    return {
+        "count": count,
+        "population": population,
+        "values": values,
+        "partial": count != len(values) or len(values) >= limit,
+    }
 
 
 def _shape_counts(name, values):
@@ -341,17 +462,21 @@ def _metric_inputs(client, stack, cap, start, end, bounds, transport, kept, payl
         population = None
         if index < bounds.keys and row["name_class"] != "oversize":
             try:
-                measurement, warned = _read(client, stack, cap, "metrics", start, end,
-                                             bounds, transport, (scope, name))
+                measurement, warned = _read(
+                    client, stack, cap, "metrics", start, end, bounds, transport, (scope, name)
+                )
             except Exception as exc:
                 failure = "deadline" if client.remaining() <= 0 else _reason(exc)
                 overflow |= failure == "overflow"
                 shape_partial = True
                 payload.update(state="partial", reason="overflow" if overflow else failure)
                 if name == "__name__":
-                    inputs["metric_series"] = _input("partial" if failure in {"deadline", "overflow"} else "unavailable",
-                        failure, truncated=truncated and failure in {"deadline", "overflow"},
-                        overflow=failure == "overflow")
+                    inputs["metric_series"] = _input(
+                        "partial" if failure in {"deadline", "overflow"} else "unavailable",
+                        failure,
+                        truncated=truncated and failure in {"deadline", "overflow"},
+                        overflow=failure == "overflow",
+                    )
             else:
                 successful += name != "__name__"
                 count, population = measurement["count"], measurement["population"]
@@ -361,9 +486,15 @@ def _metric_inputs(client, stack, cap, start, end, bounds, transport, kept, payl
                     payload.update(state="partial", reason="truncated")
                 values = measurement["values"]
                 if name == "__name__":
-                    inputs["metric_series"] = _input("partial" if partial or truncated else "complete",
-                        "truncated" if partial or truncated else "none", truncated=truncated,
-                        samples=[_sample(v["series_count"], "at_least" if partial else "exact") for v in values])
+                    inputs["metric_series"] = _input(
+                        "partial" if partial or truncated else "complete",
+                        "truncated" if partial or truncated else "none",
+                        truncated=truncated,
+                        samples=[
+                            _sample(v["series_count"], "at_least" if partial else "exact")
+                            for v in values
+                        ],
+                    )
                 else:
                     shapes, offending = _shape_counts(name, (v["label_value"] for v in values))
                     shape_count += offending
@@ -375,21 +506,33 @@ def _metric_inputs(client, stack, cap, start, end, bounds, transport, kept, payl
             shape_partial = True
             if failure is None:
                 payload.update(state="partial", reason="truncated")
-        distinct.append(_sample(count, population=population,
-            kind="static" if name in static_names else "dynamic"))
+        distinct.append(
+            _sample(
+                count, population=population, kind="static" if name in static_names else "dynamic"
+            )
+        )
     inputs["distinct_values"]["samples"] = distinct
     if successful or overflow:
         partial = shape_partial or failure is not None
-        inputs["shape_count"] = _input("partial" if partial else "complete",
+        inputs["shape_count"] = _input(
+            "partial" if partial else "complete",
             "overflow" if overflow else (failure or ("truncated" if partial else "none")),
-            truncated=truncated, overflow=overflow,
-            samples=[_sample(shape_count, "at_least" if partial else "exact")])
+            truncated=truncated,
+            overflow=overflow,
+            samples=[_sample(shape_count, "at_least" if partial else "exact")],
+        )
     elif failure:
-        inputs["shape_count"] = _input("partial" if failure in {"deadline", "overflow"} else "unavailable",
-                                      failure, overflow=overflow)
+        inputs["shape_count"] = _input(
+            "partial" if failure in {"deadline", "overflow"} else "unavailable",
+            failure,
+            overflow=overflow,
+        )
     if failure or payload["state"] == "partial":
-        inputs["distinct_values"].update(state="partial", reason="overflow" if overflow else (failure or "truncated"),
-                                         values_overflow=int(overflow))
+        inputs["distinct_values"].update(
+            state="partial",
+            reason="overflow" if overflow else (failure or "truncated"),
+            values_overflow=int(overflow),
+        )
 
 
 def _loki_inputs(client, stack, cap, start, end, bounds, payload):
@@ -409,21 +552,37 @@ def _loki_inputs(client, stack, cap, start, end, bounds, payload):
         host, tenant, prefix = SIGNALS["logs"]
         base = stack.get(host)
         parts = urllib.parse.urlsplit(base if isinstance(base, str) else "")
-        if (parts.scheme != "https" or not parts.hostname or parts.username or parts.password
-                or parts.path not in ("", "/") or parts.query or parts.fragment or not stack.get(tenant)):
+        if (
+            parts.scheme != "https"
+            or not parts.hostname
+            or parts.username
+            or parts.password
+            or parts.path not in ("", "/")
+            or parts.query
+            or parts.fragment
+            or not stack.get(tenant)
+        ):
             raise ValueError("missing_endpoint")
-        response = client.get(base.rstrip("/") + prefix + "/series",
-            params={"match[]": LOKI_SERIES_SELECTOR, "start": start * 1_000_000_000,
-                    "end": end * 1_000_000_000},
+        response = client.get(
+            base.rstrip("/") + prefix + "/series",
+            params={
+                "match[]": LOKI_SERIES_SELECTOR,
+                "start": start * 1_000_000_000,
+                "end": end * 1_000_000_000,
+            },
             headers={"Accept": "application/json; allow-utf8-labelnames=true", **LOKI_READ_HEADERS},
-            basic=(str(stack[tenant]), cap))
+            basic=(str(stack[tenant]), cap),
+        )
         if response.status != 200:
             raise ValueError("http_error")
         if len(response.body) > min(bounds.response_bytes, LOKI_SERIES_BYTES):
             raise ValueError("response_byte_cap")
         doc = response.json()
-        if (not isinstance(doc, dict) or doc.get("status") != "success"
-                or not isinstance(doc.get("data"), list)):
+        if (
+            not isinstance(doc, dict)
+            or doc.get("status") != "success"
+            or not isinstance(doc.get("data"), list)
+        ):
             raise ValueError("invalid_response")
         streams = set()
         for stream in doc["data"]:
@@ -439,23 +598,31 @@ def _loki_inputs(client, stack, cap, start, end, bounds, payload):
         reason = "deadline" if client.remaining() <= 0 else _reason(exc)
         reason = "truncated" if reason == "overflow" else reason
         payload["inputs"]["labels_per_stream"] = _input(
-            "partial" if reason in {"deadline", "truncated"} else "unavailable", reason)
+            "partial" if reason in {"deadline", "truncated"} else "unavailable", reason
+        )
         payload["state"] = "partial"
         if payload["reason"] not in {"deadline", "overflow", "missing_input"}:
             payload["reason"] = reason
         return
     # Selection alone means partial, regardless of server warnings, caps or empty.
-    payload["inputs"]["labels_per_stream"] = _input("partial", "truncated", truncated=True,
-        samples=[_sample(size, "at_least") for size in
-                 sorted((len(s) for s in streams), reverse=True)[:label_rules.MAX_SAMPLES]])
+    payload["inputs"]["labels_per_stream"] = _input(
+        "partial",
+        "truncated",
+        truncated=True,
+        samples=[
+            _sample(size, "at_least")
+            for size in sorted((len(s) for s in streams), reverse=True)[: label_rules.MAX_SAMPLES]
+        ],
+    )
     if streams:
         payload["data"] = "present"
     payload["state"] = "partial"
     if payload["reason"] not in {"deadline", "overflow", "missing_input"}:
         payload["reason"] = "truncated"
     # Do not fabricate rows for unobserved names or overwrite them with zero.
-    selected = {r["name"]: r for r in payload["register"][:bounds.keys]
-                if r["name_class"] == "ordinary"}
+    selected = {
+        r["name"]: r for r in payload["register"][: bounds.keys] if r["name_class"] == "ordinary"
+    }
     values = {name: set() for name in selected}
     populations = {name: 0 for name in selected}
     for stream in streams:
@@ -466,8 +633,11 @@ def _loki_inputs(client, stack, cap, start, end, bounds, payload):
                     values[name].add(value)
     for name, row in selected.items():
         if populations[name]:
-            row.update(distinct_count=len(values[name]), stream_count=populations[name],
-                       count_semantics="at_least")
+            row.update(
+                distinct_count=len(values[name]),
+                stream_count=populations[name],
+                count_semantics="at_least",
+            )
 
 
 def _loki_config_inputs(client, stack, cap, bounds, payload):
@@ -486,11 +656,22 @@ def _loki_config_inputs(client, stack, cap, bounds, payload):
             raise TimeoutError("deadline")
         base = stack.get("hlInstanceUrl")
         parts = urllib.parse.urlsplit(base if isinstance(base, str) else "")
-        if (parts.scheme != "https" or not parts.hostname or parts.username or parts.password
-                or parts.path not in ("", "/") or parts.query or parts.fragment or not stack.get("hlInstanceId")):
+        if (
+            parts.scheme != "https"
+            or not parts.hostname
+            or parts.username
+            or parts.password
+            or parts.path not in ("", "/")
+            or parts.query
+            or parts.fragment
+            or not stack.get("hlInstanceId")
+        ):
             raise ValueError("missing_endpoint")
-        response = client.get(base.rstrip("/") + "/" + loki_config.LIMITS_PATH,
-                              basic=(str(stack["hlInstanceId"]), cap), headers=LOKI_READ_HEADERS)
+        response = client.get(
+            base.rstrip("/") + "/" + loki_config.LIMITS_PATH,
+            basic=(str(stack["hlInstanceId"]), cap),
+            headers=LOKI_READ_HEADERS,
+        )
         if client.remaining() <= 0:
             raise TimeoutError("deadline")
         if response.status != 200:
@@ -516,8 +697,9 @@ def _loki_config_inputs(client, stack, cap, bounds, payload):
                 risks += config["action"] == "index_label"
                 break  # Published first-match semantics, including explicit demotions.
     if risks:
-        inputs["otlp_churn_labels"] = _input("partial", "truncated",
-                                              samples=[_sample(risks, "at_least")])
+        inputs["otlp_churn_labels"] = _input(
+            "partial", "truncated", samples=[_sample(risks, "at_least")]
+        )
     # volume_enabled/allow_structured_metadata are deliberately not parsed. L9 is
     # evaluated as missing_input, not parked, even when both discovery fields exist.
 
@@ -533,27 +715,45 @@ def _tempo_inputs(client, stack, cap, start, end, bounds, transport, payload):
     inputs = payload["inputs"]
     shape = inputs.get("shape_count", _input("unavailable", "missing_input"))
     try:
-        values, _ = _read(client, stack, cap, "traces", start, end, bounds, transport,
-                          ("intrinsic", "name"))
+        values, _ = _read(
+            client, stack, cap, "traces", start, end, bounds, transport, ("intrinsic", "name")
+        )
     except Exception as exc:
         reason = "deadline" if client.remaining() <= 0 else _reason(exc)
-        inputs["span_names"] = _input("partial" if reason in {"deadline", "overflow"} else "unavailable",
-                                      reason, overflow=reason == "overflow")
+        inputs["span_names"] = _input(
+            "partial" if reason in {"deadline", "overflow"} else "unavailable",
+            reason,
+            overflow=reason == "overflow",
+        )
         overflow = shape["values_overflow"] or reason == "overflow"
         # Preserve earlier positive attribute samples; a missing read cannot pass.
-        inputs["shape_count"] = {**shape, "state": "partial", "reason": "overflow" if overflow else reason,
-                                 "values_overflow": int(overflow)}
+        inputs["shape_count"] = {
+            **shape,
+            "state": "partial",
+            "reason": "overflow" if overflow else reason,
+            "values_overflow": int(overflow),
+        }
         payload.update(state="partial", reason="overflow" if overflow else reason)
         return
-    sampled = values[:bounds.values]
+    sampled = values[: bounds.values]
     shapes, offending = _shape_counts("name", sampled)
-    inputs["span_names"] = _input("partial", "truncated",
-                                  samples=[_sample(len(sampled), "at_least")])
+    inputs["span_names"] = _input(
+        "partial", "truncated", samples=[_sample(len(sampled), "at_least")]
+    )
     overflow = shape["values_overflow"]
-    reason = "overflow" if overflow else (shape["reason"] if shape["reason"] in {"deadline", "missing_input"} else "truncated")
+    reason = (
+        "overflow"
+        if overflow
+        else (shape["reason"] if shape["reason"] in {"deadline", "missing_input"} else "truncated")
+    )
     count = sum(s["value"] for s in shape["samples"]) + offending
-    inputs["shape_count"] = _input("partial", reason, truncated=bool(shape["names_truncated"]),
-                                   overflow=bool(overflow), samples=[_sample(count, "at_least")])
+    inputs["shape_count"] = _input(
+        "partial",
+        reason,
+        truncated=bool(shape["names_truncated"]),
+        overflow=bool(overflow),
+        samples=[_sample(count, "at_least")],
+    )
     row = _row("intrinsic", "name", len(sampled), "at_least")
     row["shape_counts"] = shapes
     if len(payload["register"]) >= min(bounds.names, bounds.rows):
@@ -569,28 +769,44 @@ def _tempo_inputs(client, stack, cap, start, end, bounds, transport, payload):
 
 def _priority(row: tuple) -> tuple:
     scope, name, count = row
-    return (name != "__name__", not bool(pii.key_classes(name) or _NAME_PRIORITY.search(name)),
-            -(count if count is not None else 0), scope, name)
+    return (
+        name != "__name__",
+        not bool(pii.key_classes(name) or _NAME_PRIORITY.search(name)),
+        -(count if count is not None else 0),
+        scope,
+        name,
+    )
 
 
 def _signal(client, stack, cap, signal, start, end, bounds, transport, static_names):
-    payload = {"data": "unknown", "state": "unavailable", "reason": "missing_input",
-               "window": "head" if signal == "metrics" else "24h", "register": [],
-               "register_truncated": 0, "inputs": {}}
+    payload = {
+        "data": "unknown",
+        "state": "unavailable",
+        "reason": "missing_input",
+        "window": "head" if signal == "metrics" else "24h",
+        "register": [],
+        "register_truncated": 0,
+        "inputs": {},
+    }
     try:
         names, names_partial = _read(client, stack, cap, signal, start, end, bounds, transport)
     except Exception as exc:
         reason = "deadline" if client.remaining() <= 0 else _reason(exc)
         # A names byte-cap is not a values-read finding. No absence can pass it.
-        payload.update(state="partial" if reason in {"deadline", "overflow"} else "unavailable",
-                       reason="truncated" if reason == "overflow" else reason)
+        payload.update(
+            state="partial" if reason in {"deadline", "overflow"} else "unavailable",
+            reason="truncated" if reason == "overflow" else reason,
+        )
         return payload
     names = sorted(names, key=_priority)
     truncated = names_partial or len(names) > min(bounds.names, bounds.rows)
-    kept = names[:min(bounds.names, bounds.rows)]
-    payload.update(data="present" if names else ("unknown" if truncated else "empty"),
-                   state="partial" if truncated else "complete", reason="truncated" if truncated else "none",
-                   register_truncated=int(len(names) > len(kept)))
+    kept = names[: min(bounds.names, bounds.rows)]
+    payload.update(
+        data="present" if names else ("unknown" if truncated else "empty"),
+        state="partial" if truncated else "complete",
+        reason="truncated" if truncated else "none",
+        register_truncated=int(len(names) > len(kept)),
+    )
     if not names:
         if signal == "logs":
             _loki_inputs(client, stack, cap, start, end, bounds, payload)
@@ -600,11 +816,18 @@ def _signal(client, stack, cap, signal, start, end, bounds, transport, static_na
         return payload
     inputs = payload["inputs"]
     state, reason = ("partial", "truncated") if truncated else ("complete", "none")
-    identities = {"metrics": {("label", "service_name"), ("label", "job")},
-                  "logs": {("label", "service_name")}, "traces": {("resource", "service.name")},
-                  "profiles": {("label", "service_name")}}
-    inputs["missing_identity"] = _input(state, reason, truncated=truncated,
-        samples=[_sample(int(not any((s, n) in identities[signal] for s, n, _ in kept)))])
+    identities = {
+        "metrics": {("label", "service_name"), ("label", "job")},
+        "logs": {("label", "service_name")},
+        "traces": {("resource", "service.name")},
+        "profiles": {("label", "service_name")},
+    }
+    inputs["missing_identity"] = _input(
+        state,
+        reason,
+        truncated=truncated,
+        samples=[_sample(int(not any((s, n) in identities[signal] for s, n, _ in kept)))],
+    )
     if signal in {"metrics", "logs", "profiles"}:
         inputs["distinct_values"] = _input(state, reason, truncated=truncated)
     if signal != "metrics":
@@ -621,15 +844,16 @@ def _signal(client, stack, cap, signal, start, end, bounds, transport, static_na
         value_keys = bounds.keys - int(signal in {"logs", "traces"})
         if signal != "metrics" and index < value_keys and row["name_class"] != "oversize":
             try:
-                values, values_partial = _read(client, stack, cap, signal, start, end, bounds,
-                                               transport, (scope, name))
+                values, values_partial = _read(
+                    client, stack, cap, signal, start, end, bounds, transport, (scope, name)
+                )
             except Exception as exc:
                 failure = "deadline" if client.remaining() <= 0 else _reason(exc)
                 shape_overflow |= failure == "overflow"
                 payload.update(state="partial", reason=failure)
                 continue
             successful_reads += 1
-            sampled = values[:bounds.values]
+            sampled = values[: bounds.values]
             semantics = "at_least" if values_partial or len(values) > bounds.values else "exact"
             count = len(sampled)
             shape_partial |= semantics == "at_least"
@@ -641,7 +865,9 @@ def _signal(client, stack, cap, signal, start, end, bounds, transport, static_na
                 classes = [kind for kind, pattern in _SHAPES.items() if pattern.fullmatch(value)]
                 if len(value.encode("utf-8")) > 256:
                     classes.append("long_value")
-                shape_count += bool(classes)  # Each offending sampled value counted once, not per class.
+                shape_count += bool(
+                    classes
+                )  # Each offending sampled value counted once, not per class.
                 for kind in classes:
                     shapes[kind] = shapes.get(kind, 0) + 1
             if row["name_class"] == "ordinary":
@@ -649,24 +875,44 @@ def _signal(client, stack, cap, signal, start, end, bounds, transport, static_na
         elif signal != "metrics":
             shape_partial = True
         if "distinct_values" in inputs and count is not None:
-            inputs["distinct_values"]["samples"].append(_sample(count, semantics,
-                kind="static" if name in static_names else "dynamic"))
+            inputs["distinct_values"]["samples"].append(
+                _sample(count, semantics, kind="static" if name in static_names else "dynamic")
+            )
     if signal != "metrics":
         shape = inputs["shape_count"]
         if successful_reads or shape_overflow:
-            shape.update(_input("partial" if shape_partial or failure else "complete",
-                "overflow" if shape_overflow else (failure or ("truncated" if shape_partial else "none")),
-                truncated=truncated, overflow=shape_overflow,
-                samples=[_sample(shape_count, "at_least" if shape_partial or failure else "exact")]))
+            shape.update(
+                _input(
+                    "partial" if shape_partial or failure else "complete",
+                    "overflow"
+                    if shape_overflow
+                    else (failure or ("truncated" if shape_partial else "none")),
+                    truncated=truncated,
+                    overflow=shape_overflow,
+                    samples=[
+                        _sample(shape_count, "at_least" if shape_partial or failure else "exact")
+                    ],
+                )
+            )
         elif failure:
-            shape.update(_input("partial" if failure in {"deadline", "overflow"} else "unavailable",
-                                failure, overflow=shape_overflow))
+            shape.update(
+                _input(
+                    "partial" if failure in {"deadline", "overflow"} else "unavailable",
+                    failure,
+                    overflow=shape_overflow,
+                )
+            )
         distinct = inputs.get("distinct_values")
         if distinct is not None and failure:
-            distinct.update(state="partial", reason="overflow" if shape_overflow else failure,
-                            values_overflow=int(shape_overflow))
+            distinct.update(
+                state="partial",
+                reason="overflow" if shape_overflow else failure,
+                values_overflow=int(shape_overflow),
+            )
     if signal == "metrics":
-        _metric_inputs(client, stack, cap, start, end, bounds, transport, kept, payload, static_names)
+        _metric_inputs(
+            client, stack, cap, start, end, bounds, transport, kept, payload, static_names
+        )
     elif signal == "logs":
         _loki_inputs(client, stack, cap, start, end, bounds, payload)
         _loki_config_inputs(client, stack, cap, bounds, payload)
@@ -686,7 +932,10 @@ def _signal(client, stack, cap, signal, start, end, bounds, transport, static_na
     payload["register"] = rows + list(suppressed.values())
     # JSON escaping can inflate even <=512-byte names. Drop whole rows, never trim a name;
     # numeric input samples remain actual observations but register truncation blocks every pass.
-    while len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > label_rules.MAX_SIGNAL_BYTES:
+    while (
+        len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+        > label_rules.MAX_SIGNAL_BYTES
+    ):
         payload["register"].pop()
         payload.update(state="partial", register_truncated=1)
         if payload["reason"] not in {"overflow", "deadline", "missing_input"}:
@@ -699,23 +948,49 @@ def _signal(client, stack, cap, signal, start, end, bounds, transport, static_na
     return payload
 
 
-def probe_stack(client: ReadOnlyClient, stack: Mapping[str, Any], cap: str, *,
-                now: dt.datetime | None = None, bounds: Bounds = Bounds(),
-                rpc_transport: Callable | None = None, static_names=STATIC_NAMES) -> dict:
+def probe_stack(
+    client: ReadOnlyClient,
+    stack: Mapping[str, Any],
+    cap: str,
+    *,
+    now: dt.datetime | None = None,
+    bounds: Bounds = Bounds(),
+    rpc_transport: Callable | None = None,
+    static_names=STATIC_NAMES,
+) -> dict:
     end = int((now or dt.datetime.now(dt.timezone.utc)).timestamp())
     transport = rpc_transport or bounded_transport(bounds.response_bytes)
-    envelope = {"schema_version": 1, "signals": {signal: _signal(client, stack, cap, signal,
-        end - 86400, end, bounds, transport, static_names) for signal in SIGNALS}}
+    envelope = {
+        "schema_version": 1,
+        "signals": {
+            signal: _signal(
+                client, stack, cap, signal, end - 86400, end, bounds, transport, static_names
+            )
+            for signal in SIGNALS
+        },
+    }
     return label_rules.validate_inventory(envelope)
 
 
-def probe_all(client: ReadOnlyClient, stacks: list[dict[str, Any]], cap: str, *, enabled=False,
-              concurrency=4, bounds: Bounds = Bounds(), max_seconds=MAX_SECONDS,
-              static_names=STATIC_NAMES) -> dict:
+def probe_all(
+    client: ReadOnlyClient,
+    stacks: list[dict[str, Any]],
+    cap: str,
+    *,
+    enabled=False,
+    concurrency=4,
+    bounds: Bounds = Bounds(),
+    max_seconds=MAX_SECONDS,
+    static_names=STATIC_NAMES,
+) -> dict:
     """Iterate only the runner's fresh inventory; disabled means no transport or client construction."""
     if not enabled:
         return {}
-    if type(max_seconds) not in (int, float) or not math.isfinite(max_seconds) or not 0 < max_seconds <= MAX_SECONDS:
+    if (
+        type(max_seconds) not in (int, float)
+        or not math.isfinite(max_seconds)
+        or not 0 < max_seconds <= MAX_SECONDS
+    ):
         raise ValueError("invalid label inventory deadline")
     budget = min(max_seconds, client.remaining() / 4)
     transport = bounded_transport(bounds.response_bytes)
@@ -737,8 +1012,12 @@ def probe_all(client: ReadOnlyClient, stacks: list[dict[str, Any]], cap: str, *,
     bounded = ReadOnlyClient(max_attempts=1, timeout=10.0, deadline=budget, transport=send)
     selected = [s for s in stacks if str(s.get("status", "")).lower() != "paused"]
     with ThreadPoolExecutor(max_workers=max(1, min(concurrency, 8))) as pool:
-        rows = pool.map(lambda s: probe_stack(bounded, s, cap, bounds=bounds,
-                                            rpc_transport=send, static_names=static_names), selected)
+        rows = pool.map(
+            lambda s: probe_stack(
+                bounded, s, cap, bounds=bounds, rpc_transport=send, static_names=static_names
+            ),
+            selected,
+        )
         result = {str(s["slug"]): row for s, row in zip(selected, rows)}
     client.attempts.requests += requests
     for status, count in statuses.items():
@@ -757,7 +1036,10 @@ def diagnostic_scan(scan: dict) -> dict:
     Filter known view maps too, without mutating S3 data. Numeric findings need no
     FindingSpec; no generic finding event is generated by this source.
     """
-    safe = {**scan, "data": {k: v for k, v in scan.get("data", {}).items() if k != "label_inventory"}}
+    safe = {
+        **scan,
+        "data": {k: v for k, v in scan.get("data", {}).items() if k != "label_inventory"},
+    }
     for field in ("views", "_emit"):
         value = safe.get(field)
         if not isinstance(value, dict):
@@ -765,7 +1047,13 @@ def diagnostic_scan(scan: dict) -> dict:
         if field == "views":
             safe[field] = {k: v for k, v in value.items() if k != "labelling_label_register"}
         else:
-            safe[field] = {**value, "views": {k: v for k, v in value.get("views", {}).items()
-                                             if k != "labelling_label_register"}}
+            safe[field] = {
+                **value,
+                "views": {
+                    k: v
+                    for k, v in value.get("views", {}).items()
+                    if k != "labelling_label_register"
+                },
+            }
     safe["data"].pop("labelling_label_register", None)
     return safe

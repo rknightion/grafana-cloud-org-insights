@@ -1,4 +1,5 @@
 """Point-in-time configured AWS accounts only, not an all-provider total. No product series."""
+
 from collections.abc import Mapping, Sequence
 from typing import Any
 

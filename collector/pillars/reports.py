@@ -1,4 +1,5 @@
 """Point-in-time configured reports, including disabled objects. No product series."""
+
 from collections.abc import Mapping, Sequence
 from typing import Any
 

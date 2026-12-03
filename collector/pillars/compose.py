@@ -37,6 +37,7 @@ from collector.pillars import (
     usage,
     value,
 )
+
 # Aliased: the kwarg is `insights`, matching the hydrated input key so `**inputs` works.
 from collector.pillars import insights as insights_pillar
 from collector.pillars import insights_inventory
@@ -69,7 +70,7 @@ def _display_number(v: Any) -> Any:
     """
     if isinstance(v, bool) or not isinstance(v, float):
         return v
-    if v != v or v in (float("inf"), float("-inf")):    # NaN / inf survive untouched
+    if v != v or v in (float("inf"), float("-inf")):  # NaN / inf survive untouched
         return v
     return int(v) if v.is_integer() else v
 
@@ -134,24 +135,40 @@ def build_all(
 
     # Labelling is built first because maturity and value rank stacks on its published scores (D-LBL5).
     # It still lands in the same position in the pillar order below.
-    labelling_result = labelling.build(stacks, label_inventory, signal_inventory,
-                                       tunables=label_inventory_tunables)
+    labelling_result = labelling.build(
+        stacks, label_inventory, signal_inventory, tunables=label_inventory_tunables
+    )
     ranked_dataplane = maturity.with_labelling(
-        dataplane, labelling_result[1].get("labelling_stack_summary"))
+        dataplane, labelling_result[1].get("labelling_stack_summary")
+    )
 
     for pillar_metrics, pillar_views in (
         estate.build(stacks, coverage, now=now),
         cost.build(stacks, coverage, dataplane, adaptive_logs),
         usage.build(stacks, coverage, stack_detail, now=now),
         maturity.build(
-            stacks, coverage, ranked_dataplane, stack_detail,
+            stacks,
+            coverage,
+            ranked_dataplane,
+            stack_detail,
             label_coverage_floor=(label_inventory_tunables or {}).get(
-                "coverage_floor", maturity.DEFAULT_LABEL_COVERAGE_FLOOR)),
-        risk.build(stacks, coverage, dataplane, stack_detail, access_policies, fleet=fleet,
-                   public_dashboards=public_dashboards, service_accounts=service_accounts,
-                   alert_routing=alert_routing, org_members=org_members,
-                   fleet_default_scrape_interval_seconds=fleet_default_scrape_interval_seconds,
-                   now=now),
+                "coverage_floor", maturity.DEFAULT_LABEL_COVERAGE_FLOOR
+            ),
+        ),
+        risk.build(
+            stacks,
+            coverage,
+            dataplane,
+            stack_detail,
+            access_policies,
+            fleet=fleet,
+            public_dashboards=public_dashboards,
+            service_accounts=service_accounts,
+            alert_routing=alert_routing,
+            org_members=org_members,
+            fleet_default_scrape_interval_seconds=fleet_default_scrape_interval_seconds,
+            now=now,
+        ),
         retention.build(
             stacks,
             coverage,
@@ -159,8 +176,14 @@ def build_all(
             expected_policy=expected_retention_policy,
         ),
         value.build(stacks, coverage, ranked_dataplane, ratecard=ratecard),
-        ai.build(stacks, coverage, assistant, capability_adoption=capability_adoption,
-                 gap_first_seen=gap_first_seen, now=now),
+        ai.build(
+            stacks,
+            coverage,
+            assistant,
+            capability_adoption=capability_adoption,
+            gap_first_seen=gap_first_seen,
+            now=now,
+        ),
         ai_cost.build(stacks, ai_billing),
         insights_pillar.build(stacks, coverage, insights),
         insights_inventory.build(
@@ -169,7 +192,8 @@ def build_all(
             datasource_query_cost=datasource_query_cost,
         ),
         coverage_pillar.build(
-            stacks, signal_inventory,
+            stacks,
+            signal_inventory,
             dashboard_inventory=dashboard_inventory,
             alert_routing=alert_routing,
             capability_adoption=capability_adoption,
@@ -205,9 +229,15 @@ def build_all(
     guard.check_no_duplicates(metrics)
     # Independent of rows: a measured, empty subset is not proof of a complete zero estate.
     rules_cov = cost.rules_coverage(stacks, dataplane)
-    view_coverage = {name: dict(rules_cov) for name in (
-        "cost_summary", "cost_adaptive_headroom", "cost_adaptive_metric_recommendations",
-    ) if name in views}
+    view_coverage = {
+        name: dict(rules_cov)
+        for name in (
+            "cost_summary",
+            "cost_adaptive_headroom",
+            "cost_adaptive_metric_recommendations",
+        )
+        if name in views
+    }
     if "value_savings" in views:
         value_scope = [s for s in stacks if s.get("hmInstancePromUrl")]
         view_coverage["value_savings"] = cost.rules_coverage(value_scope, dataplane)

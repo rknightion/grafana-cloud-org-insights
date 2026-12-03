@@ -1,4 +1,5 @@
 """Minimized IRM alert-group count from the one witnessed default-window stats GET."""
+
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 import re
@@ -14,7 +15,9 @@ _COUNT = re.compile(r"(0|[1-9][0-9]*)(\+)?\Z")
 
 
 def fetch_irm_alert_groups(
-    client: ReadOnlyClient, stack: Mapping[str, Any], reader: str,
+    client: ReadOnlyClient,
+    stack: Mapping[str, Any],
+    reader: str,
 ) -> dict[str, Any]:
     """Read only count/relation from the exact stats route; never retain upstream content."""
     base, error = validated_base_url(stack)
@@ -49,11 +52,15 @@ def fetch_irm_alert_groups(
 
 
 def probe_all(
-    client: ReadOnlyClient, stacks: Sequence[Mapping[str, Any]],
-    credentials: Mapping[str, Mapping[str, Any]], *, concurrency: int = 8,
+    client: ReadOnlyClient,
+    stacks: Sequence[Mapping[str, Any]],
+    credentials: Mapping[str, Mapping[str, Any]],
+    *,
+    concurrency: int = 8,
     on_error: Callable[[str, str], None] | None = None,
 ) -> dict[str, Any]:
     """Left-join credentials onto live inventory; never iterate the credential population."""
+
     def probe(stack):
         slug = str(stack["slug"])
         token = str((credentials.get(slug) or {}).get("token") or "")

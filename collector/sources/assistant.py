@@ -96,7 +96,14 @@ INVENTORIES: dict[str, str] = {
 # the Assistant API adds in a future release is dropped by default. `body`, `ruleContent`,
 # `configuration` and `customHeaders` are the ones this exists to exclude.
 OBJECT_FIELDS: tuple[str, ...] = (
-    "name", "enabled", "scope", "type", "createdBy", "created", "modified", "authenticationFailed",
+    "name",
+    "enabled",
+    "scope",
+    "type",
+    "createdBy",
+    "created",
+    "modified",
+    "authenticationFailed",
 )
 
 # Why a stack produced no Assistant data. A closed vocabulary - it reaches a view column and the
@@ -121,7 +128,9 @@ TRANSPORT_ERROR = "transport_error"
 # would only slow the sweep. 404 is excluded because a missing plugin does not appear in three seconds
 # either. Cloudflare's 52x family is in because the collector's own retry list stops at 504 and the real
 # failure observed on this host family was a **522**.
-FIRST_CALL_RETRY_STATUSES = frozenset({403, 408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524})
+FIRST_CALL_RETRY_STATUSES = frozenset(
+    {403, 408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524}
+)
 FIRST_CALL_RETRY_DELAY = 3.0
 
 WATCHERS_NOT_MEASURABLE = (
@@ -133,12 +142,13 @@ INVESTIGATION_INVENTORY_NOT_MEASURABLE = (
     "no Grafana team. Counts are collectable; the list is not."
 )
 USER_SCOPED_NOT_MEASURABLE = (
-    "User-scoped (\"Just me\") skills and rules are invisible to every identity but their owner, "
+    'User-scoped ("Just me") skills and rules are invisible to every identity but their owner, '
     "including a full Admin, and pagination.total reads 0 - not even countable."
 )
 
 
 # --- Pure parsing ---------------------------------------------------------------------------------
+
 
 def epoch_ms(when: dt.datetime) -> int:
     """MILLISECONDS. Seconds are accepted by the API and answered with zeros - see the module docstring."""
@@ -160,9 +170,9 @@ def frame_sums(body: Mapping[str, Any] | None) -> dict[str, float]:
     returns on a stack with none. That yields `{}` here, which the caller must treat as an absent
     breakdown rather than as a set of zeros.
     """
-    frame = ((body or {}).get("data") or {})
-    fields = ((frame.get("schema") or {}).get("fields") or [])
-    values = ((frame.get("data") or {}).get("values") or [])
+    frame = (body or {}).get("data") or {}
+    fields = (frame.get("schema") or {}).get("fields") or []
+    values = (frame.get("data") or {}).get("values") or []
     out: dict[str, float] = {}
     for index, field in enumerate(fields):
         if not isinstance(field, Mapping) or field.get("type") == "time":
@@ -176,9 +186,9 @@ def frame_sums(body: Mapping[str, Any] | None) -> dict[str, float]:
 
 def days_active(body: Mapping[str, Any] | None) -> int:
     """Buckets with a non-zero value. `active-users` is daily, so this is 'days anyone used Assistant'."""
-    frame = ((body or {}).get("data") or {})
-    fields = ((frame.get("schema") or {}).get("fields") or [])
-    values = ((frame.get("data") or {}).get("values") or [])
+    frame = (body or {}).get("data") or {}
+    fields = (frame.get("schema") or {}).get("fields") or []
+    values = (frame.get("data") or {}).get("values") or []
     for index, field in enumerate(fields):
         if isinstance(field, Mapping) and field.get("type") != "time" and index < len(values):
             return len([v for v in (values[index] or []) if isinstance(v, (int, float)) and v > 0])
@@ -237,7 +247,9 @@ def machine_share(categories: Mapping[str, float]) -> float | None:
     total = sum(categories.values())
     if total <= 0:
         return None
-    machine = sum(v for name, v in categories.items() if split_category(name)[1] not in HUMAN_SURFACES)
+    machine = sum(
+        v for name, v in categories.items() if split_category(name)[1] not in HUMAN_SURFACES
+    )
     return round(machine / total, 4)
 
 
@@ -247,7 +259,7 @@ def object_count(body: Mapping[str, Any] | None, list_key: str) -> int:
     `/api/v1/automations` returns no `pagination` block at all, so the length is the only count - which
     is why this is not simply `body["data"]["pagination"]["total"]`.
     """
-    data = ((body or {}).get("data") or {})
+    data = (body or {}).get("data") or {}
     pagination = data.get("pagination")
     if isinstance(pagination, Mapping) and isinstance(pagination.get("total"), (int, float)):
         return int(pagination["total"])
@@ -325,8 +337,14 @@ def unavailable(slug: str, reason: str, detail: str = "") -> dict[str, Any]:
 
 # --- I/O ------------------------------------------------------------------------------------------
 
-def _get(client: ReadOnlyClient, slug: str, token: str, path: str,
-         params: Mapping[str, object] | None = None):
+
+def _get(
+    client: ReadOnlyClient,
+    slug: str,
+    token: str,
+    path: str,
+    params: Mapping[str, object] | None = None,
+):
     return client.get(f"{BASE.format(slug=slug)}/{path}", params=params, bearer=token)
 
 
@@ -343,9 +361,13 @@ def _reason_for(status: int) -> str:
     return {401: UNAUTHORISED, 403: FORBIDDEN, 404: PLUGIN_ABSENT}.get(status, HTTP_ERROR)
 
 
-def probe_stack(client: ReadOnlyClient, slug: str, token: str,
-                now: dt.datetime | None = None,
-                sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
+def probe_stack(
+    client: ReadOnlyClient,
+    slug: str,
+    token: str,
+    now: dt.datetime | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict[str, Any]:
     """Eight GETs against one host. Raises `AssistantUnavailable` if the FIRST call is refused twice.
 
     The first call decides whether the stack is readable at all: if `hero-stats` is refused, the other
@@ -419,8 +441,11 @@ def probe_all(
         record = credentials.get(slug) or {}
         token = str(record.get("token") or "")
         if not token:
-            results[slug] = unavailable(slug, NO_CREDENTIAL,
-                                        "no stored token - the daily provisioner has not reached it yet")
+            results[slug] = unavailable(
+                slug,
+                NO_CREDENTIAL,
+                "no stored token - the daily provisioner has not reached it yet",
+            )
             return
         try:
             results[slug] = probe_stack(client, slug, token, now=now, sleep=sleep)

@@ -4,6 +4,7 @@ Effective wildcard folder coverage is checked before the fixed kind=1 collection
 Models, targets, creator metadata and
 all other private fields remain transient, never part of the public reader result.
 """
+
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
@@ -19,7 +20,9 @@ MAX_PAGES = 1000
 MAX_PANELS = 100_000
 
 
-def fetch_library_panels(client: ReadOnlyClient, stack: Mapping[str, Any], reader: str) -> dict[str, Any]:
+def fetch_library_panels(
+    client: ReadOnlyClient, stack: Mapping[str, Any], reader: str
+) -> dict[str, Any]:
     base, error = validated_base_url(stack)
     if error:
         return {"available": False, "reason": "invalid_url"}
@@ -35,31 +38,44 @@ def fetch_library_panels(client: ReadOnlyClient, stack: Mapping[str, Any], reade
         # This witnessed endpoint is an action -> scope-list mapping. Never accept
         # scope-blind names, scalar strings, coerced values or pseudo-folder reads.
         if not isinstance(permissions, dict) or any(
-            not isinstance(action, str) or not action
+            not isinstance(action, str)
+            or not action
             or not isinstance(scopes, list)
             or any(not isinstance(scope, str) for scope in scopes)
             for action, scopes in permissions.items()
         ):
             return {"available": False, "reason": "coverage_unavailable"}
-        effective = frozenset((action, scope) for action, scopes in permissions.items() for scope in scopes)
+        effective = frozenset(
+            (action, scope) for action, scopes in permissions.items() for scope in scopes
+        )
         if not REQUIRED_PAIRS <= effective:
             return {"available": False, "reason": "coverage_unavailable"}
         for number in range(1, MAX_PAGES + 1):
             # Never follow a supplied URL or request element details.
-            response = client.get(base + PATH + f"?kind=1&perPage={PAGE_SIZE}&page={number}",
-                                  bearer=reader, guarded=True)
+            response = client.get(
+                base + PATH + f"?kind=1&perPage={PAGE_SIZE}&page={number}",
+                bearer=reader,
+                guarded=True,
+            )
             if response.status != 200:
                 return {"available": False, "reason": "unreadable"}
             body = response.json()
             result = body.get("result") if isinstance(body, dict) else None
             if not isinstance(result, dict):
                 return {"available": False, "reason": "invalid_response"}
-            page, per_page, current_total = (result.get(key) for key in ("page", "perPage", "totalCount"))
+            page, per_page, current_total = (
+                result.get(key) for key in ("page", "perPage", "totalCount")
+            )
             elements = result.get("elements")
-            if (type(page) is not int or page != number
-                    or type(per_page) is not int or per_page != PAGE_SIZE
-                    or type(current_total) is not int or not 0 <= current_total <= MAX_PANELS
-                    or not isinstance(elements, list)):
+            if (
+                type(page) is not int
+                or page != number
+                or type(per_page) is not int
+                or per_page != PAGE_SIZE
+                or type(current_total) is not int
+                or not 0 <= current_total <= MAX_PANELS
+                or not isinstance(elements, list)
+            ):
                 return {"available": False, "reason": "invalid_response"}
             if total is None:
                 total = current_total
@@ -81,10 +97,16 @@ def fetch_library_panels(client: ReadOnlyClient, stack: Mapping[str, Any], reade
         return {"available": False, "reason": "transport_error"}
 
 
-def probe_all(client: ReadOnlyClient, stacks: Sequence[Mapping[str, Any]],
-              credentials: Mapping[str, Mapping[str, Any]], *, concurrency: int = 8,
-              on_error: Callable[[str, str], None] | None = None) -> dict[str, Any]:
+def probe_all(
+    client: ReadOnlyClient,
+    stacks: Sequence[Mapping[str, Any]],
+    credentials: Mapping[str, Mapping[str, Any]],
+    *,
+    concurrency: int = 8,
+    on_error: Callable[[str, str], None] | None = None,
+) -> dict[str, Any]:
     """Left-join credentials onto the caller's fresh inventory, never credential population."""
+
     def probe(stack):
         slug = str(stack["slug"])
         token = str((credentials.get(slug) or {}).get("token") or "")

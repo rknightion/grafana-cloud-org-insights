@@ -17,23 +17,39 @@ REQUEST_STATUSES = ("applied", "pending", "rejected")
 
 VIEW_SCHEMAS: dict[str, tuple[tuple[str, str], ...]] = {
     "risk_retention_change_requests": (
-        (" Stack", "string"), ("Status", "string"), ("Requested", "string"),
-        ("Processed", "string"), ("Author", "string"), ("Message", "string"),
+        (" Stack", "string"),
+        ("Status", "string"),
+        ("Requested", "string"),
+        ("Processed", "string"),
+        ("Author", "string"),
+        ("Message", "string"),
         # Infinity has no object column type.  Non-empty JSON values infer as strings; the fallback
         # must use the same supported type when a healthy request queue is empty.
-        ("PR", "number"), ("Limit", "string"), ("Opaque keys", "string"),
+        ("PR", "number"),
+        ("Limit", "string"),
+        ("Opaque keys", "string"),
     ),
     "risk_retention_stream": (
-        (" Stack", "string"), ("Scope", "string"), ("Period days", "number"),
-        ("Priority", "number"), ("Selector", "string"),
+        (" Stack", "string"),
+        ("Scope", "string"),
+        ("Period days", "number"),
+        ("Priority", "number"),
+        ("Selector", "string"),
     ),
     "risk_retention_policy_gaps": (
-        (" Stack", "string"), ("Selector", "string"), ("Expected days", "number"),
-        ("Effective days", "number"), ("Streams (7d)", "number"),
+        (" Stack", "string"),
+        ("Selector", "string"),
+        ("Expected days", "number"),
+        ("Effective days", "number"),
+        ("Streams (7d)", "number"),
     ),
     "risk_retention_policy_status": (
-        (" Stack", "string"), ("Selector", "string"), ("Expected days", "number"),
-        ("Effective days", "number"), ("Streams (7d)", "number"), ("Status", "string"),
+        (" Stack", "string"),
+        ("Selector", "string"),
+        ("Expected days", "number"),
+        ("Effective days", "number"),
+        ("Streams (7d)", "number"),
+        ("Status", "string"),
     ),
 }
 
@@ -86,9 +102,14 @@ def _exact_matchers(selector: str) -> dict[str, str] | None:
 def _provably_disjoint(first: str, second: str) -> bool:
     first_matchers = _exact_matchers(first)
     second_matchers = _exact_matchers(second)
-    return (first_matchers is not None and second_matchers is not None
-            and any(first_matchers[key] != second_matchers[key]
-                    for key in first_matchers.keys() & second_matchers.keys()))
+    return (
+        first_matchers is not None
+        and second_matchers is not None
+        and any(
+            first_matchers[key] != second_matchers[key]
+            for key in first_matchers.keys() & second_matchers.keys()
+        )
+    )
 
 
 def period_days(value: Any) -> float | None:
@@ -192,7 +213,11 @@ def build(
 
         def observed_streams(selector: str) -> int | None:
             probe = presence.get(selector)
-            count = probe.get("streams") if isinstance(probe, Mapping) and probe.get("available") else None
+            count = (
+                probe.get("streams")
+                if isinstance(probe, Mapping) and probe.get("available")
+                else None
+            )
             return count if type(count) is int and count >= 0 else None
 
         def unreadable_policy_rows() -> None:
@@ -203,11 +228,16 @@ def build(
 
         def unreadable_policy_row(selector: str, minimum: float) -> None:
             unreadable_stacks.add(slug)
-            policy_status_rows.append({
-                " Stack": slug, "Selector": selector,
-                "Expected days": _display_days(minimum), "Effective days": None,
-                "Streams (7d)": observed_streams(selector), "Status": STATUS_UNREADABLE,
-            })
+            policy_status_rows.append(
+                {
+                    " Stack": slug,
+                    "Selector": selector,
+                    "Expected days": _display_days(minimum),
+                    "Effective days": None,
+                    "Streams (7d)": observed_streams(selector),
+                    "Status": STATUS_UNREADABLE,
+                }
+            )
 
         if requests_readable:
             measured_requests += 1
@@ -218,17 +248,19 @@ def build(
                 status = request.get("status")
                 if status in status_counts:
                     status_counts[status] += 1
-                change_rows.append({
-                    " Stack": slug,
-                    "Status": status,
-                    "Requested": request.get("request_timestamp"),
-                    "Processed": request.get("processed_timestamp"),
-                    "Author": request.get("author"),
-                    "Message": request.get("message"),
-                    "PR": request.get("pr_number"),
-                    "Limit": _display_raw(request.get("limit")),
-                    "Opaque keys": _display_raw(request.get("opaque")),
-                })
+                change_rows.append(
+                    {
+                        " Stack": slug,
+                        "Status": status,
+                        "Requested": request.get("request_timestamp"),
+                        "Processed": request.get("processed_timestamp"),
+                        "Author": request.get("author"),
+                        "Message": request.get("message"),
+                        "PR": request.get("pr_number"),
+                        "Limit": _display_raw(request.get("limit")),
+                        "Opaque keys": _display_raw(request.get("opaque")),
+                    }
+                )
 
         if not isinstance(limits, Mapping) or not limits.get("available"):
             unreadable_policy_rows()
@@ -277,13 +309,15 @@ def build(
             if not math.isfinite(numeric_priority):
                 valid_streams = False
                 continue
-            stack_stream_rows.append({
-                " Stack": slug,
-                "Scope": SCOPE_STREAM,
-                "Period days": _display_days(period),
-                "Priority": priority,
-                "Selector": selector,
-            })
+            stack_stream_rows.append(
+                {
+                    " Stack": slug,
+                    "Scope": SCOPE_STREAM,
+                    "Period days": _display_days(period),
+                    "Priority": priority,
+                    "Selector": selector,
+                }
+            )
             streams.append((selector, period, numeric_priority))
 
         if not valid_streams:
@@ -317,11 +351,15 @@ def build(
                 # rules at lower priority cannot govern any of it; tied rules can change the
                 # period only when shorter. Unknown overlap remains unreadable if it can win.
                 if effective is None or any(
-                       candidate != selector
-                       and (highest_priority is None or priority > highest_priority
-                            or (priority == highest_priority and period < effective))
-                       and not _provably_disjoint(selector, candidate)
-                       for candidate, period, priority in streams):
+                    candidate != selector
+                    and (
+                        highest_priority is None
+                        or priority > highest_priority
+                        or (priority == highest_priority and period < effective)
+                    )
+                    and not _provably_disjoint(selector, candidate)
+                    for candidate, period, priority in streams
+                ):
                     unreadable_policy_row(selector, minimum)
                     stack_compliant = False
                     continue
@@ -335,46 +373,66 @@ def build(
                     status = STATUS_BELOW_UNKNOWN
                 else:
                     status = STATUS_BELOW
-                policy_status_rows.append({
-                    " Stack": slug, "Selector": selector,
-                    "Expected days": _display_days(minimum),
-                    "Effective days": _display_days(effective),
-                    "Streams (7d)": streams_seen,
-                    "Status": status,
-                })
+                policy_status_rows.append(
+                    {
+                        " Stack": slug,
+                        "Selector": selector,
+                        "Expected days": _display_days(minimum),
+                        "Effective days": _display_days(effective),
+                        "Streams (7d)": streams_seen,
+                        "Status": status,
+                    }
+                )
                 if effective < minimum:
                     stack_compliant = False
                     if status == STATUS_NO_STREAMS:
                         no_stream_stacks.add(slug)
                         continue
                     gaps.add(slug)
-                    gap_rows.append({
-                        " Stack": slug,
-                        "Selector": selector,
-                        "Expected days": _display_days(minimum),
-                        "Effective days": _display_days(effective),
-                        "Streams (7d)": streams_seen,
-                    })
+                    gap_rows.append(
+                        {
+                            " Stack": slug,
+                            "Selector": selector,
+                            "Expected days": _display_days(minimum),
+                            "Effective days": _display_days(effective),
+                            "Streams (7d)": streams_seen,
+                        }
+                    )
             if stack_compliant:
                 compliant_stacks.add(slug)
 
     if readable_limits:
         metrics.append(("gcinsight_risk_retention_stacks_measured", {}, float(measured_limits)))
     if readable_requests:
-        metrics.append(("gcinsight_risk_retention_change_request_stacks", {}, float(measured_requests)))
-        metrics.extend(("gcinsight_risk_retention_change_requests", {"status": status},
-                        float(status_counts[status])) for status in REQUEST_STATUSES)
+        metrics.append(
+            ("gcinsight_risk_retention_change_request_stacks", {}, float(measured_requests))
+        )
+        metrics.extend(
+            (
+                "gcinsight_risk_retention_change_requests",
+                {"status": status},
+                float(status_counts[status]),
+            )
+            for status in REQUEST_STATUSES
+        )
     if policy and any_policy_measurement:
         metrics.append(("gcinsight_risk_retention_policy_gap_stacks", {}, float(len(gaps))))
     if policy and any_policy_measurement:
-        metrics.append(("gcinsight_risk_retention_policy_compliant_stacks", {},
-                        float(len(compliant_stacks))))
+        metrics.append(
+            ("gcinsight_risk_retention_policy_compliant_stacks", {}, float(len(compliant_stacks)))
+        )
         # A stack with a real gap on another selector is counted there, not here.
-        metrics.append(("gcinsight_risk_retention_policy_no_stream_stacks", {},
-                        float(len(no_stream_stacks - gaps))))
+        metrics.append(
+            (
+                "gcinsight_risk_retention_policy_no_stream_stacks",
+                {},
+                float(len(no_stream_stacks - gaps)),
+            )
+        )
     if policy:
-        metrics.append(("gcinsight_risk_retention_policy_unreadable_stacks", {},
-                        float(len(unreadable_stacks))))
+        metrics.append(
+            ("gcinsight_risk_retention_policy_unreadable_stacks", {}, float(len(unreadable_stacks)))
+        )
 
     # A tenant default is listed only where it departs from the estate's most common default,
     # discovered from this run's readable stacks. With no unique mode, every default is listed.
@@ -382,12 +440,22 @@ def build(
     for days in global_periods.values():
         tallies[days] = tallies.get(days, 0) + 1
     ranked = sorted(tallies.values(), reverse=True)
-    typical = (max(tallies, key=tallies.__getitem__)
-               if ranked and (len(ranked) == 1 or ranked[0] > ranked[1]) else None)
-    stream_rows.extend({
-        " Stack": slug, "Scope": SCOPE_GLOBAL, "Period days": _display_days(days),
-        "Priority": None, "Selector": None,
-    } for slug, days in global_periods.items() if days != typical)
+    typical = (
+        max(tallies, key=tallies.__getitem__)
+        if ranked and (len(ranked) == 1 or ranked[0] > ranked[1])
+        else None
+    )
+    stream_rows.extend(
+        {
+            " Stack": slug,
+            "Scope": SCOPE_GLOBAL,
+            "Period days": _display_days(days),
+            "Priority": None,
+            "Selector": None,
+        }
+        for slug, days in global_periods.items()
+        if days != typical
+    )
 
     views: Views = {}
     if readable_requests:

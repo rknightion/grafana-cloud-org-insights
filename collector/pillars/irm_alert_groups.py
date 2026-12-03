@@ -1,4 +1,5 @@
 """API-default-window IRM alert-group count, relation and population; no product series."""
+
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -16,14 +17,22 @@ def build(stacks: Sequence[Mapping[str, Any]], inventory: Mapping[str, Any] | No
         count = record.get("alert_group_count")
         relation = record.get("relation")
         population = record.get("population")
-        if (record.get("available") is not True or type(count) is not int or count < 0
-                or not isinstance(relation, str) or relation not in RELATIONS
-                or not isinstance(population, str) or population not in POPULATIONS):
+        if (
+            record.get("available") is not True
+            or type(count) is not int
+            or count < 0
+            or not isinstance(relation, str)
+            or relation not in RELATIONS
+            or not isinstance(population, str)
+            or population not in POPULATIONS
+        ):
             continue
-        rows.append({
-            "Stack": slug,
-            "IRM alert groups": count,
-            "Relation": relation,
-            "Population": population,
-        })
+        rows.append(
+            {
+                "Stack": slug,
+                "IRM alert groups": count,
+                "Relation": relation,
+                "Population": population,
+            }
+        )
     return [], {"irm_alert_groups": rows} if rows else {}

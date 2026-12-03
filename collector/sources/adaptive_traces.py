@@ -6,6 +6,7 @@ health route, not evidence that the working resource routes are absent. Config a
 not establish enablement: the captured config has tunables, not an enabled flag. Achieved savings
 remain on the usage datasource panels; recommendation actions/seeds cannot measure them.
 """
+
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
@@ -24,11 +25,13 @@ def _read(client: ReadOnlyClient, base: str, resource: str, token: str) -> tuple
     """Never return or log exception text or error response bodies."""
     try:
         status_only = resource == "health"
-        response = client.get(f"{base}/{PATH}/{resource}", bearer=token,
-                              guarded=True, status_only=status_only)
+        response = client.get(
+            f"{base}/{PATH}/{resource}", bearer=token, guarded=True, status_only=status_only
+        )
         if not response.ok:
             return None, {401: "token_401", 403: "forbidden_403", 404: "not_found_404"}.get(
-                response.status, "http_error")
+                response.status, "http_error"
+            )
         if status_only:
             return None, "ok"
         return guard_resource(response.json()), "ok"
@@ -53,12 +56,20 @@ def probe_stack(client: ReadOnlyClient, stack: Mapping[str, Any], token: str) ->
     # Config tunables, policy bodies and recommendation prose never leave this function.
     for resource in ("policies", "recommendations"):
         body, state = _read(client, base, resource, token)
-        if state == "ok" and (not isinstance(body, list)
-                              or any(not isinstance(row, dict) for row in body)):
+        if state == "ok" and (
+            not isinstance(body, list) or any(not isinstance(row, dict) for row in body)
+        ):
             state = "invalid_response"
-        if state == "ok" and resource == "recommendations" and any(
-            any(not isinstance(row.get(flag), bool) for flag in ("applied", "dismissed", "stale"))
-            for row in body
+        if (
+            state == "ok"
+            and resource == "recommendations"
+            and any(
+                any(
+                    not isinstance(row.get(flag), bool)
+                    for flag in ("applied", "dismissed", "stale")
+                )
+                for row in body
+            )
         ):
             state = "invalid_response"
         result[f"{resource}_state"] = state
@@ -74,12 +85,12 @@ def probe_stack(client: ReadOnlyClient, stack: Mapping[str, Any], token: str) ->
             result.update(
                 recommendation_count=len(body),
                 pending_recommendation_count=sum(
-                    not any(row[flag] for flag in ("applied", "dismissed", "stale"))
-                    for row in body
+                    not any(row[flag] for flag in ("applied", "dismissed", "stale")) for row in body
                 ),
             )
-    result["available"] = any(result[f"{key}_state"] == "ok"
-                              for key in ("config", "policies", "recommendations"))
+    result["available"] = any(
+        result[f"{key}_state"] == "ok" for key in ("config", "policies", "recommendations")
+    )
     return result
 
 
@@ -89,6 +100,7 @@ def probe_all(
     credentials: Mapping[str, Mapping[str, Any]],
 ) -> dict[str, Any]:
     """Discover from the live inventory; credentials are only a left-join lookup."""
+
     def one(stack: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
         slug = str(stack["slug"])
         token = str((credentials.get(slug) or {}).get("token") or "")

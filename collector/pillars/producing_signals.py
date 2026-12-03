@@ -28,22 +28,31 @@ class Signal:
 
 SIGNALS = {
     "metrics": Signal(
-        "Metrics", "active series", WINDOW,
+        "Metrics",
+        "active series",
+        WINDOW,
         "A positive active-series count was observed in the Metrics backend during the window.",
         "https://grafana.com/docs/grafana-cloud/platform/cost-management-and-billing/"
         "manage-invoices/understand-your-invoice/reconcile-invoices/",
     ),
     "traces": Signal(
-        "Traces", "bytes/second", WINDOW,
+        "Traces",
+        "bytes/second",
+        WINDOW,
         "A positive rate of bytes received by Cloud Traces was observed during the window.",
         "https://grafana.com/docs/grafana-cloud/platform/pricing-and-usage/usage-limits/",
     ),
 }
 
 SCHEMA = (
-    ("Stack", "string"), ("Signal", "string"), ("State", "string"),
-    ("Value", "number"), ("Unit", "string"), ("Window", "string"),
-    ("Window start", "string"), ("Window end", "string"),
+    ("Stack", "string"),
+    ("Signal", "string"),
+    ("State", "string"),
+    ("Value", "number"),
+    ("Unit", "string"),
+    ("Window", "string"),
+    ("Window start", "string"),
+    ("Window end", "string"),
     ("Nonzero means", "string"),
 )
 
@@ -64,11 +73,17 @@ def build(stacks: Sequence[Mapping[str, Any]], usage: Mapping[str, Any] | None):
             value_map = values.get(key) or {}
             value = value_map.get(stack_id) if isinstance(value_map, Mapping) else None
             state = "missing" if value is None else ("producing" if value > 0 else "measured zero")
-            rows.append({
-                "Stack": slug, "Signal": signal.title, "State": state,
-                "Value": value, "Unit": signal.unit, "Window": signal.window,
-                "Window start": usage.get("window_start"),
-                "Window end": usage.get("window_end"),
-                "Nonzero means": signal.meaning,
-            })
+            rows.append(
+                {
+                    "Stack": slug,
+                    "Signal": signal.title,
+                    "State": state,
+                    "Value": value,
+                    "Unit": signal.unit,
+                    "Window": signal.window,
+                    "Window start": usage.get("window_start"),
+                    "Window end": usage.get("window_end"),
+                    "Nonzero means": signal.meaning,
+                }
+            )
     return [], {VIEW: rows} if rows else {}

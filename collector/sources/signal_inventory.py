@@ -24,10 +24,19 @@ WINDOW = dt.timedelta(hours=24)
 # The endpoint is required to be bounded even though a normal tenant has far fewer distinct names.
 METRIC_NAME_LIMIT = 100_000
 LABEL_VALUE_LIMIT = 100_000
-FAILURE_REASONS = frozenset({
-    "auth", "http_429", "http_5xx", "timeout", "invalid_response", "missing_endpoint",
-    "http_other", "truncated", "unknown",
-})
+FAILURE_REASONS = frozenset(
+    {
+        "auth",
+        "http_429",
+        "http_5xx",
+        "timeout",
+        "invalid_response",
+        "missing_endpoint",
+        "http_other",
+        "truncated",
+        "unknown",
+    }
+)
 INSTRUMENTATION_LABEL_VALUES = {
     "opentelemetry": "sdk",
     "beyla": "beyla_ebpf",
@@ -39,7 +48,10 @@ def _failure(slug: str, signal: str, reason: str, *, http: int | None = None) ->
     if reason not in FAILURE_REASONS:
         reason = "unknown"
     record: dict[str, Any] = {
-        "slug": slug, "available": False, "signal": signal, "reason": reason,
+        "slug": slug,
+        "available": False,
+        "signal": signal,
+        "reason": reason,
     }
     if http is not None:
         record["http"] = http
@@ -61,7 +73,9 @@ def _http_reason(status: int) -> str:
 def _exception_reason(exc: BaseException) -> str:
     if isinstance(exc, (DeadlineExceeded, TimeoutError, socket.timeout)):
         return "timeout"
-    if isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, (TimeoutError, socket.timeout)):
+    if isinstance(exc, urllib.error.URLError) and isinstance(
+        exc.reason, (TimeoutError, socket.timeout)
+    ):
         return "timeout"
     return "unknown"
 
@@ -107,10 +121,14 @@ def _get_list(
 
 
 def _list_failure(
-    slug: str, signal: str, status: int | None, reason: str | None,
+    slug: str,
+    signal: str,
+    status: int | None,
+    reason: str | None,
 ) -> dict[str, Any]:
     return _failure(
-        slug, signal,
+        slug,
+        signal,
         _http_reason(status) if status is not None else (reason or "invalid_response"),
         http=status,
     )
@@ -139,7 +157,10 @@ def _tempo_values(response: Response) -> list[str] | None:
 
 
 def _base_and_auth(
-    stack: Mapping[str, Any], signal: str, url_field: str, cap: str,
+    stack: Mapping[str, Any],
+    signal: str,
+    url_field: str,
+    cap: str,
 ) -> tuple[str, tuple[str, str]] | None:
     base = stack.get(url_field)
     if not isinstance(base, str) or not base:
@@ -174,9 +195,11 @@ def probe_stack(
             return _failure(slug, "metrics", "missing_endpoint")
         base, auth = located
         metric_names, status, reason = _get_list(
-            client, f"{base}/api/prom/api/v1/label/__name__/values",
+            client,
+            f"{base}/api/prom/api/v1/label/__name__/values",
             params={"start": start_seconds, "end": end_seconds, "limit": METRIC_NAME_LIMIT},
-            basic=auth, field="data",
+            basic=auth,
+            field="data",
         )
         if metric_names is None:
             return _list_failure(slug, "metrics", status, reason)
@@ -185,57 +208,72 @@ def probe_stack(
         instrumentation_label_evidence: set[str] = set()
         for query in technology_registry.label_queries():
             label_values, status, reason = _get_list(
-                client, f"{base}/api/prom/api/v1/label/{query.label_key}/values",
+                client,
+                f"{base}/api/prom/api/v1/label/{query.label_key}/values",
                 params={
-                    "start": start_seconds, "end": end_seconds, "limit": LABEL_VALUE_LIMIT,
+                    "start": start_seconds,
+                    "end": end_seconds,
+                    "limit": LABEL_VALUE_LIMIT,
                     "match[]": f'{{__name__="{query.metric_name}"}}',
                 },
-                basic=auth, field="data",
+                basic=auth,
+                field="data",
             )
             if label_values is None:
                 return _list_failure(slug, "metrics", status, reason)
-            technology_label_matches.update(technology_registry.match_label_values(
-                query.metric_name, query.label_key, label_values
-            ))
+            technology_label_matches.update(
+                technology_registry.match_label_values(
+                    query.metric_name, query.label_key, label_values
+                )
+            )
             # These are closed evidence enums, never the values themselves. The documented values
             # distinguish an official OTel SDK, Beyla and Micrometer's OTLP registry without widening
             # the source label into the raw scan, logs, views or emitted metric labels.
             if query.metric_name == "target_info" and query.label_key == "telemetry_sdk_name":
                 instrumentation_label_evidence.update(
-                    evidence for value, evidence in INSTRUMENTATION_LABEL_VALUES.items()
+                    evidence
+                    for value, evidence in INSTRUMENTATION_LABEL_VALUES.items()
                     if value in label_values
                 )
 
         metric_services, status, reason = _get_list(
-            client, f"{base}/api/prom/api/v1/label/service_name/values",
+            client,
+            f"{base}/api/prom/api/v1/label/service_name/values",
             params={"start": start_seconds, "end": end_seconds, "limit": LABEL_VALUE_LIMIT},
-            basic=auth, field="data",
+            basic=auth,
+            field="data",
         )
         if metric_services is None:
             return _list_failure(slug, "metrics", status, reason)
         slo_services, status, reason = _get_list(
-            client, f"{base}/api/prom/api/v1/label/service_name/values",
+            client,
+            f"{base}/api/prom/api/v1/label/service_name/values",
             params={
                 "start": start_seconds,
                 "end": end_seconds,
                 "limit": LABEL_VALUE_LIMIT,
                 "match[]": '{grafana_slo_uuid!="",service_name!=""}',
             },
-            basic=auth, field="data",
+            basic=auth,
+            field="data",
         )
         if slo_services is None:
             return _list_failure(slug, "metrics", status, reason)
         legacy_metric_services, status, reason = _get_list(
-            client, f"{base}/api/prom/api/v1/label/service/values",
+            client,
+            f"{base}/api/prom/api/v1/label/service/values",
             params={"start": start_seconds, "end": end_seconds, "limit": LABEL_VALUE_LIMIT},
-            basic=auth, field="data",
+            basic=auth,
+            field="data",
         )
         if legacy_metric_services is None:
             return _list_failure(slug, "metrics", status, reason)
         clusters, status, reason = _get_list(
-            client, f"{base}/api/prom/api/v1/label/cluster/values",
+            client,
+            f"{base}/api/prom/api/v1/label/cluster/values",
             params={"start": start_seconds, "end": end_seconds, "limit": LABEL_VALUE_LIMIT},
-            basic=auth, field="data",
+            basic=auth,
+            field="data",
         )
         if clusters is None:
             return _list_failure(slug, "metrics", status, reason)
@@ -246,9 +284,13 @@ def probe_stack(
             return _failure(slug, "logs", "missing_endpoint")
         base, auth = located
         log_services, status, reason = _get_list(
-            client, f"{base}/loki/api/v1/label/service_name/values",
+            client,
+            f"{base}/loki/api/v1/label/service_name/values",
             params={"start": start_seconds * 1_000_000_000, "end": end_seconds * 1_000_000_000},
-            basic=auth, field="data", missing_is_empty=True, headers=LOKI_READ_HEADERS,
+            basic=auth,
+            field="data",
+            missing_is_empty=True,
+            headers=LOKI_READ_HEADERS,
         )
         if log_services is None:
             return _list_failure(slug, "logs", status, reason)
@@ -260,7 +302,8 @@ def probe_stack(
         base, auth = located
         tempo = client.get(
             f"{base}/tempo/api/v2/search/tag/resource.service.name/values",
-            params={"start": start_seconds, "end": end_seconds}, basic=auth,
+            params={"start": start_seconds, "end": end_seconds},
+            basic=auth,
         )
         if not tempo.ok:
             return _failure(slug, "traces", _http_reason(tempo.status), http=tempo.status)
@@ -274,9 +317,13 @@ def probe_stack(
             return _failure(slug, "profiles", "missing_endpoint")
         base, (user, _) = located
         profiles = dataplane._connect_rpc(
-            f"{base}/querier.v1.QuerierService/LabelValues", user, cap,
+            f"{base}/querier.v1.QuerierService/LabelValues",
+            user,
+            cap,
             payload={
-                "name": "service_name", "start": start_seconds * 1000, "end": end_seconds * 1000,
+                "name": "service_name",
+                "start": start_seconds * 1000,
+                "end": end_seconds * 1000,
             },
         )
         if not isinstance(profiles, Mapping):
@@ -320,10 +367,7 @@ def probe_all(
     on_error: Callable[[str, str], None] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Sweep the supplied fresh inventory; never iterate a saved per-stack payload."""
-    active = [
-        stack for stack in stacks
-        if stack.get("slug") and stack.get("status") != "paused"
-    ]
+    active = [stack for stack in stacks if stack.get("slug") and stack.get("status") != "paused"]
     out: dict[str, dict[str, Any]] = {}
 
     def one(stack: Mapping[str, Any]) -> None:

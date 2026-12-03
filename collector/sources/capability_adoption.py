@@ -69,10 +69,18 @@ QUERIES: Mapping[str, str] = {
     "pdc": _windowed("grafanacloud_grafana_pdc_connected_agents"),
 }
 
-RATE_QUERIES = frozenset({
-    "metrics", "traces", "span_metrics", "service_graphs", "native_histograms",
-    "exemplars", "frontend_observability", "synthetic_monitoring",
-})
+RATE_QUERIES = frozenset(
+    {
+        "metrics",
+        "traces",
+        "span_metrics",
+        "service_graphs",
+        "native_histograms",
+        "exemplars",
+        "frontend_observability",
+        "synthetic_monitoring",
+    }
+)
 
 
 # Exact doc-0006 families, not a unit/adoption contract. Count markers rather than sum
@@ -99,13 +107,17 @@ FOOTPRINT_QUERIES: Mapping[str, str] = {
     ),
     "app_observability": _windowed("grafanacloud_app_observability_service_entity_count"),
     "agent_observability": "max_over_time(sum by(stack_id)("
-        f"{metric_selector('grafanacloud_agent_observability_instance_generation_items_per_second')})[30d:5m])",
+    f"{metric_selector('grafanacloud_agent_observability_instance_generation_items_per_second')})[30d:5m])",
     "assistant_org_users": f"sum({metric_selector('grafanacloud_org_assistant_users')})",
-    **{key: f"max_over_time(count by(stack_id)({metric_selector(metric)})[{WINDOW}:5m])"
-       for key, metric in REPORTING_STACK_METRICS.items()},
+    **{
+        key: f"max_over_time(count by(stack_id)({metric_selector(metric)})[{WINDOW}:5m])"
+        for key, metric in REPORTING_STACK_METRICS.items()
+    },
     # No sum, no integration and no per-stack attribution. Ambiguous org vectors are refused.
-    **{key: f"max_over_time({metric_selector(metric)}[{WINDOW}])"
-       for key, metric in REPORTING_ORG_METRICS.items()},
+    **{
+        key: f"max_over_time({metric_selector(metric)}[{WINDOW}])"
+        for key, metric in REPORTING_ORG_METRICS.items()
+    },
 }
 
 # Basis names describe measurements, not adoption, accumulated volume or human activity.
@@ -187,14 +199,19 @@ def _footprint_metadata(now: dt.datetime) -> dict[str, dict[str, Any]]:
 
 
 def _footprint(
-    client: ReadOnlyClient, endpoint: str, token: str, now: dt.datetime, live_ids: set[str],
+    client: ReadOnlyClient,
+    endpoint: str,
+    token: str,
+    now: dt.datetime,
+    live_ids: set[str],
 ) -> dict[str, Any]:
     out = _footprint_metadata(now)
     for name, expression in FOOTPRINT_QUERIES.items():
         entry = out[name]
         try:
             response = client.get(
-                endpoint, params={"query": expression, "time": str(int(now.timestamp()))},
+                endpoint,
+                params={"query": expression, "time": str(int(now.timestamp()))},
                 bearer=token,
             )
         except RuntimeError:
@@ -233,7 +250,11 @@ def _footprint(
 
 
 def _legacy(
-    client: ReadOnlyClient, endpoint: str, token: str, now: dt.datetime, live_ids: set[str],
+    client: ReadOnlyClient,
+    endpoint: str,
+    token: str,
+    now: dt.datetime,
+    live_ids: set[str],
 ) -> dict[str, Any]:
     values: dict[str, dict[str, float]] = {}
     for name, expression in QUERIES.items():
@@ -281,8 +302,11 @@ def probe(
         return {**unavailable(reason, detail), "footprint": footprint}
 
     stack = next(
-        (item for item in stacks
-         if item.get("status") != "paused" and str(item.get("slug") or "") == write_stack),
+        (
+            item
+            for item in stacks
+            if item.get("status") != "paused" and str(item.get("slug") or "") == write_stack
+        ),
         None,
     )
     if stack is None:

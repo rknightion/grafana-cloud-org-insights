@@ -51,9 +51,16 @@ from collector.coverage import Coverage
 from collector import provision as prov
 from collector.emit import gapstate
 from collector.sources.assistant import (
-    AGENT_ADOPTION_NOT_GATHERED, INVESTIGATION_INVENTORY_NOT_MEASURABLE, NO_CREDENTIAL,
-    ORG_USERS_NOT_GATHERED, USER_SCOPED_NOT_MEASURABLE, WATCHERS_NOT_MEASURABLE,
-    WINDOW_DAYS, metric_category, metric_surface, split_category,
+    AGENT_ADOPTION_NOT_GATHERED,
+    INVESTIGATION_INVENTORY_NOT_MEASURABLE,
+    NO_CREDENTIAL,
+    ORG_USERS_NOT_GATHERED,
+    USER_SCOPED_NOT_MEASURABLE,
+    WATCHERS_NOT_MEASURABLE,
+    WINDOW_DAYS,
+    metric_category,
+    metric_surface,
+    split_category,
 )
 
 # --- Finding thresholds. Each sits at a measured point in the estate's own distribution ------------
@@ -84,8 +91,17 @@ INVESTIGATION_ORIGINS = ("assistant", "user")
 # derives a table's column spec from the FIRST row, so a heterogeneous row set silently drops any column
 # the first row happens to lack - and the first row here is a skill, which carries no `enabled` and no
 # `authenticationFailed`. Those two are the whole point of the table.
-OBJECT_ROW_KEYS = ("kind", "name", "enabled", "scope", "type", "authenticationFailed",
-                   "createdBy", "created", "modified")
+OBJECT_ROW_KEYS = (
+    "kind",
+    "name",
+    "enabled",
+    "scope",
+    "type",
+    "authenticationFailed",
+    "createdBy",
+    "created",
+    "modified",
+)
 
 
 def _object_row(slug: str, obj: Mapping[str, Any]) -> dict[str, Any]:
@@ -105,38 +121,74 @@ def _object_row(slug: str, obj: Mapping[str, Any]) -> dict[str, Any]:
 # holding only skills types `enabled` as `string`, since every value is None, and the same column is
 # `boolean` once one rule appears. On an empty view no row is parsed, so the declared type is inert.
 _STACK_ROW_SCHEMA: tuple[tuple[str, str], ...] = (
-    (" Stack", "string"), ("Region", "string"), ("Users (active)", "number"),
-    ("Measured", "boolean"), ("Why not", "string"), ("Detail", "string"),
-    ("Assistant users", "number"), (f"Days active of {WINDOW_DAYS}", "number"),
-    ("Messages", "number"), ("Messages categorised", "number"),
-    ("Messages uncategorised", "number"), ("Categorised exceeds total", "boolean"),
-    ("Machine share of categorised", "number"), ("Tokens", "number"),
-    ("Chat tokens", "number"), ("Investigation tokens", "number"),
-    ("Tokens per Assistant user", "number"), ("Investigations created", "number"),
-    ("Investigations by Assistant", "number"), ("Investigations by user", "number"),
-    ("Tenant skills", "number"), ("Tenant rules", "number"),
-    ("Tenant automations", "number"), ("Tenant MCP integrations", "number"),
+    (" Stack", "string"),
+    ("Region", "string"),
+    ("Users (active)", "number"),
+    ("Measured", "boolean"),
+    ("Why not", "string"),
+    ("Detail", "string"),
+    ("Assistant users", "number"),
+    (f"Days active of {WINDOW_DAYS}", "number"),
+    ("Messages", "number"),
+    ("Messages categorised", "number"),
+    ("Messages uncategorised", "number"),
+    ("Categorised exceeds total", "boolean"),
+    ("Machine share of categorised", "number"),
+    ("Tokens", "number"),
+    ("Chat tokens", "number"),
+    ("Investigation tokens", "number"),
+    ("Tokens per Assistant user", "number"),
+    ("Investigations created", "number"),
+    ("Investigations by Assistant", "number"),
+    ("Investigations by user", "number"),
+    ("Tenant skills", "number"),
+    ("Tenant rules", "number"),
+    ("Tenant automations", "number"),
+    ("Tenant MCP integrations", "number"),
     ("Tenant objects", "number"),
 )
 _OBJECT_ROW_SCHEMA: tuple[tuple[str, str], ...] = (
-    (" Stack", "string"), ("kind", "string"), ("name", "string"), ("enabled", "boolean"),
-    ("scope", "string"), ("type", "string"), ("authenticationFailed", "boolean"),
-    ("createdBy", "string"), ("created", "string"), ("modified", "string"),
+    (" Stack", "string"),
+    ("kind", "string"),
+    ("name", "string"),
+    ("enabled", "boolean"),
+    ("scope", "string"),
+    ("type", "string"),
+    ("authenticationFailed", "boolean"),
+    ("createdBy", "string"),
+    ("created", "string"),
+    ("modified", "string"),
 )
 VIEW_SCHEMAS: dict[str, tuple[tuple[str, str], ...]] = {
-    "ai_agent_observability": ((" Stack", "string"), ("Region", "string"),
-        ("Measured", "boolean"), ("Positive rate reported (30d)", "boolean"),
-        ("Maximum generation items/s (30d)", "number"), ("Window", "string"),
-        ("Window end", "string"), ("Detail", "string")),
-    "ai_category_surface": ((" Stack", "string"), ("Category", "string"), ("Surface", "string"),
-                            ("Messages", "number"), ("Human driven", "boolean")),
+    "ai_agent_observability": (
+        (" Stack", "string"),
+        ("Region", "string"),
+        ("Measured", "boolean"),
+        ("Positive rate reported (30d)", "boolean"),
+        ("Maximum generation items/s (30d)", "number"),
+        ("Window", "string"),
+        ("Window end", "string"),
+        ("Detail", "string"),
+    ),
+    "ai_category_surface": (
+        (" Stack", "string"),
+        ("Category", "string"),
+        ("Surface", "string"),
+        ("Messages", "number"),
+        ("Human driven", "boolean"),
+    ),
     "ai_tenant_config": _OBJECT_ROW_SCHEMA,
     "ai_mcp_auth_failed": _OBJECT_ROW_SCHEMA,
     "ai_config_disabled": _OBJECT_ROW_SCHEMA,
     "ai_enablement_gap": _STACK_ROW_SCHEMA,
     "ai_token_outliers": _STACK_ROW_SCHEMA,
-    "ai_credential_coverage": ((" Stack", "string"), ("State", "string"), ("Actionable", "boolean"),
-                               ("Detail", "string"), ("First seen without credential", "string")),
+    "ai_credential_coverage": (
+        (" Stack", "string"),
+        ("State", "string"),
+        ("Actionable", "boolean"),
+        ("Detail", "string"),
+        ("First seen without credential", "string"),
+    ),
 }
 
 
@@ -262,13 +314,15 @@ def build(
             actionable = state == prov.PROVISIONABLE
             if actionable:
                 missing.append(slug)
-            coverage_rows.append({
-                " Stack": slug,
-                "State": state if not actionable else f"missing ({reason})",
-                "Actionable": actionable,
-                "Detail": (record or {}).get("detail") or "",
-                "First seen without credential": (gap_first_seen or {}).get(slug, ""),
-            })
+            coverage_rows.append(
+                {
+                    " Stack": slug,
+                    "State": state if not actionable else f"missing ({reason})",
+                    "Actionable": actionable,
+                    "Detail": (record or {}).get("detail") or "",
+                    "First seen without credential": (gap_first_seen or {}).get(slug, ""),
+                }
+            )
             continue
 
         measured += 1
@@ -290,35 +344,48 @@ def build(
         # Absent, not zero: with no active user the ratio is undefined, and a 0 would rank a dormant
         # stack as the most efficient in the estate.
         if record["tokens_per_active_user"] is not None:
-            metrics.append((
-                "gcinsight_ai_tokens_per_active_user", {"stack": slug},
-                float(record["tokens_per_active_user"]),
-            ))
+            metrics.append(
+                (
+                    "gcinsight_ai_tokens_per_active_user",
+                    {"stack": slug},
+                    float(record["tokens_per_active_user"]),
+                )
+            )
         # Likewise: nothing categorised means no share exists, not a share of zero.
         if record["machine_share_of_categorised"] is not None:
-            metrics.append((
-                "gcinsight_ai_machine_share", {"stack": slug},
-                float(record["machine_share_of_categorised"]),
-            ))
+            metrics.append(
+                (
+                    "gcinsight_ai_machine_share",
+                    {"stack": slug},
+                    float(record["machine_share_of_categorised"]),
+                )
+            )
 
         for name, count in record["categories"].items():
             category, surface = split_category(name)
             combos[(category, surface)] = combos.get((category, surface), 0) + int(count)
             projected = (metric_category(category), metric_surface(surface))
             metric_combos[projected] = metric_combos.get(projected, 0) + int(count)
-            per_stack_combo.append({
-                " Stack": slug, "Category": category, "Surface": surface,
-                "Messages": int(count),
-                "Human driven": surface == "web",
-            })
+            per_stack_combo.append(
+                {
+                    " Stack": slug,
+                    "Category": category,
+                    "Surface": surface,
+                    "Messages": int(count),
+                    "Human driven": surface == "web",
+                }
+            )
         for obj in record["tenant_objects_detail"]:
             objects.append(_object_row(slug, obj))
 
     # --- Estate rollups. No `stack` label, so these are cheap and they are what leadership reads. ---
     metrics += [
         ("gcinsight_ai_estate_messages_total", {}, float(est_messages)),
-        ("gcinsight_ai_estate_messages_uncategorised", {},
-         float(max(0, est_messages - est_categorised))),
+        (
+            "gcinsight_ai_estate_messages_uncategorised",
+            {},
+            float(max(0, est_messages - est_categorised)),
+        ),
         ("gcinsight_ai_estate_users", {}, float(est_users)),
         ("gcinsight_ai_estate_tokens", {}, float(est_tokens)),
         # Raw combination drift detector, not the projected metric series count. New upstream
@@ -329,16 +396,25 @@ def build(
         ("gcinsight_ai_estate_stacks", {"kind": "with_tenant_config"}, float(with_config)),
     ]
     for (category, surface), count in sorted(metric_combos.items()):
-        metrics.append((
-            "gcinsight_ai_estate_messages",
-            {"category": category, "surface": surface}, float(count),
-        ))
+        metrics.append(
+            (
+                "gcinsight_ai_estate_messages",
+                {"category": category, "surface": surface},
+                float(count),
+            )
+        )
     for kind in TENANT_KINDS:
-        metrics.append(("gcinsight_ai_estate_tenant_objects", {"kind": kind},
-                        float(est_tenant[kind])))
+        metrics.append(
+            ("gcinsight_ai_estate_tenant_objects", {"kind": kind}, float(est_tenant[kind]))
+        )
     for origin in INVESTIGATION_ORIGINS:
-        metrics.append(("gcinsight_ai_estate_investigations", {"kind": origin},
-                        float(est_investigations[origin])))
+        metrics.append(
+            (
+                "gcinsight_ai_estate_investigations",
+                {"kind": origin},
+                float(est_investigations[origin]),
+            )
+        )
 
     # --- Credential coverage. The COUNT is not the alert; the AGE of the oldest gap is (PLAN 17D). ---
     metrics += [
@@ -364,13 +440,15 @@ def build(
     )
     views["ai_tenant_config"] = sorted(objects, key=lambda r: (r[" Stack"], r["kind"]))
     views["ai_enablement_gap"] = sorted(
-        [r for r in active
-         if (r.get("Messages") or 0) >= ENABLEMENT_MESSAGE_FLOOR and not r.get("Tenant objects")],
+        [
+            r
+            for r in active
+            if (r.get("Messages") or 0) >= ENABLEMENT_MESSAGE_FLOOR and not r.get("Tenant objects")
+        ],
         key=lambda r: -(r.get("Messages") or 0),
     )
     views["ai_token_outliers"] = sorted(
-        [r for r in active
-         if (r.get("Tokens per Assistant user") or 0) >= TOKENS_PER_USER_OUTLIER],
+        [r for r in active if (r.get("Tokens per Assistant user") or 0) >= TOKENS_PER_USER_OUTLIER],
         key=lambda r: -(r.get("Tokens per Assistant user") or 0),
     )
     views["ai_mcp_auth_failed"] = [o for o in objects if o.get("authenticationFailed")]
@@ -383,52 +461,75 @@ def build(
         coverage_rows, key=lambda r: (not r["Actionable"], r[" Stack"])
     )
     views["ai_summary"] = _summary(
-        measured=measured, with_usage=with_usage, with_config=with_config,
-        est_messages=est_messages, est_categorised=est_categorised, est_users=est_users,
-        est_tokens=est_tokens, est_tenant=est_tenant, est_investigations=est_investigations,
-        combos=len(combos), missing=len(missing), coverage=coverage, population=len(stacks),
-        footprint=footprint, agent_rows=views.get("ai_agent_observability", []),
+        measured=measured,
+        with_usage=with_usage,
+        with_config=with_config,
+        est_messages=est_messages,
+        est_categorised=est_categorised,
+        est_users=est_users,
+        est_tokens=est_tokens,
+        est_tenant=est_tenant,
+        est_investigations=est_investigations,
+        combos=len(combos),
+        missing=len(missing),
+        coverage=coverage,
+        population=len(stacks),
+        footprint=footprint,
+        agent_rows=views.get("ai_agent_observability", []),
     )
     return metrics, views
 
 
-def _agent_rows(stacks: Sequence[Mapping[str, Any]], footprint: Mapping[str, Any]
-                ) -> list[dict[str, Any]]:
+def _agent_rows(
+    stacks: Sequence[Mapping[str, Any]], footprint: Mapping[str, Any]
+) -> list[dict[str, Any]]:
     entry = footprint.get("agent_observability") or {}
     values = (entry.get("values") or {}) if entry.get("available") else {}
     rows = []
     for stack in stacks:
         value = values.get(str(stack.get("id")))
         measured = value is not None
-        rows.append({
-            " Stack": str(stack.get("slug")), "Region": stack.get("regionSlug"),
-            "Measured": measured,
-            "Positive rate reported (30d)": value > 0 if measured else None,
-            "Maximum generation items/s (30d)": value,
-            "Window": "30d", "Window end": entry.get("window_end") if measured else None,
-            "Detail": ("Measured maximum rate within 30d, not cumulative volume, entitlement "
-                       "or sustained/current use." if measured else
-                       "UNKNOWN: no measured rate for this live stack; absent is not zero. "
-                       + str(entry.get("reason") or "no stack_id sample")),
-        })
+        rows.append(
+            {
+                " Stack": str(stack.get("slug")),
+                "Region": stack.get("regionSlug"),
+                "Measured": measured,
+                "Positive rate reported (30d)": value > 0 if measured else None,
+                "Maximum generation items/s (30d)": value,
+                "Window": "30d",
+                "Window end": entry.get("window_end") if measured else None,
+                "Detail": (
+                    "Measured maximum rate within 30d, not cumulative volume, entitlement "
+                    "or sustained/current use."
+                    if measured
+                    else "UNKNOWN: no measured rate for this live stack; absent is not zero. "
+                    + str(entry.get("reason") or "no stack_id sample")
+                ),
+            }
+        )
     return rows
 
 
-def _agent_summary(rows: Sequence[Mapping[str, Any]], population: int,
-                   entry: Mapping[str, Any]) -> str:
+def _agent_summary(
+    rows: Sequence[Mapping[str, Any]], population: int, entry: Mapping[str, Any]
+) -> str:
     measured = sum(bool(row["Measured"]) for row in rows)
     if not measured:
         if not entry:
             return AGENT_ADOPTION_NOT_GATHERED.format(population=population)
-        return (f"UNAVAILABLE: 0 of {population} live stacks measured for 30d rate reporting; "
-                f"{population} unknown, not zero. Source: grafanacloud-usage; "
-                f"{entry.get('reason') or 'no live stack_id samples'}. "
-                "No cumulative volume, entitlement or sustained/current activity claim.")
+        return (
+            f"UNAVAILABLE: 0 of {population} live stacks measured for 30d rate reporting; "
+            f"{population} unknown, not zero. Source: grafanacloud-usage; "
+            f"{entry.get('reason') or 'no live stack_id samples'}. "
+            "No cumulative volume, entitlement or sustained/current activity claim."
+        )
     positive = sum(row["Positive rate reported (30d)"] is True for row in rows)
-    return (f"{positive} live stacks with positive rate reporting in 30d; "
-            f"{measured} of {population} live stacks measured, {population - measured} unknown. "
-            "Deduplicated by stack_id; a maximum rate is not cumulative volume, entitlement "
-            "or sustained/current use. No estate adoption percentage for unknown stacks.")
+    return (
+        f"{positive} live stacks with positive rate reporting in 30d; "
+        f"{measured} of {population} live stacks measured, {population - measured} unknown. "
+        "Deduplicated by stack_id; a maximum rate is not cumulative volume, entitlement "
+        "or sustained/current use. No estate adoption percentage for unknown stacks."
+    )
 
 
 def _summary(**f: Any) -> list[dict[str, Any]]:
@@ -437,50 +538,91 @@ def _summary(**f: Any) -> list[dict[str, Any]]:
     est_messages = f["est_messages"]
     est_categorised = f["est_categorised"]
     return [
-        {" Metric": "Stacks with Assistant data measured",
-         "Value": f"{measured} of {f['coverage'].scannable} scannable"},
-        {" Metric": "Stacks with any Assistant activity",
-         "Value": f"{f['with_usage']} ({100 * f['with_usage'] / measured:.0f}%)" if measured else None},
-        {" Metric": "Stacks with any tenant Assistant configuration",
-         "Value": f"{f['with_config']} ({100 * f['with_config'] / measured:.0f}%)" if measured else None},
+        {
+            " Metric": "Stacks with Assistant data measured",
+            "Value": f"{measured} of {f['coverage'].scannable} scannable",
+        },
+        {
+            " Metric": "Stacks with any Assistant activity",
+            "Value": f"{f['with_usage']} ({100 * f['with_usage'] / measured:.0f}%)"
+            if measured
+            else None,
+        },
+        {
+            " Metric": "Stacks with any tenant Assistant configuration",
+            "Value": f"{f['with_config']} ({100 * f['with_config'] / measured:.0f}%)"
+            if measured
+            else None,
+        },
         {" Metric": f"Assistant messages ({WINDOW_DAYS}d)", "Value": est_messages},
-        {" Metric": "Of which categorised",
-         "Value": (f"{est_categorised} ({100 * est_categorised / est_messages:.0f}%) - the rest carry no "
-                   f"category, so no category chart may be normalised to total messages")
-                  if est_messages else None},
+        {
+            " Metric": "Of which categorised",
+            "Value": (
+                f"{est_categorised} ({100 * est_categorised / est_messages:.0f}%) - the rest carry no "
+                f"category, so no category chart may be normalised to total messages"
+            )
+            if est_messages
+            else None,
+        },
         {" Metric": f"Assistant tokens ({WINDOW_DAYS}d)", "Value": f["est_tokens"]},
         {" Metric": "Assistant active users (sum of per-stack figures)", "Value": f["est_users"]},
         # Org deduplication comes only from the independent billing gauge, never plugin sums.
-        {" Metric": "Assistant org users (deduplicated; billing-period source)",
-         "Value": (f["footprint"].get("assistant_org_users", {}).get("value")
-                   if f["footprint"].get("assistant_org_users", {}).get("available")
-                   else ("UNAVAILABLE: grafanacloud_org_assistant_users; "
-                         + str(f["footprint"]["assistant_org_users"].get("reason") or "no scalar")
-                         + "; empty is not zero or proof of metric nonexistence."
-                         if f["footprint"].get("assistant_org_users") else ORG_USERS_NOT_GATHERED))},
-        {" Metric": "Assistant user periods", "Value":
-         "Per-stack users and their sum: plugin rolling 30d, not org-deduplicated. "
-         "Org users: current billing-period gauge; service default instant lookback duration unknown. "
-         "Different populations and periods are not comparable; never subtract or divide these figures."},
-        {" Metric": "Agent Observability adoption (positive sample within 30d)",
-         "Value": _agent_summary(f["agent_rows"], f["population"],
-                                 f["footprint"].get("agent_observability") or {})},
-        {" Metric": "Agent Observability exact generation volume", "Value":
-         "UNOBSERVABLE: a 30d maximum rate is not cumulative volume. doc0006 gap: "
-         "requires a verified cumulative generation counter or exact product aggregate read route; "
-         "do not integrate rates using an assumed cadence. No entitlement or sustained/current use claim."},
-        {" Metric": "Tenant skills / rules / automations / MCP integrations",
-         "Value": " / ".join(str(f["est_tenant"][k]) for k in TENANT_KINDS)},
-        {" Metric": "Investigations created (Assistant / user)",
-         "Value": " / ".join(str(f["est_investigations"][o]) for o in INVESTIGATION_ORIGINS)},
+        {
+            " Metric": "Assistant org users (deduplicated; billing-period source)",
+            "Value": (
+                f["footprint"].get("assistant_org_users", {}).get("value")
+                if f["footprint"].get("assistant_org_users", {}).get("available")
+                else (
+                    "UNAVAILABLE: grafanacloud_org_assistant_users; "
+                    + str(f["footprint"]["assistant_org_users"].get("reason") or "no scalar")
+                    + "; empty is not zero or proof of metric nonexistence."
+                    if f["footprint"].get("assistant_org_users")
+                    else ORG_USERS_NOT_GATHERED
+                )
+            ),
+        },
+        {
+            " Metric": "Assistant user periods",
+            "Value": "Per-stack users and their sum: plugin rolling 30d, not org-deduplicated. "
+            "Org users: current billing-period gauge; service default instant lookback duration unknown. "
+            "Different populations and periods are not comparable; never subtract or divide these figures.",
+        },
+        {
+            " Metric": "Agent Observability adoption (positive sample within 30d)",
+            "Value": _agent_summary(
+                f["agent_rows"], f["population"], f["footprint"].get("agent_observability") or {}
+            ),
+        },
+        {
+            " Metric": "Agent Observability exact generation volume",
+            "Value": "UNOBSERVABLE: a 30d maximum rate is not cumulative volume. doc0006 gap: "
+            "requires a verified cumulative generation counter or exact product aggregate read route; "
+            "do not integrate rates using an assumed cadence. No entitlement or sustained/current use claim.",
+        },
+        {
+            " Metric": "Tenant skills / rules / automations / MCP integrations",
+            "Value": " / ".join(str(f["est_tenant"][k]) for k in TENANT_KINDS),
+        },
+        {
+            " Metric": "Investigations created (Assistant / user)",
+            "Value": " / ".join(str(f["est_investigations"][o]) for o in INVESTIGATION_ORIGINS),
+        },
         {" Metric": "Category x surface combinations in use", "Value": f["combos"]},
-        {" Metric": "Stacks awaiting a credential",
-         "Value": f"{f['missing']} - see the deployment's provisioner schedule and coverage table"},
+        {
+            " Metric": "Stacks awaiting a credential",
+            "Value": f"{f['missing']} - see the deployment's provisioner schedule and coverage table",
+        },
         {" Metric": "Watcher agents", "Value": f"NOT MEASURABLE. {WATCHERS_NOT_MEASURABLE}"},
-        {" Metric": "Investigation inventory",
-         "Value": f"NOT MEASURABLE. {INVESTIGATION_INVENTORY_NOT_MEASURABLE}"},
-        {" Metric": "User-scoped skills and rules",
-         "Value": f"NOT MEASURABLE. {USER_SCOPED_NOT_MEASURABLE}"},
-        {" Metric": "Prompts, transcripts, skill bodies, MCP URLs and headers",
-         "Value": "NOT COLLECTED, by design. Aggregates and metadata only (PLAN 17D)."},
+        {
+            " Metric": "Investigation inventory",
+            "Value": f"NOT MEASURABLE. {INVESTIGATION_INVENTORY_NOT_MEASURABLE}",
+        },
+        {
+            " Metric": "User-scoped skills and rules",
+            "Value": f"NOT MEASURABLE. {USER_SCOPED_NOT_MEASURABLE}",
+        },
+        {
+            " Metric": "Prompts, transcripts, skill bodies, MCP URLs and headers",
+            "Value": "NOT COLLECTED, by design. Aggregates and metadata only (PLAN 17D).",
+        },
     ]

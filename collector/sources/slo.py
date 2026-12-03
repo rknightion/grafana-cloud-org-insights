@@ -4,6 +4,7 @@ The deployed SLO client lists this unpaged resources route. Approved existing
 basic-None readers matched a positive Admin control. No role changes are made here.
 Only counts and closed enums leave this source, including on error paths.
 """
+
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
@@ -24,7 +25,9 @@ MAX_DEFINITIONS = 100_000
 
 
 def fetch_slo_inventory(
-    client: ReadOnlyClient, stack: Mapping[str, Any], reader: str,
+    client: ReadOnlyClient,
+    stack: Mapping[str, Any],
+    reader: str,
 ) -> dict[str, Any] | None:
     """Return the minimized complete list projection, or unknown on an unreadable response.
 
@@ -41,8 +44,11 @@ def fetch_slo_inventory(
     if not isinstance(body, Mapping) or set(body) != {"slos"}:
         return None
     items = body["slos"]
-    if (not isinstance(items, list) or len(items) > MAX_DEFINITIONS
-            or not all(isinstance(item, Mapping) for item in items)):
+    if (
+        not isinstance(items, list)
+        or len(items) > MAX_DEFINITIONS
+        or not all(isinstance(item, Mapping) for item in items)
+    ):
         return None
     result = {
         "available": True,
@@ -79,11 +85,15 @@ def fetch_slo_inventory(
 
 
 def probe_all(
-    client: ReadOnlyClient, stacks: Sequence[Mapping[str, Any]],
-    credentials: Mapping[str, Mapping[str, Any]], *, concurrency: int = 8,
+    client: ReadOnlyClient,
+    stacks: Sequence[Mapping[str, Any]],
+    credentials: Mapping[str, Mapping[str, Any]],
+    *,
+    concurrency: int = 8,
     on_error: Callable[[str, str], None] | None = None,
 ) -> dict[str, Any]:
     """Discover from the live inventory; credential state is only a left-join lookup."""
+
     def probe(stack):
         slug = str(stack["slug"])
         token = str((credentials.get(slug) or {}).get("token") or "")

@@ -5,6 +5,7 @@ labels, annotations, receivers or matchers survive parsing. Counts describe
 configured objects/current states, not execution history or notification delivery.
 Independent failed reads leave their counts unknown, never manufactured zeros.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -14,12 +15,29 @@ from collector.httpclient import DeadlineExceeded, ReadOnlyClient
 from collector.sources.loki_read import LOKI_READ_HEADERS
 
 _ROUTES = {
-    "mimir": ("hmInstancePromUrl", "hmInstancePromId", "/api/prom/api/v1/rules", "/api/prom/api/v1/alerts"),
+    "mimir": (
+        "hmInstancePromUrl",
+        "hmInstancePromId",
+        "/api/prom/api/v1/rules",
+        "/api/prom/api/v1/alerts",
+    ),
     "loki": ("hlInstanceUrl", "hlInstanceId", "/prometheus/api/v1/rules"),
-    "alertmanager": ("amInstanceUrl", "amInstanceId", "/alertmanager/api/v2/alerts", "/alertmanager/api/v2/silences"),
+    "alertmanager": (
+        "amInstanceUrl",
+        "amInstanceId",
+        "/alertmanager/api/v2/alerts",
+        "/alertmanager/api/v2/silences",
+    ),
 }
 _RULE_FIELDS = ("rule_groups", "alerting_rules", "recording_rules", "firing", "pending")
-_AM_FIELDS = ("active", "suppressed", "unprocessed", "silences_active", "silences_pending", "silences_expired")
+_AM_FIELDS = (
+    "active",
+    "suppressed",
+    "unprocessed",
+    "silences_active",
+    "silences_pending",
+    "silences_expired",
+)
 
 
 class _Unavailable(Exception):
@@ -33,9 +51,14 @@ def _rows(value: Any) -> list[dict]:
 
 
 def _prometheus(doc: Any, field: str) -> list[dict]:
-    if (not isinstance(doc, dict) or doc.get("status") != "success"
-            or not isinstance(doc.get("data"), dict) or doc.get("warnings")
-            or doc.get("error") or doc.get("errorType")):
+    if (
+        not isinstance(doc, dict)
+        or doc.get("status") != "success"
+        or not isinstance(doc.get("data"), dict)
+        or doc.get("warnings")
+        or doc.get("error")
+        or doc.get("errorType")
+    ):
         raise _Unavailable("invalid_response")
     return _rows(doc["data"].get(field))
 
@@ -68,20 +91,29 @@ def _parse(doc: Any, family: str, index: int) -> dict[str, int]:
         if index == 0:
             return _rules(doc)
         return _states(_prometheus(doc, "alerts"), ("firing", "pending"))
-    states = ("active", "suppressed", "unprocessed") if index == 0 else ("active", "pending", "expired")
+    states = (
+        ("active", "suppressed", "unprocessed") if index == 0 else ("active", "pending", "expired")
+    )
     counts = _states(_rows(doc), states, nested=True)
     return counts if index == 0 else {"silences_" + key: value for key, value in counts.items()}
 
 
-def _read(client: ReadOnlyClient, stack: dict[str, Any], cap: str,
-          family: str, index: int) -> dict[str, int]:
+def _read(
+    client: ReadOnlyClient, stack: dict[str, Any], cap: str, family: str, index: int
+) -> dict[str, int]:
     host, tenant, *routes = _ROUTES[family]
     base = stack.get(host)
     try:
         parts = urlsplit(base if isinstance(base, str) else "")
-        valid = (parts.scheme == "https" and parts.hostname and not parts.username
-                 and not parts.password and parts.path in ("", "/")
-                 and not parts.query and not parts.fragment)
+        valid = (
+            parts.scheme == "https"
+            and parts.hostname
+            and not parts.username
+            and not parts.password
+            and parts.path in ("", "/")
+            and not parts.query
+            and not parts.fragment
+        )
     except ValueError:
         valid = False
     if not valid or not stack.get(tenant):
@@ -89,10 +121,15 @@ def _read(client: ReadOnlyClient, stack: dict[str, Any], cap: str,
     if not isinstance(cap, str) or not cap:
         raise _Unavailable("missing_credentials")
     try:
-        response = client.get(base.rstrip("/") + routes[index],
-                              basic=(str(stack[tenant]), cap),
-                              headers={"Accept": "application/json",
-                                       **(LOKI_READ_HEADERS if family == "loki" else {})}, guarded=True)
+        response = client.get(
+            base.rstrip("/") + routes[index],
+            basic=(str(stack[tenant]), cap),
+            headers={
+                "Accept": "application/json",
+                **(LOKI_READ_HEADERS if family == "loki" else {}),
+            },
+            guarded=True,
+        )
     except (DeadlineExceeded, TimeoutError):
         raise _Unavailable("deadline") from None
     except Exception:
@@ -117,18 +154,26 @@ def _family(client: ReadOnlyClient, stack: dict[str, Any], cap: str, family: str
             successes += 1
         except _Unavailable as exc:
             failures.append(exc.args[0])
-    return {"state": "partial" if failures and successes else "unavailable" if failures else "complete",
-            "reason": failures[0] if failures else "none", **result}
+    return {
+        "state": "partial" if failures and successes else "unavailable" if failures else "complete",
+        "reason": failures[0] if failures else "none",
+        **result,
+    }
 
 
-def probe_all(client: ReadOnlyClient, stacks: list[dict[str, Any]], cap: str, *,
-              enabled: bool = False) -> dict:
+def probe_all(
+    client: ReadOnlyClient, stacks: list[dict[str, Any]], cap: str, *, enabled: bool = False
+) -> dict:
     """Left-join reads to fresh inventory; disabled makes zero requests."""
     if not enabled:
         return {}
-    return {"stacks": {str(stack["slug"]): {
-        family: _family(client, stack, cap, family) for family in _ROUTES
-    } for stack in stacks if str(stack.get("status", "")).lower() != "paused"}}
+    return {
+        "stacks": {
+            str(stack["slug"]): {family: _family(client, stack, cap, family) for family in _ROUTES}
+            for stack in stacks
+            if str(stack.get("status", "")).lower() != "paused"
+        }
+    }
 
 
 def composition_inputs(inputs: dict) -> dict:

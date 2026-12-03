@@ -96,8 +96,9 @@ def probe_stack(client: ReadOnlyClient, stack: Mapping[str, Any], token: str) ->
         if not isinstance(raw_batch, list) or not all(isinstance(i, Mapping) for i in raw_batch):
             return unavailable(slug, HTTP_ERROR, "publicDashboards is not a list of objects")
         if body.get("page") != page:
-            return unavailable(slug, TRUNCATED,
-                               f"requested page {page} but response reported {body.get('page')!r}")
+            return unavailable(
+                slug, TRUNCATED, f"requested page {page} but response reported {body.get('page')!r}"
+            )
         batch = [strip(i) for i in raw_batch]
         raw_total = body.get("totalCount")
         if not isinstance(raw_total, int) or isinstance(raw_total, bool) or raw_total < 0:
@@ -106,22 +107,25 @@ def probe_stack(client: ReadOnlyClient, stack: Mapping[str, Any], token: str) ->
         if page == 1:
             total = page_total
         elif page_total != total:
-            return unavailable(slug, TRUNCATED,
-                               f"totalCount changed from {total} to {page_total} on page {page}")
+            return unavailable(
+                slug, TRUNCATED, f"totalCount changed from {total} to {page_total} on page {page}"
+            )
         for item in batch:
             public_uid = str(item.get("uid") or "")
             if not public_uid:
                 return unavailable(slug, HTTP_ERROR, "public dashboard is missing uid")
             if public_uid in seen_uids:
-                return unavailable(slug, TRUNCATED,
-                                   f"public dashboard uid {public_uid!r} was repeated")
+                return unavailable(
+                    slug, TRUNCATED, f"public dashboard uid {public_uid!r} was repeated"
+                )
             seen_uids.add(public_uid)
         items.extend(batch)
         if len(items) >= total or not batch:
             break
     if len(items) != total:
-        return unavailable(slug, TRUNCATED,
-                           f"listed {len(items)} public dashboards but API reported {total}")
+        return unavailable(
+            slug, TRUNCATED, f"listed {len(items)} public dashboards but API reported {total}"
+        )
     rows = [record(i) for i in items][:MAX_DETAIL]
     return {
         "available": True,
@@ -151,8 +155,11 @@ def probe_all(
             continue
         token = str((credentials.get(slug) or {}).get("token") or "")
         if not token:
-            out[slug] = unavailable(slug, NO_CREDENTIAL,
-                                    "no stored token - the daily provisioner has not reached it yet")
+            out[slug] = unavailable(
+                slug,
+                NO_CREDENTIAL,
+                "no stored token - the daily provisioner has not reached it yet",
+            )
             continue
         try:
             out[slug] = probe_stack(client, stack, token)

@@ -3,6 +3,7 @@
 Only this route accepts transient job-top-level grafanaApiKey receipt. This is
 not memory secrecy, universal visibility, or a narrow-credential guarantee.
 """
+
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
@@ -27,9 +28,13 @@ def fetch_ml_jobs(client: ReadOnlyClient, stack: Mapping[str, Any], reader: str)
             return {"available": False, "reason": "unreadable"}
         body = response.json()
         # The witnessed envelope has no pagination or partial-result contract.
-        if (not isinstance(body, dict) or set(body) != {"status", "data"}
-                or body["status"] != "success" or not isinstance(body["data"], list)
-                or len(body["data"]) > MAX_JOBS):
+        if (
+            not isinstance(body, dict)
+            or set(body) != {"status", "data"}
+            or body["status"] != "success"
+            or not isinstance(body["data"], list)
+            or len(body["data"]) > MAX_JOBS
+        ):
             return {"available": False, "reason": "invalid_response"}
         for job in body["data"]:
             if not isinstance(job, dict):
@@ -38,8 +43,7 @@ def fetch_ml_jobs(client: ReadOnlyClient, stack: Mapping[str, Any], reader: str)
             # nested grafanaApiKey, remains rejected by the global structural fence.
             job.pop("grafanaApiKey", None)
         guard_resource(body)
-        if any(not isinstance(job.get("id"), str) or not job["id"].strip()
-               for job in body["data"]):
+        if any(not isinstance(job.get("id"), str) or not job["id"].strip() for job in body["data"]):
             return {"available": False, "reason": "invalid_response"}
         return {"available": True, "job_count": len(body["data"])}
     except UnsafeSchema:
@@ -48,10 +52,16 @@ def fetch_ml_jobs(client: ReadOnlyClient, stack: Mapping[str, Any], reader: str)
         return {"available": False, "reason": "transport_error"}
 
 
-def probe_all(client: ReadOnlyClient, stacks: Sequence[Mapping[str, Any]],
-              credentials: Mapping[str, Mapping[str, Any]], *, concurrency: int = 8,
-              on_error: Callable[[str, str], None] | None = None) -> dict[str, Any]:
+def probe_all(
+    client: ReadOnlyClient,
+    stacks: Sequence[Mapping[str, Any]],
+    credentials: Mapping[str, Mapping[str, Any]],
+    *,
+    concurrency: int = 8,
+    on_error: Callable[[str, str], None] | None = None,
+) -> dict[str, Any]:
     """Left-join credentials onto the fresh inventory, never the reverse."""
+
     def probe(stack):
         slug = str(stack["slug"])
         token = str((credentials.get(slug) or {}).get("token") or "")

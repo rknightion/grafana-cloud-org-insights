@@ -197,8 +197,11 @@ def probe_all(
         record = credentials.get(slug) or {}
         token = str(record.get("token") or "")
         if not token:
-            out[slug] = unavailable(slug, NO_CREDENTIAL,
-                                    "no stored token - the daily provisioner has not reached it yet")
+            out[slug] = unavailable(
+                slug,
+                NO_CREDENTIAL,
+                "no stored token - the daily provisioner has not reached it yet",
+            )
             return
         try:
             out[slug] = probe_stack(client, stack, token, sleep=sleep)

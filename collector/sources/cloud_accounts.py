@@ -1,4 +1,5 @@
 """Count only the approved AWS accounts GET; backend write isolation is unknown."""
+
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 import re
@@ -11,13 +12,18 @@ from collector.sources.stack_catalog import validated_base_url
 MAX_ACCOUNTS = 100_000
 
 
-def fetch_cloud_accounts(client: ReadOnlyClient, stack: Mapping[str, Any], reader: str) -> dict[str, Any]:
+def fetch_cloud_accounts(
+    client: ReadOnlyClient, stack: Mapping[str, Any], reader: str
+) -> dict[str, Any]:
     base, error = validated_base_url(stack)
     if error:
         return {"available": False, "reason": "invalid_url"}
     stack_id = stack.get("id")
-    if (isinstance(stack_id, bool) or not isinstance(stack_id, (int, str))
-            or not re.fullmatch(r"[1-9][0-9]{0,19}", str(stack_id))):
+    if (
+        isinstance(stack_id, bool)
+        or not isinstance(stack_id, (int, str))
+        or not re.fullmatch(r"[1-9][0-9]{0,19}", str(stack_id))
+    ):
         return {"available": False, "reason": "invalid_stack_id"}
     if not reader:
         return {"available": False, "reason": "no_credential"}
@@ -36,8 +42,12 @@ def fetch_cloud_accounts(client: ReadOnlyClient, stack: Mapping[str, Any], reade
         if not isinstance(body["data"], list) or len(body["data"]) > MAX_ACCOUNTS:
             return {"available": False, "reason": "invalid_response"}
         guard_resource(body)
-        if any(not isinstance(account, dict) or not isinstance(account.get("id"), str)
-               or not account["id"].strip() for account in body["data"]):
+        if any(
+            not isinstance(account, dict)
+            or not isinstance(account.get("id"), str)
+            or not account["id"].strip()
+            for account in body["data"]
+        ):
             return {"available": False, "reason": "invalid_response"}
         return {"available": True, "account_count": len(body["data"])}
     except UnsafeSchema:
@@ -46,10 +56,16 @@ def fetch_cloud_accounts(client: ReadOnlyClient, stack: Mapping[str, Any], reade
         return {"available": False, "reason": "transport_error"}
 
 
-def probe_all(client: ReadOnlyClient, stacks: Sequence[Mapping[str, Any]],
-              credentials: Mapping[str, Mapping[str, Any]], *, concurrency: int = 8,
-              on_error: Callable[[str, str], None] | None = None) -> dict[str, Any]:
+def probe_all(
+    client: ReadOnlyClient,
+    stacks: Sequence[Mapping[str, Any]],
+    credentials: Mapping[str, Mapping[str, Any]],
+    *,
+    concurrency: int = 8,
+    on_error: Callable[[str, str], None] | None = None,
+) -> dict[str, Any]:
     """Left-join credentials onto fresh inventory, never account or credential populations."""
+
     def probe(stack):
         slug = str(stack["slug"])
         token = str((credentials.get(slug) or {}).get("token") or "")

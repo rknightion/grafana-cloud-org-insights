@@ -99,8 +99,11 @@ def _yaml_limits(body: bytes, *, labelling: bool = False) -> dict[str, Any]:
     lines = text.splitlines()
     if len(lines) > MAX_CONFIG_LINES:
         raise ValueError("limits line cap")
-    top_level = [line for line in lines if line and not line[0].isspace()
-                 and not line.startswith(("#", "- "))]
+    top_level = [
+        line
+        for line in lines
+        if line and not line[0].isspace() and not line.startswith(("#", "- "))
+    ]
     if (
         not top_level
         or "\t" in text
@@ -174,9 +177,11 @@ def _config_scalar(raw: str) -> Any:
         return {} if value == "{}" else []
     if value in {"true", "false"}:
         return value == "true"
-    if (not value or len(value.encode("utf-8")) > 4096
-            or (value[0] not in "'\"" and
-                (value[0] in "&*!>|%[{" or any(c in value for c in ":#{}[]")))):
+    if (
+        not value
+        or len(value.encode("utf-8")) > 4096
+        or (value[0] not in "'\"" and (value[0] in "&*!>|%[{" or any(c in value for c in ":#{}[]")))
+    ):
         raise ValueError("unsupported config scalar")
     if value.startswith('"'):
         parsed = json.loads(value)
@@ -233,15 +238,17 @@ def _config_block(tokens: list[tuple[int, str]], depth: int = 0) -> Any:
         if not _YAML_KEY.fullmatch(key) or key in result:
             raise ValueError("invalid or duplicate config key")
         end = index + 1
-        while end < len(tokens) and (tokens[end][0] > indent or
-              (tokens[end][0] == indent and tokens[end][1].startswith("- "))):
+        while end < len(tokens) and (
+            tokens[end][0] > indent
+            or (tokens[end][0] == indent and tokens[end][1].startswith("- "))
+        ):
             end += 1
         if raw.strip():
             if end != index + 1:
                 raise ValueError("invalid scalar continuation")
             value = _config_scalar(raw)
         else:
-            value = _config_block(tokens[index + 1:end], depth + 1)
+            value = _config_block(tokens[index + 1 : end], depth + 1)
         result[key] = value
         if len(result) > MAX_CONFIG_ITEMS:
             raise ValueError("config item cap")
@@ -263,12 +270,16 @@ def _labelling_yaml(lines: list[str]) -> dict[str, Any]:
             raise ValueError("duplicate limits key")
         seen.add(key)
         end = index + 1
-        while end < len(lines) and (not lines[end] or lines[end][0].isspace()
-              or lines[end].startswith(("#", "- "))):
+        while end < len(lines) and (
+            not lines[end] or lines[end][0].isspace() or lines[end].startswith(("#", "- "))
+        ):
             end += 1
         if key in LABELLING_FIELDS:
-            tokens = [(len(s) - len(s.lstrip(" ")), s.strip()) for s in lines[index:end]
-                      if s.strip() and not s.lstrip().startswith("#")]
+            tokens = [
+                (len(s) - len(s.lstrip(" ")), s.strip())
+                for s in lines[index:end]
+                if s.strip() and not s.lstrip().startswith("#")
+            ]
             selected.update(_config_block(tokens))
         index = end
     return selected
@@ -282,6 +293,7 @@ def labelling_limits(response: Any) -> dict[str, Any]:
     """
     if len(response.body) > MAX_LIMITS_BYTES:
         raise ValueError("limits byte cap")
+
     def unique_mapping(pairs):
         result = {}
         for key, value in pairs:
@@ -289,6 +301,7 @@ def labelling_limits(response: Any) -> dict[str, Any]:
                 raise ValueError("duplicate limits key")
             result[key] = value
         return result
+
     try:
         body = json.loads(response.body, object_pairs_hook=unique_mapping)
     except json.JSONDecodeError:
@@ -296,10 +309,15 @@ def labelling_limits(response: Any) -> dict[str, Any]:
     if not isinstance(body, dict):
         raise ValueError("limits is not a mapping")
     selected = {key: body[key] for key in LABELLING_FIELDS if key in body}
+
     def names(value):
-        if (not isinstance(value, list) or len(value) > MAX_CONFIG_ITEMS or
-                any(not isinstance(v, str) or not v or len(v.encode("utf-8")) > 4096 for v in value)):
+        if (
+            not isinstance(value, list)
+            or len(value) > MAX_CONFIG_ITEMS
+            or any(not isinstance(v, str) or not v or len(v.encode("utf-8")) > 4096 for v in value)
+        ):
             raise ValueError("invalid config names")
+
     if "discover_service_name" in selected:
         names(selected["discover_service_name"])
     if "discover_log_levels" in selected and type(selected["discover_log_levels"]) is not bool:
@@ -309,7 +327,10 @@ def labelling_limits(response: Any) -> dict[str, Any]:
         if not isinstance(otlp, dict) or set(otlp) - {"resource_attributes"}:
             raise ValueError("unsupported OTLP structure")
         resource = otlp.get("resource_attributes", {})
-        if not isinstance(resource, dict) or set(resource) - {"ignore_defaults", "attributes_config"}:
+        if not isinstance(resource, dict) or set(resource) - {
+            "ignore_defaults",
+            "attributes_config",
+        }:
             raise ValueError("unsupported resource structure")
         if "ignore_defaults" in resource and type(resource["ignore_defaults"]) is not bool:
             raise ValueError("invalid defaults flag")
@@ -317,15 +338,21 @@ def labelling_limits(response: Any) -> dict[str, Any]:
         if not isinstance(configs, list) or len(configs) > MAX_CONFIG_ITEMS:
             raise ValueError("invalid attribute configs")
         for config in configs:
-            if (not isinstance(config, dict) or set(config) - {"action", "attributes", "regex"}
-                    or not isinstance(config.get("action"), str)
-                    or config["action"] not in {"index_label", "structured_metadata", "drop"}
-                    or not ({"attributes", "regex"} & set(config))):
+            if (
+                not isinstance(config, dict)
+                or set(config) - {"action", "attributes", "regex"}
+                or not isinstance(config.get("action"), str)
+                or config["action"] not in {"index_label", "structured_metadata", "drop"}
+                or not ({"attributes", "regex"} & set(config))
+            ):
                 raise ValueError("invalid attribute config")
             if "attributes" in config:
                 names(config["attributes"])
-            if "regex" in config and (not isinstance(config["regex"], str) or not config["regex"]
-                    or len(config["regex"].encode("utf-8")) > 4096):
+            if "regex" in config and (
+                not isinstance(config["regex"], str)
+                or not config["regex"]
+                or len(config["regex"].encode("utf-8")) > 4096
+            ):
                 raise ValueError("invalid attribute regex")
     return selected
 
@@ -354,12 +381,15 @@ def _limits_record(client: ReadOnlyClient, stack: Mapping[str, Any], cap: str) -
     base = stack.get("hlInstanceUrl")
     tenant = stack.get("hlInstanceId")
     if not isinstance(base, str) or not base.strip() or tenant is None or tenant == "":
-        return unavailable(slug, NO_LOKI_INSTANCE, "inventory has no usable Loki endpoint or tenant id")
+        return unavailable(
+            slug, NO_LOKI_INSTANCE, "inventory has no usable Loki endpoint or tenant id"
+        )
     if not cap:
         return unavailable(slug, NO_CREDENTIAL, "no organisation CAP")
     try:
-        response = client.get(f"{base.rstrip('/')}/{LIMITS_PATH}", basic=(str(tenant), cap),
-                              headers=LOKI_READ_HEADERS)
+        response = client.get(
+            f"{base.rstrip('/')}/{LIMITS_PATH}", basic=(str(tenant), cap), headers=LOKI_READ_HEADERS
+        )
     except Exception as exc:  # noqa: BLE001 - one stack must not fail the estate sweep
         return unavailable(slug, TRANSPORT_ERROR, type(exc).__name__)
     if not response.ok:
@@ -384,8 +414,9 @@ def _limits_record(client: ReadOnlyClient, stack: Mapping[str, Any], cap: str) -
     return record
 
 
-def _presence_record(client: ReadOnlyClient, stack: Mapping[str, Any], cap: str, selector: str,
-                     now: float) -> dict[str, Any]:
+def _presence_record(
+    client: ReadOnlyClient, stack: Mapping[str, Any], cap: str, selector: str, now: float
+) -> dict[str, Any]:
     """Count the streams a retention selector matches over the presence window, never their labels.
 
     Exact HTTP 200 only. Label sets are transient: only the distinct-stream count leaves this function.
@@ -394,17 +425,23 @@ def _presence_record(client: ReadOnlyClient, stack: Mapping[str, Any], cap: str,
     base = stack.get("hlInstanceUrl")
     tenant = stack.get("hlInstanceId")
     if not isinstance(base, str) or not base.strip() or tenant is None or tenant == "":
-        return unavailable(slug, NO_LOKI_INSTANCE, "inventory has no usable Loki endpoint or tenant id")
+        return unavailable(
+            slug, NO_LOKI_INSTANCE, "inventory has no usable Loki endpoint or tenant id"
+        )
     if not cap:
         return unavailable(slug, NO_CREDENTIAL, "no organisation CAP")
     end = int(now)
     try:
         response = client.get(
             f"{base.rstrip('/')}/{SERIES_PATH}",
-            params={"match[]": selector, "start": (end - PRESENCE_WINDOW_SECONDS) * 1_000_000_000,
-                    "end": end * 1_000_000_000},
+            params={
+                "match[]": selector,
+                "start": (end - PRESENCE_WINDOW_SECONDS) * 1_000_000_000,
+                "end": end * 1_000_000_000,
+            },
             basic=(str(tenant), cap),
-            headers={"Accept": "application/json", **LOKI_READ_HEADERS})
+            headers={"Accept": "application/json", **LOKI_READ_HEADERS},
+        )
     except Exception as exc:  # noqa: BLE001 - one stack must not fail the estate sweep
         return unavailable(slug, TRANSPORT_ERROR, type(exc).__name__)
     if response.status != 200:
@@ -415,17 +452,28 @@ def _presence_record(client: ReadOnlyClient, stack: Mapping[str, Any], cap: str,
         body = response.json()
     except Exception as exc:  # noqa: BLE001 - malformed JSON is an explicit state
         return unavailable(slug, INVALID_RESPONSE, f"invalid JSON ({type(exc).__name__})")
-    if not isinstance(body, Mapping) or body.get("status") != "success" or not isinstance(
-            body.get("data"), list):
+    if (
+        not isinstance(body, Mapping)
+        or body.get("status") != "success"
+        or not isinstance(body.get("data"), list)
+    ):
         return unavailable(slug, INVALID_RESPONSE, "expected success status and data list")
     streams = set()
     for stream in body["data"]:
-        if (not isinstance(stream, Mapping) or not stream
-                or not all(isinstance(k, str) and isinstance(v, str) for k, v in stream.items())):
+        if (
+            not isinstance(stream, Mapping)
+            or not stream
+            or not all(isinstance(k, str) and isinstance(v, str) for k, v in stream.items())
+        ):
             return unavailable(slug, INVALID_RESPONSE, "series entry is not a label set")
         streams.add(tuple(sorted(stream.items())))
-    return {"available": True, "slug": slug, "state": OK, "streams": len(streams),
-            "window_seconds": PRESENCE_WINDOW_SECONDS}
+    return {
+        "available": True,
+        "slug": slug,
+        "state": OK,
+        "streams": len(streams),
+        "window_seconds": PRESENCE_WINDOW_SECONDS,
+    }
 
 
 def _request_item(item: Mapping[str, Any]) -> dict[str, Any]:
@@ -451,7 +499,9 @@ def _request_item(item: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _requests_record(client: ReadOnlyClient, stack: Mapping[str, Any], token: str) -> dict[str, Any]:
+def _requests_record(
+    client: ReadOnlyClient, stack: Mapping[str, Any], token: str
+) -> dict[str, Any]:
     slug = str(stack.get("slug") or "")
     base = stack.get("url")
     if not isinstance(base, str) or not base.strip():
@@ -471,8 +521,12 @@ def _requests_record(client: ReadOnlyClient, stack: Mapping[str, Any], token: st
     items = body.get("items") if isinstance(body, Mapping) else None
     if not isinstance(items, list) or not all(isinstance(item, Mapping) for item in items):
         return unavailable(slug, INVALID_RESPONSE, "expected items list of objects")
-    return {"available": True, "slug": slug, "state": OK,
-            "items": [_request_item(item) for item in items]}
+    return {
+        "available": True,
+        "slug": slug,
+        "state": OK,
+        "items": [_request_item(item) for item in items],
+    }
 
 
 def probe_stack(

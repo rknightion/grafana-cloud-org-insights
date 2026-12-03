@@ -17,14 +17,22 @@ QUERY_COST_VIEW = "insights_datasource_query_cost"
 
 VIEW_SCHEMAS: dict[str, tuple[tuple[str, str], ...]] = {
     DASHBOARD_VIEW: (
-        (" Stack", "string"), ("Dashboard", "string"), ("Folder", "string"),
-        ("Dashboard uid", "string"), ("State", "string"), ("Views (31d)", "number"),
+        (" Stack", "string"),
+        ("Dashboard", "string"),
+        ("Folder", "string"),
+        ("Dashboard uid", "string"),
+        ("State", "string"),
+        ("Views (31d)", "number"),
         ("Coverage detail", "string"),
     ),
     QUERY_COST_VIEW: (
-        (" Stack", "string"), ("Datasource", "string"), ("Datasource uid", "string"),
-        ("Datasource type", "string"), ("State", "string"),
-        ("Cumulative duration (ms)", "number"), ("Cache hit %", "number"),
+        (" Stack", "string"),
+        ("Datasource", "string"),
+        ("Datasource uid", "string"),
+        ("Datasource type", "string"),
+        ("State", "string"),
+        ("Cumulative duration (ms)", "number"),
+        ("Cache hit %", "number"),
         ("Coverage detail", "string"),
     ),
 }
@@ -41,20 +49,24 @@ def _dashboard_rows(
         if not record.get("available"):
             # The inventory itself is unknown, so there is no dashboard identity to invent. Source
             # coverage rejects an estate-wide failure; a small number of per-stack gaps remain visible.
-            rows.append({
-                " Stack": slug,
-                "Dashboard": "(inventory unavailable)",
-                "Folder": "",
-                "Dashboard uid": "",
-                "State": "unknown",
-                "Views (31d)": None,
-                "Coverage detail": ": ".join(
-                    part for part in (
-                        str(record.get("reason") or "inventory unavailable"),
-                        str(record.get("detail") or ""),
-                    ) if part
-                ),
-            })
+            rows.append(
+                {
+                    " Stack": slug,
+                    "Dashboard": "(inventory unavailable)",
+                    "Folder": "",
+                    "Dashboard uid": "",
+                    "State": "unknown",
+                    "Views (31d)": None,
+                    "Coverage detail": ": ".join(
+                        part
+                        for part in (
+                            str(record.get("reason") or "inventory unavailable"),
+                            str(record.get("detail") or ""),
+                        )
+                        if part
+                    ),
+                }
+            )
             continue
 
         activity_available = bool(record.get("activity_available"))
@@ -64,24 +76,32 @@ def _dashboard_rows(
             if str(item.get("dashboardUid") or "")
         }
         activity_detail = ": ".join(
-            part for part in (
+            part
+            for part in (
                 str(record.get("activity_reason") or ""),
                 str(record.get("activity_detail") or ""),
-            ) if part
+            )
+            if part
         )
         for dashboard in record.get("dashboards") or []:
             uid = str(dashboard.get("uid") or "")
             views = opened.get(uid, 0) if activity_available else None
-            rows.append({
-                " Stack": slug,
-                "Dashboard": str(dashboard.get("title") or "(untitled)"),
-                "Folder": str(dashboard.get("folder") or "(General)"),
-                "Dashboard uid": uid,
-                "State": ("opened" if views else "unopened") if activity_available else "unknown",
-                "Views (31d)": views,
-                "Coverage detail": "" if activity_available else activity_detail,
-            })
-    return sorted(rows, key=lambda row: (row["State"] != "unopened", row[" Stack"], row["Dashboard"]))
+            rows.append(
+                {
+                    " Stack": slug,
+                    "Dashboard": str(dashboard.get("title") or "(untitled)"),
+                    "Folder": str(dashboard.get("folder") or "(General)"),
+                    "Dashboard uid": uid,
+                    "State": ("opened" if views else "unopened")
+                    if activity_available
+                    else "unknown",
+                    "Views (31d)": views,
+                    "Coverage detail": "" if activity_available else activity_detail,
+                }
+            )
+    return sorted(
+        rows, key=lambda row: (row["State"] != "unopened", row[" Stack"], row["Dashboard"])
+    )
 
 
 def _query_cost_rows(
@@ -93,21 +113,25 @@ def _query_cost_rows(
         slug = str(stack.get("slug") or "")
         record = payload.get(slug) or {}
         if not record.get("available"):
-            rows.append({
-                " Stack": slug,
-                "Datasource": "(query cost unavailable)",
-                "Datasource uid": "",
-                "Datasource type": "",
-                "State": "unknown",
-                "Cumulative duration (ms)": None,
-                "Cache hit %": None,
-                "Coverage detail": ": ".join(
-                    part for part in (
-                        str(record.get("reason") or "query cost unavailable"),
-                        str(record.get("detail") or ""),
-                    ) if part
-                ),
-            })
+            rows.append(
+                {
+                    " Stack": slug,
+                    "Datasource": "(query cost unavailable)",
+                    "Datasource uid": "",
+                    "Datasource type": "",
+                    "State": "unknown",
+                    "Cumulative duration (ms)": None,
+                    "Cache hit %": None,
+                    "Coverage detail": ": ".join(
+                        part
+                        for part in (
+                            str(record.get("reason") or "query cost unavailable"),
+                            str(record.get("detail") or ""),
+                        )
+                        if part
+                    ),
+                }
+            )
             continue
         by_uid = {
             str(item.get("uid") or ""): item
@@ -118,18 +142,20 @@ def _query_cost_rows(
             uid = str(cost.get("datasourceUid") or "")
             datasource = by_uid.get(uid) or {}
             ratio = cost.get("cache_hit_ratio")
-            rows.append({
-                " Stack": slug,
-                "Datasource": str(datasource.get("name") or "(unresolved uid)"),
-                "Datasource uid": uid,
-                "Datasource type": str(
-                    datasource.get("type") or cost.get("datasourceType") or "(unknown)"
-                ),
-                "State": "measured",
-                "Cumulative duration (ms)": int(cost.get("cost_ms") or 0),
-                "Cache hit %": None if ratio is None else round(float(ratio) * 100, 1),
-                "Coverage detail": "",
-            })
+            rows.append(
+                {
+                    " Stack": slug,
+                    "Datasource": str(datasource.get("name") or "(unresolved uid)"),
+                    "Datasource uid": uid,
+                    "Datasource type": str(
+                        datasource.get("type") or cost.get("datasourceType") or "(unknown)"
+                    ),
+                    "State": "measured",
+                    "Cumulative duration (ms)": int(cost.get("cost_ms") or 0),
+                    "Cache hit %": None if ratio is None else round(float(ratio) * 100, 1),
+                    "Coverage detail": "",
+                }
+            )
     return sorted(
         rows,
         key=lambda row: (

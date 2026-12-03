@@ -222,10 +222,20 @@ def role_record(role: Mapping[str, Any]) -> dict[str, Any]:
 
 def token_record(token: Mapping[str, Any]) -> dict[str, Any]:
     """Documented token metadata only  -  never the token key or another secret-bearing field."""
-    return {key: token.get(key) for key in (
-        "id", "name", "role", "created", "expiration", "secondsUntilExpiration", "hasExpired",
-        "lastUsedAt",
-    ) if key in token}
+    return {
+        key: token.get(key)
+        for key in (
+            "id",
+            "name",
+            "role",
+            "created",
+            "expiration",
+            "secondsUntilExpiration",
+            "hasExpired",
+            "lastUsedAt",
+        )
+        if key in token
+    }
 
 
 def _state(resp: Any, required_action: str) -> tuple[str, str | None]:
@@ -238,8 +248,13 @@ def _state(resp: Any, required_action: str) -> tuple[str, str | None]:
     return OK, None
 
 
-def enrich(client: ReadOnlyClient, base_url: str, token: str, raw: Mapping[str, Any],
-           account: dict[str, Any]) -> None:
+def enrich(
+    client: ReadOnlyClient,
+    base_url: str,
+    token: str,
+    raw: Mapping[str, Any],
+    account: dict[str, Any],
+) -> None:
     """Add role identity and token hygiene for a customer-created account.
 
     Grafana's `extsvc-*` accounts are app-managed and dominate the inventory, so enriching them would
@@ -252,8 +267,11 @@ def enrich(client: ReadOnlyClient, base_url: str, token: str, raw: Mapping[str, 
         return
 
     try:
-        resp = client.get(base_url + ROLES_PATH.format(account_id=account_id),
-                          params={"includeHidden": "true"}, bearer=token)
+        resp = client.get(
+            base_url + ROLES_PATH.format(account_id=account_id),
+            params={"includeHidden": "true"},
+            bearer=token,
+        )
         state, detail = _state(resp, "users.roles:read")
         account["roles_state"] = state
         if detail:
@@ -261,10 +279,7 @@ def enrich(client: ReadOnlyClient, base_url: str, token: str, raw: Mapping[str, 
         else:
             body = resp.json()
         if not detail and isinstance(body, list):
-            assigned_roles = [
-                role_record(r) for r in body
-                if isinstance(r, Mapping)
-            ]
+            assigned_roles = [role_record(r) for r in body if isinstance(r, Mapping)]
             account["assigned_roles_total"] = len(assigned_roles)
             account["assigned_roles"] = assigned_roles[:MAX_ASSIGNED_ROLES_PER_ACCOUNT]
             if len(assigned_roles) > MAX_ASSIGNED_ROLES_PER_ACCOUNT:
@@ -317,8 +332,7 @@ def probe_stack(client: ReadOnlyClient, stack: Mapping[str, Any], token: str) ->
     """Every service account on one stack, or the reason there are none to report."""
     base_url = _base_url(stack)
     if base_url is None:
-        return {"state": INVALID_URL, "accounts": [],
-                "detail": "inventory url missing or invalid"}
+        return {"state": INVALID_URL, "accounts": [], "detail": "inventory url missing or invalid"}
     if not token:
         return {"state": NO_CREDENTIAL, "accounts": []}
 
@@ -326,53 +340,89 @@ def probe_stack(client: ReadOnlyClient, stack: Mapping[str, Any], token: str) ->
     total: int | None = None
     for page in range(1, MAX_PAGES + 1):
         try:
-            resp = client.get(base_url + SEARCH_PATH, params={"perpage": PER_PAGE, "page": page},
-                              bearer=token)
+            resp = client.get(
+                base_url + SEARCH_PATH, params={"perpage": PER_PAGE, "page": page}, bearer=token
+            )
         except Exception as exc:  # noqa: BLE001 - the reason string is the whole point
             return {"state": TRANSPORT_ERROR, "accounts": [], "detail": type(exc).__name__}
         if resp.status == 401:
             return {"state": UNAUTHORISED, "accounts": [], "detail": "token refused"}
         if resp.status == 403:
-            return {"state": FORBIDDEN, "accounts": [],
-                    "detail": "serviceaccounts:read missing from the role"}
+            return {
+                "state": FORBIDDEN,
+                "accounts": [],
+                "detail": "serviceaccounts:read missing from the role",
+            }
         if not resp.ok:
             return {"state": HTTP_ERROR, "accounts": [], "detail": f"HTTP {resp.status}"}
 
         try:
             body = resp.json()
         except Exception as exc:  # noqa: BLE001 - malformed JSON is an unreadable inventory
-            return {"state": HTTP_ERROR, "accounts": [],
-                    "detail": f"invalid JSON: {type(exc).__name__}"}
+            return {
+                "state": HTTP_ERROR,
+                "accounts": [],
+                "detail": f"invalid JSON: {type(exc).__name__}",
+            }
         if not isinstance(body, Mapping):
-            return {"state": HTTP_ERROR, "accounts": [],
-                    "detail": "HTTP 200 response was not an object"}
+            return {
+                "state": HTTP_ERROR,
+                "accounts": [],
+                "detail": "HTTP 200 response was not an object",
+            }
         batch = body.get("serviceAccounts")
         page_total = body.get("totalCount")
-        if not isinstance(batch, list) or not isinstance(page_total, int) or isinstance(page_total, bool):
-            return {"state": HTTP_ERROR, "accounts": [],
-                    "detail": "HTTP 200 response lacked list serviceAccounts or integer totalCount"}
+        if (
+            not isinstance(batch, list)
+            or not isinstance(page_total, int)
+            or isinstance(page_total, bool)
+        ):
+            return {
+                "state": HTTP_ERROR,
+                "accounts": [],
+                "detail": "HTTP 200 response lacked list serviceAccounts or integer totalCount",
+            }
         if any(not isinstance(a, Mapping) for a in batch):
-            return {"state": HTTP_ERROR, "accounts": [],
-                    "detail": "serviceAccounts contained a non-object record"}
+            return {
+                "state": HTTP_ERROR,
+                "accounts": [],
+                "detail": "serviceAccounts contained a non-object record",
+            }
         if total is None:
             total = page_total
         elif page_total != total:
-            return {"state": TRUNCATED, "accounts": [], "total": page_total,
-                    "detail": f"totalCount changed from {total} to {page_total} during pagination"}
+            return {
+                "state": TRUNCATED,
+                "accounts": [],
+                "total": page_total,
+                "detail": f"totalCount changed from {total} to {page_total} during pagination",
+            }
         if len(raw_accounts) + len(batch) > total:
-            return {"state": HTTP_ERROR, "accounts": [], "total": total,
-                    "detail": f"listed more than totalCount {total}"}
+            return {
+                "state": HTTP_ERROR,
+                "accounts": [],
+                "total": total,
+                "detail": f"listed more than totalCount {total}",
+            }
         raw_accounts.extend(batch)
         if len(raw_accounts) >= (total or 0):
             break
         if not batch:
-            return {"state": TRUNCATED, "accounts": [], "total": total,
-                    "detail": f"empty page {page} with {len(raw_accounts)} of {total}"}
+            return {
+                "state": TRUNCATED,
+                "accounts": [],
+                "total": total,
+                "detail": f"empty page {page} with {len(raw_accounts)} of {total}",
+            }
     else:
         # Ran out of pages with rows still outstanding. Say so rather than publishing a short list:
         # an undercount reads as good hygiene.
-        return {"state": TRUNCATED, "accounts": [], "total": total,
-                "detail": f"stopped at {MAX_PAGES} pages with {len(raw_accounts)} of {total}"}
+        return {
+            "state": TRUNCATED,
+            "accounts": [],
+            "total": total,
+            "detail": f"stopped at {MAX_PAGES} pages with {len(raw_accounts)} of {total}",
+        }
 
     accounts = []
     for raw in raw_accounts:
@@ -406,7 +456,9 @@ def probe_all(
         token = str((credentials.get(slug) or {}).get("token") or "")
         result = probe_stack(client, stack, token)
         if result["state"] not in (OK, NO_CREDENTIAL) and on_error:
-            on_error(slug, f"service accounts: {result['state']} {result.get('detail', '')}".strip())
+            on_error(
+                slug, f"service accounts: {result['state']} {result.get('detail', '')}".strip()
+            )
         out[slug] = result
 
     # Parallelise by stack only. Each stack is a different host; the account enrich calls inside one

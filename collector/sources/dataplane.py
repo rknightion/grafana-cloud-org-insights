@@ -42,11 +42,13 @@ AUTH_FIELD = {
     "fleet": "id",
 }
 
-CONNECT_RPC_READ_ROUTES = frozenset({
-    "/collector.v1.CollectorService/ListCollectors",
-    "/pipeline.v1.PipelineService/ListPipelines",
-    "/querier.v1.QuerierService/LabelValues",
-})
+CONNECT_RPC_READ_ROUTES = frozenset(
+    {
+        "/collector.v1.CollectorService/ListCollectors",
+        "/pipeline.v1.PipelineService/ListPipelines",
+        "/querier.v1.QuerierService/LabelValues",
+    }
+)
 
 AUTO_APPLY_ENABLED = "enabled"
 AUTO_APPLY_ABSENT = "absent"
@@ -87,9 +89,13 @@ def _connect_rpc(
     """
     parsed = urllib.parse.urlsplit(url)
     if (
-        parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username is not None
         or parsed.password is not None
-        or "?" in url or "#" in url or "%" in parsed.path
+        or "?" in url
+        or "#" in url
+        or "%" in parsed.path
         or not any(parsed.path.endswith(route) for route in CONNECT_RPC_READ_ROUTES)
     ):
         raise ValueError(f"refusing unapproved Connect-RPC call: {url}")
@@ -98,6 +104,7 @@ def _connect_rpc(
     req = urllib.request.Request(url, data=data, method="POST")
     req.add_header("Authorization", f"Basic {token}")
     req.add_header("Content-Type", "application/json")
+
     def read():
         try:
             opener = urllib.request.build_opener(_ConnectRpcNoRedirect())
@@ -109,7 +116,9 @@ def _connect_rpc(
     return bounded_call(read, timeout)
 
 
-def cardinality(client: ReadOnlyClient, stack: dict[str, Any], cap: str, limit: int = 20) -> dict[str, Any]:
+def cardinality(
+    client: ReadOnlyClient, stack: dict[str, Any], cap: str, limit: int = 20
+) -> dict[str, Any]:
     """Mimir cardinality  -  the most actionable cost lever, and it needs no service account."""
     base = stack.get("hmInstancePromUrl")
     if not base:
@@ -129,7 +138,8 @@ def cardinality(client: ReadOnlyClient, stack: dict[str, Any], cap: str, limit: 
         "label_values_count_total": body.get("label_values_count_total"),
         # Offender NAMES are unbounded, so they go to Loki/S3 and never become a metric label (§5.3).
         "top_labels": [
-            {"label": c.get("label_name"), "values": c.get("label_values_count")} for c in top[:limit]
+            {"label": c.get("label_name"), "values": c.get("label_values_count")}
+            for c in top[:limit]
         ],
     }
 
@@ -180,7 +190,9 @@ def summarise_recommendations(rec_list: list[dict[str, Any]]) -> dict[str, Any]:
     total overstates what anyone can action this week.
     """
     under = after = remediable = remediable_unused = 0
-    pending = records_with_counts = savings_bearing = unknown_actions = invalid_metric_identities = 0
+    pending = records_with_counts = savings_bearing = unknown_actions = (
+        invalid_metric_identities
+    ) = 0
     duplicate_metric_identities = invalid_series_counts = invalid_usage_counts = 0
     actions: dict[str, int] = {}
     sample: list[dict[str, Any]] = []
@@ -225,22 +237,29 @@ def summarise_recommendations(rec_list: list[dict[str, Any]]) -> dict[str, Any]:
         after += rec_c
         delta = max(0, cur - rec_c)
         remediable += delta
-        usage_counts = tuple(_series_count(r.get(field) or 0) for field in (
-            "usages_in_rules", "usages_in_queries", "usages_in_dashboards",
-        ))
+        usage_counts = tuple(
+            _series_count(r.get(field) or 0)
+            for field in (
+                "usages_in_rules",
+                "usages_in_queries",
+                "usages_in_dashboards",
+            )
+        )
         if any(value is None for value in usage_counts):
             invalid_usage_counts += 1
             continue
         used = sum(value for value in usage_counts if value is not None)
         if not used:
             remediable_unused += delta
-        sample.append({
-            "metric": metric,
-            "current_series": cur,
-            "recommended_series": rec_c,
-            "remediable_series": delta,
-            "used_in": used,
-        })
+        sample.append(
+            {
+                "metric": metric,
+                "current_series": cur,
+                "recommended_series": rec_c,
+                "remediable_series": delta,
+                "used_in": used,
+            }
+        )
 
     sample.sort(key=lambda x: -x["remediable_series"])
     missing_savings_counts = savings_bearing - records_with_counts
@@ -265,12 +284,15 @@ def summarise_recommendations(rec_list: list[dict[str, Any]]) -> dict[str, Any]:
         "recommendation_records_invalid_series_counts": invalid_series_counts,
         "recommendation_records_invalid_usage_counts": invalid_usage_counts,
         "recommendation_records_unknown_action": unknown_actions,
-        "series_counts_complete": not unknown_actions and not missing_savings_counts
+        "series_counts_complete": not unknown_actions
+        and not missing_savings_counts
         and not invalid_savings_payload,
         # Compatibility field for older scan readers. It is deliberately false for an unknown action
         # or any savings-bearing record without marginal counts; count-less keep/remove rows are a
         # documented verbose shape and do not make the payload incomplete.
-        "verbose": bool(rec_list) and not unknown_actions and not missing_savings_counts
+        "verbose": bool(rec_list)
+        and not unknown_actions
+        and not missing_savings_counts
         and not invalid_savings_payload,
         "actions": actions,
         "series_under_recommendation": under,
@@ -315,7 +337,9 @@ def _auto_apply_config(
     return {"auto_apply_state": state, "auto_apply": auto_apply}
 
 
-def _default_adaptive_metrics(client: ReadOnlyClient, stack: dict[str, Any], cap: str) -> dict[str, Any]:
+def _default_adaptive_metrics(
+    client: ReadOnlyClient, stack: dict[str, Any], cap: str
+) -> dict[str, Any]:
     """Applied aggregation rules vs waiting recommendations = the unrealised saving."""
     unknown_rules = {"rules_available": False, "rules_applied": None, "adopted": None}
     base = stack.get("hmInstancePromUrl")
@@ -343,15 +367,23 @@ def _default_adaptive_metrics(client: ReadOnlyClient, stack: dict[str, Any], cap
     try:
         raw_recommendations = recs.json() if recs.ok else None
     except (TypeError, ValueError):
-        return {"available": False, "recommendations_available": False,
-                "series_counts_complete": False, "reason": "invalid_json",
-                "rules_available": rules_available,
-                "rules_applied": len(rule_list) if rules_available else None,
-                "adopted": bool(rule_list) if rules_available else None}
+        return {
+            "available": False,
+            "recommendations_available": False,
+            "series_counts_complete": False,
+            "reason": "invalid_json",
+            "rules_available": rules_available,
+            "rules_applied": len(rule_list) if rules_available else None,
+            "adopted": bool(rule_list) if rules_available else None,
+        }
     recommendations_available = recs.ok and isinstance(raw_recommendations, list)
     if not rules_available and not recommendations_available:
-        return {"available": False, "recommendations_available": False,
-                "series_counts_complete": False, **unknown_rules}
+        return {
+            "available": False,
+            "recommendations_available": False,
+            "series_counts_complete": False,
+            **unknown_rules,
+        }
     rec_list = raw_recommendations if recommendations_available else []
     summary = summarise_recommendations(rec_list)
     if not recommendations_available:
@@ -373,12 +405,16 @@ def _default_adaptive_metrics(client: ReadOnlyClient, stack: dict[str, Any], cap
 def adaptive_metrics(client: ReadOnlyClient, stack: dict[str, Any], cap: str) -> dict[str, Any]:
     """Discovery fences default-only counts; no segmented output-additivity claim is made."""
     base = stack.get("hmInstancePromUrl")
-    discovery = {"segment_coverage_state": "unknown", "segments_discovered": None,
-                 "segment_coverage_reason": "unreadable"}
+    discovery = {
+        "segment_coverage_state": "unknown",
+        "segments_discovered": None,
+        "segment_coverage_reason": "unreadable",
+    }
     if base:
         try:
-            response = client.get(f"{base}/aggregations/rules/segments",
-                                  basic=auth_for(stack, "metrics", cap))
+            response = client.get(
+                f"{base}/aggregations/rules/segments", basic=auth_for(stack, "metrics", cap)
+            )
             # Partial enumeration cannot establish the absence of segments.
             if response.status == 200:
                 segments = response.json()
@@ -391,8 +427,12 @@ def adaptive_metrics(client: ReadOnlyClient, stack: dict[str, Any], cap: str) ->
                             valid = False
                             break
                         sid = segment.get("id")
-                        if (not isinstance(sid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", sid)
-                                or sid in ids or not isinstance(segment.get("fallback_to_default"), bool)):
+                        if (
+                            not isinstance(sid, str)
+                            or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", sid)
+                            or sid in ids
+                            or not isinstance(segment.get("fallback_to_default"), bool)
+                        ):
                             valid = False
                             break
                         ids.add(sid)
@@ -412,10 +452,17 @@ def adaptive_metrics(client: ReadOnlyClient, stack: dict[str, Any], cap: str) ->
         # available continues to describe HTTP/payload availability, not whole-stack eligibility.
         # series_counts_complete still describes the independently validated DEFAULT row counts.
         out.update({"rules_available": False, "rules_applied": None, "adopted": None})
-        for key in ("recommendations_pending", "recommendation_records_total",
-                    "recommendation_records_savings_bearing", "recommendation_records_with_series_counts",
-                    "recommendation_records_missing_series_counts", "series_under_recommendation",
-                    "series_after_recommendation", "remediable_series", "remediable_series_unused"):
+        for key in (
+            "recommendations_pending",
+            "recommendation_records_total",
+            "recommendation_records_savings_bearing",
+            "recommendation_records_with_series_counts",
+            "recommendation_records_missing_series_counts",
+            "series_under_recommendation",
+            "series_after_recommendation",
+            "remediable_series",
+            "remediable_series_unused",
+        ):
             if key in out:
                 out[key] = None
         out["sample_recommendations"] = []
@@ -441,7 +488,9 @@ def fleet(stack: dict[str, Any], cap: str) -> dict[str, Any]:
         "pipelines": len(plist),
         # Pillar E: FM provisioned and enabled but nothing registered is a silent dead end.
         "provisioned_but_empty": bool(plist) and not clist,
-        "collector_versions": sorted({c.get("attributes", {}).get("collector.version", "?") for c in clist}),
+        "collector_versions": sorted(
+            {c.get("attributes", {}).get("collector.version", "?") for c in clist}
+        ),
     }
 
 

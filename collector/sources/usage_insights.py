@@ -74,7 +74,14 @@ SURFACE_SOURCE_MAP: Mapping[str, str] = {
     "grafana-k8s-app": "kubernetes",
 }
 SURFACE_VALUES = (
-    "dashboard", "explore", "app_scenes", "assistant", "app", "kubernetes", "unknown", "other",
+    "dashboard",
+    "explore",
+    "app_scenes",
+    "assistant",
+    "app",
+    "kubernetes",
+    "unknown",
+    "other",
 )
 
 
@@ -88,9 +95,7 @@ def surface_for_source(source: str) -> str:
 _SURFACE_KNOWN_PATTERN = (
     "^(dashboard|explore|scenes|grafana-assistant-app|app|grafana-k8s-app|unknown)?$"
 )
-_SURFACE_DIRECT_PATTERN = (
-    "^(dashboard|explore|scenes|grafana-assistant-app|app|grafana-k8s-app)$"
-)
+_SURFACE_DIRECT_PATTERN = "^(dashboard|explore|scenes|grafana-assistant-app|app|grafana-k8s-app)$"
 _SURFACE_MAPPED_PATTERN = (
     "^(dashboard|explore|scenes|grafana-assistant-app|app|grafana-k8s-app|unknown)$"
 )
@@ -150,38 +155,67 @@ _REQ = '%(sel)s | eventName="data-request"'
 # their raw source values have been selected, so one person using two unknown plugins is still one user
 # in `other`.
 _SURFACE_SOURCE_REQUESTS = (
-    "sum by (source) (count_over_time(" + _REQ + ' | source=~"' + _SURFACE_KNOWN_PATTERN
-    + '" [' + WINDOW + "]))"
+    "sum by (source) (count_over_time("
+    + _REQ
+    + ' | source=~"'
+    + _SURFACE_KNOWN_PATTERN
+    + '" ['
+    + WINDOW
+    + "]))"
 )
 _SURFACE_USER_ID_REQUESTS = (
-    "sum by (source) (count_over_time(" + _REQ + ' | source=~"' + _SURFACE_KNOWN_PATTERN
-    + '" | userId!="" [' + WINDOW + "]))"
+    "sum by (source) (count_over_time("
+    + _REQ
+    + ' | source=~"'
+    + _SURFACE_KNOWN_PATTERN
+    + '" | userId!="" ['
+    + WINDOW
+    + "]))"
 )
 _SURFACE_USERS = (
     "count by (source) (sum by (source, userId) (count_over_time("
-    + _REQ + ' | source=~"' + _SURFACE_DIRECT_PATTERN
-    + '" | userId!="-1" | userId!="" [' + WINDOW + "])))"
+    + _REQ
+    + ' | source=~"'
+    + _SURFACE_DIRECT_PATTERN
+    + '" | userId!="-1" | userId!="" ['
+    + WINDOW
+    + "])))"
 )
 _SURFACE_UNKNOWN_USERS = (
     "count(sum by (userId) (count_over_time("
-    + _REQ + ' | source=~"^(unknown)?$" | userId!="-1" | userId!="" [' + WINDOW + "])))"
+    + _REQ
+    + ' | source=~"^(unknown)?$" | userId!="-1" | userId!="" ['
+    + WINDOW
+    + "])))"
 )
 _SURFACE_OTHER_USERS = (
     "count(sum by (userId) (count_over_time("
-    + _REQ + ' | source!="" | source!~"' + _SURFACE_MAPPED_PATTERN
-    + '" | userId!="-1" | userId!="" [' + WINDOW + "])))"
+    + _REQ
+    + ' | source!="" | source!~"'
+    + _SURFACE_MAPPED_PATTERN
+    + '" | userId!="-1" | userId!="" ['
+    + WINDOW
+    + "])))"
 )
 _SURFACE_FALLBACK_USERS = (
-    'label_replace((' + _SURFACE_UNKNOWN_USERS
+    "label_replace(("
+    + _SURFACE_UNKNOWN_USERS
     + '), "surface", "unknown", "userId", ".*")'
     + " or "
-    + 'label_replace((' + _SURFACE_OTHER_USERS
+    + "label_replace(("
+    + _SURFACE_OTHER_USERS
     + '), "surface", "other", "userId", ".*")'
 )
 _SURFACE_UNMAPPED_SOURCES = (
-    "topk(" + str(TOP_UNMAPPED_SOURCES) + ", sum by (source) (count_over_time("
-    + _REQ + ' | source!="" | source!~"' + _SURFACE_MAPPED_PATTERN
-    + '" [' + WINDOW + "])))"
+    "topk("
+    + str(TOP_UNMAPPED_SOURCES)
+    + ", sum by (source) (count_over_time("
+    + _REQ
+    + ' | source!="" | source!~"'
+    + _SURFACE_MAPPED_PATTERN
+    + '" ['
+    + WINDOW
+    + "])))"
 )
 
 # Every figure, as a LogQL metric expression TEMPLATE. `%(sel)s` is substituted with the per-stack
@@ -193,50 +227,81 @@ SCALARS: Mapping[str, str] = {
     # every anonymously-read tenant while presenting the result as people.
     "viewers": (
         "count(sum by (userId) (count_over_time("
-        + _VIEW + ' | userId!="-1" | userId!="" [' + WINDOW + "])))"
+        + _VIEW
+        + ' | userId!="-1" | userId!="" ['
+        + WINDOW
+        + "])))"
     ),
-    "dashboards_viewed": "count(sum by (dashboardUid) (count_over_time(" + _VIEW + " [" + WINDOW + "])))",
-    "public_events": 'sum(count_over_time(' + _VIEW + ' | publicDashboardUid!="" [' + WINDOW + ']))',
+    "dashboards_viewed": "count(sum by (dashboardUid) (count_over_time("
+    + _VIEW
+    + " ["
+    + WINDOW
+    + "])))",
+    "public_events": "sum(count_over_time("
+    + _VIEW
+    + ' | publicDashboardUid!="" ['
+    + WINDOW
+    + "]))",
     # This scalar is the complete per-stack count of public dashboards OBSERVED IN USE. The separately
     # bounded `public_dashboards` breakdown is only the named top-ten activity detail. Neither is the
     # configured compliance inventory; `sources.public_dashboards` owns that question.
     "public_dashboards_distinct": (
         "count(sum by (publicDashboardUid) (count_over_time("
-        + _VIEW + ' | publicDashboardUid!="" [' + WINDOW + "])))"
+        + _VIEW
+        + ' | publicDashboardUid!="" ['
+        + WINDOW
+        + "])))"
     ),
-    "anonymous_views": 'sum(count_over_time(' + _VIEW + ' | userId="-1" [' + WINDOW + ']))',
+    "anonymous_views": "sum(count_over_time(" + _VIEW + ' | userId="-1" [' + WINDOW + "]))",
     "requests": "sum(count_over_time(" + _REQ + " [" + WINDOW + "]))",
     # The open-ended `other` source group cannot return raw source values without an unbounded result.
     # Count its identity-bearing events as one scalar, then map availability to the closed `other` enum.
     "surface_other_user_id_requests": (
-        "sum(count_over_time(" + _REQ + ' | source!="" | source!~"'
-        + _SURFACE_MAPPED_PATTERN + '" | userId!="" [' + WINDOW + "]))"
+        "sum(count_over_time("
+        + _REQ
+        + ' | source!="" | source!~"'
+        + _SURFACE_MAPPED_PATTERN
+        + '" | userId!="" ['
+        + WINDOW
+        + "]))"
     ),
-    "request_errors": 'sum(count_over_time(' + _REQ + ' | error!="" [' + WINDOW + ']))',
+    "request_errors": "sum(count_over_time(" + _REQ + ' | error!="" [' + WINDOW + "]))",
     "queries_total": "sum(sum_over_time(" + _REQ + " | unwrap totalQueries [" + WINDOW + "]))",
     "queries_cached": "sum(sum_over_time(" + _REQ + " | unwrap cachedQueries [" + WINDOW + "]))",
     "panel_identity_requests": (
-        "sum(count_over_time(" + _REQ
-        + ' | dashboardUid!="" | panelId!="" [' + WINDOW + "]))"
+        "sum(count_over_time(" + _REQ + ' | dashboardUid!="" | panelId!="" [' + WINDOW + "]))"
     ),
     "panels_queried": (
         "count(sum by (dashboardUid, panelId) (count_over_time("
-        + _REQ + ' | dashboardUid!="" | panelId!="" [' + WINDOW + "])))"
+        + _REQ
+        + ' | dashboardUid!="" | panelId!="" ['
+        + WINDOW
+        + "])))"
     ),
-    "datasources_queried": "count(sum by (datasourceType) (count_over_time(" + _REQ + " [" + WINDOW + "])))",
+    "datasources_queried": "count(sum by (datasourceType) (count_over_time("
+    + _REQ
+    + " ["
+    + WINDOW
+    + "])))",
     "query_mix_datasource_types_requests": (
         "sum(count_over_time(" + _REQ + ' | datasourceType!="" [' + WINDOW + "]))"
     ),
     "query_mix_datasource_types_distinct": (
         "count(sum by (datasourceType) (count_over_time("
-        + _REQ + ' | datasourceType!="" [' + WINDOW + "])))"
+        + _REQ
+        + ' | datasourceType!="" ['
+        + WINDOW
+        + "])))"
     ),
     "query_mix_panel_plugins_requests": (
         "sum(count_over_time(" + _REQ + ' | panelPluginId!="" [' + WINDOW + "]))"
     ),
     "query_mix_panel_plugins_distinct": (
         "count(sum by (panelPluginId) (count_over_time("
-        + _REQ + ' | panelPluginId!="" [' + WINDOW + "])))"
+        + _REQ
+        + ' | panelPluginId!="" ['
+        + WINDOW
+        + "])))"
     ),
 }
 
@@ -249,8 +314,10 @@ BREAKDOWNS: Mapping[str, tuple[str, tuple[str, ...]]] = {
         ("dashboardUid", "dashboardName", "folderName"),
     ),
     "public_dashboards": (
-        "topk(" + str(TOP_DASHBOARDS) + ", sum by (publicDashboardUid, dashboardUid, dashboardName) "
-        '(count_over_time(' + _VIEW + ' | publicDashboardUid!="" [' + WINDOW + '])))',
+        "topk("
+        + str(TOP_DASHBOARDS)
+        + ", sum by (publicDashboardUid, dashboardUid, dashboardName) "
+        "(count_over_time(" + _VIEW + ' | publicDashboardUid!="" [' + WINDOW + "])))",
         ("publicDashboardUid", "dashboardUid", "dashboardName"),
     ),
     "datasource_types": (
@@ -258,23 +325,35 @@ BREAKDOWNS: Mapping[str, tuple[str, tuple[str, ...]]] = {
         ("datasourceType",),
     ),
     "query_mix_datasource_types": (
-        "topk(" + str(TOP_QUERY_MIX) + ", sum by (datasourceType) (count_over_time("
-        + _REQ + ' | datasourceType!="" [' + WINDOW + "])))",
+        "topk("
+        + str(TOP_QUERY_MIX)
+        + ", sum by (datasourceType) (count_over_time("
+        + _REQ
+        + ' | datasourceType!="" ['
+        + WINDOW
+        + "])))",
         ("datasourceType",),
     ),
     "query_mix_panel_plugins": (
-        "topk(" + str(TOP_QUERY_MIX) + ", sum by (panelPluginId) (count_over_time("
-        + _REQ + ' | panelPluginId!="" [' + WINDOW + "])))",
+        "topk("
+        + str(TOP_QUERY_MIX)
+        + ", sum by (panelPluginId) (count_over_time("
+        + _REQ
+        + ' | panelPluginId!="" ['
+        + WINDOW
+        + "])))",
         ("panelPluginId",),
     ),
     "datasource_duration_ms": (
         "sum by (datasourceType) (sum_over_time("
-        + _REQ + ' | duration!="" | unwrap duration | __error__="" [' + WINDOW + "]))",
+        + _REQ
+        + ' | duration!="" | unwrap duration | __error__="" ['
+        + WINDOW
+        + "]))",
         ("datasourceType",),
     ),
     "datasource_errors": (
-        "sum by (datasourceType) (count_over_time("
-        + _REQ + ' | error!="" [' + WINDOW + "]))",
+        "sum by (datasourceType) (count_over_time(" + _REQ + ' | error!="" [' + WINDOW + "]))",
         ("datasourceType",),
     ),
     "surface_source_requests": (_SURFACE_SOURCE_REQUESTS, ("source",)),
@@ -288,42 +367,59 @@ BREAKDOWNS: Mapping[str, tuple[str, tuple[str, ...]]] = {
 # returns one bounded-by-inventory identity and count per dashboard that was actually opened.
 DASHBOARD_ACTIVITY_QUERY = (
     "sum by (dashboardUid) (count_over_time("
-    + _VIEW + ' | dashboardUid!="" [' + ACTIVITY_WINDOW + "]))"
+    + _VIEW
+    + ' | dashboardUid!="" ['
+    + ACTIVITY_WINDOW
+    + "]))"
 )
 
 _DS_COST = (
-    "topk(" + str(TOP_DATASOURCES)
+    "topk("
+    + str(TOP_DATASOURCES)
     + ", sum by (datasourceUid, datasourceType) (sum_over_time("
     + _REQ
     + ' | datasourceUid!="" | duration!="" | unwrap duration | __error__="" ['
-    + WINDOW + "])))"
+    + WINDOW
+    + "])))"
 )
 _DS_TOTAL = (
     "sum by (datasourceUid, datasourceType) (sum_over_time("
     + _REQ
     + ' | datasourceUid!="" | totalQueries!="" | unwrap totalQueries | __error__="" ['
-    + WINDOW + "]))"
+    + WINDOW
+    + "]))"
 )
 _DS_CACHED = (
     "sum by (datasourceUid, datasourceType) (sum_over_time("
     + _REQ
     + ' | datasourceUid!="" | cachedQueries!="" | unwrap cachedQueries | __error__="" ['
-    + WINDOW + "]))"
+    + WINDOW
+    + "]))"
 )
 _DS_CACHE_RATIO = (
-    "((" + _DS_CACHED + ") / (" + _DS_TOTAL + "))"
-    + " and on(datasourceUid, datasourceType) (" + _DS_TOTAL + " > 0)"
-    + " and on(datasourceUid, datasourceType) (" + _DS_COST + ")"
+    "(("
+    + _DS_CACHED
+    + ") / ("
+    + _DS_TOTAL
+    + "))"
+    + " and on(datasourceUid, datasourceType) ("
+    + _DS_TOTAL
+    + " > 0)"
+    + " and on(datasourceUid, datasourceType) ("
+    + _DS_COST
+    + ")"
 )
 
 # One Loki request returns both measures. `measure` makes the two otherwise-identical label sets
 # distinct under `or`; the parser removes it and joins the values by datasource UID. Every embedded
 # stream selector remains subject to `_assert_scoped` at runtime.
 DATASOURCE_COST_QUERY = (
-    'label_replace((' + _DS_COST
+    "label_replace(("
+    + _DS_COST
     + '), "measure", "cost_ms", "datasourceUid", ".*")'
     + " or "
-    + 'label_replace((' + _DS_CACHE_RATIO
+    + "label_replace(("
+    + _DS_CACHE_RATIO
     + '), "measure", "cache_hit_ratio", "datasourceUid", ".*")'
 )
 
@@ -362,14 +458,21 @@ def _assert_scoped(expr: str, expected_instance_id: str) -> None:
     if not valid:
         raise RegionalQueryRefused(
             "refusing a usage-insights query whose every stream selector is not scoped to this "
-            f"stack's exact instance_id ({expected_instance_id!r}) and instance_type=\"grafana\". "
+            f'stack\'s exact instance_id ({expected_instance_id!r}) and instance_type="grafana". '
             f"Build every selector with `selector()`. Query: {expr[:160]}"
         )
 
 
-def _query(base: str, token: str, expr: str, *, expected_instance_id: str,
-           evaluation_time: int | None = None, timeout: float = 90.0,
-           client: ReadOnlyClient | None = None) -> Any:
+def _query(
+    base: str,
+    token: str,
+    expr: str,
+    *,
+    expected_instance_id: str,
+    evaluation_time: int | None = None,
+    timeout: float = 90.0,
+    client: ReadOnlyClient | None = None,
+) -> Any:
     """One instant LogQL metric query through the stack's datasource proxy.
 
     **Refuses any expression without an `instance_id` filter.** This is belt and braces on top of the
@@ -380,14 +483,20 @@ def _query(base: str, token: str, expr: str, *, expected_instance_id: str,
     """
     _assert_scoped(expr, expected_instance_id)
     query_time = int(time.time()) if evaluation_time is None else int(evaluation_time)
-    url = (f"{base}/api/datasources/proxy/uid/{DS_UID}/loki/api/v1/query?"
-           + urllib.parse.urlencode({"query": expr, "time": query_time}))
+    url = f"{base}/api/datasources/proxy/uid/{DS_UID}/loki/api/v1/query?" + urllib.parse.urlencode(
+        {"query": expr, "time": query_time}
+    )
     if client is not None:
         response = client.get(url, bearer=token, headers=LOKI_READ_HEADERS)
         if not response.ok:
-            raise urllib.error.HTTPError(url, response.status, f"HTTP {response.status}", None, None)
+            raise urllib.error.HTTPError(
+                url, response.status, f"HTTP {response.status}", None, None
+            )
         return response.json()
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", **LOKI_READ_HEADERS})
+    req = urllib.request.Request(
+        url, headers={"Authorization": f"Bearer {token}", **LOKI_READ_HEADERS}
+    )
+
     def read():
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read())
@@ -396,18 +505,30 @@ def _query(base: str, token: str, expr: str, *, expected_instance_id: str,
 
 
 def _execute_query(
-    base: str, token: str, expr: str, *, expected_instance_id: str,
-    client: ReadOnlyClient | None, evaluation_time: int | None = None,
+    base: str,
+    token: str,
+    expr: str,
+    *,
+    expected_instance_id: str,
+    client: ReadOnlyClient | None,
+    evaluation_time: int | None = None,
 ) -> Any:
     """Keep the legacy test/probe seam while production uses the shared deadline client."""
     if client is None:
         return _query(
-            base, token, expr, expected_instance_id=expected_instance_id,
+            base,
+            token,
+            expr,
+            expected_instance_id=expected_instance_id,
             evaluation_time=evaluation_time,
         )
     return _query(
-        base, token, expr, expected_instance_id=expected_instance_id,
-        evaluation_time=evaluation_time, client=client,
+        base,
+        token,
+        expr,
+        expected_instance_id=expected_instance_id,
+        evaluation_time=evaluation_time,
+        client=client,
     )
 
 
@@ -480,8 +601,11 @@ def _normalize_surface_breakdowns(record: dict[str, Any]) -> None:
     if other_requests > 0:
         requests_by_surface["other"] = requests_by_surface.get("other", 0.0) + other_requests
     record["surface_requests"] = sorted(
-        ({"surface": surface, "count": count}
-         for surface, count in requests_by_surface.items() if count > 0),
+        (
+            {"surface": surface, "count": count}
+            for surface, count in requests_by_surface.items()
+            if count > 0
+        ),
         key=lambda row: -row["count"],
     )
 
@@ -489,12 +613,11 @@ def _normalize_surface_breakdowns(record: dict[str, Any]) -> None:
     for item in record.pop("surface_user_id_requests"):
         source = str(item.get("source") or "")
         surface = surface_for_source(source)
-        surface_user_id_requests[surface] = (
-            surface_user_id_requests.get(surface, 0.0) + float(item["count"])
+        surface_user_id_requests[surface] = surface_user_id_requests.get(surface, 0.0) + float(
+            item["count"]
         )
     surface_users_available = {
-        surface: surface_user_id_requests.get(surface, 0.0) > 0
-        for surface in requests_by_surface
+        surface: surface_user_id_requests.get(surface, 0.0) > 0 for surface in requests_by_surface
     }
     other_user_id_requests = float(record.pop("surface_other_user_id_requests", 0) or 0)
     if other_user_id_requests > other_requests + 1e-6:
@@ -526,17 +649,27 @@ def _normalize_surface_breakdowns(record: dict[str, Any]) -> None:
     )
 
 
-def _probe_query_mix(out: dict[str, Any], *, base: str, token: str, instance_id: str,
-                     sel: str, client: ReadOnlyClient | None,
-                     evaluation_time: int) -> None:
+def _probe_query_mix(
+    out: dict[str, Any],
+    *,
+    base: str,
+    token: str,
+    instance_id: str,
+    sel: str,
+    client: ReadOnlyClient | None,
+    evaluation_time: int,
+) -> None:
     """Collect the optional query-mix view without making core insights depend on it."""
     try:
         for field, template in SCALARS.items():
             if not field.startswith("query_mix_"):
                 continue
             body = _execute_query(
-                base, token, template % {"sel": sel},
-                expected_instance_id=instance_id, client=client,
+                base,
+                token,
+                template % {"sel": sel},
+                expected_instance_id=instance_id,
+                client=client,
                 evaluation_time=evaluation_time,
             )
             out[field] = _scalar(body)
@@ -545,17 +678,26 @@ def _probe_query_mix(out: dict[str, Any], *, base: str, token: str, instance_id:
             if not field.startswith("query_mix_"):
                 continue
             body = _execute_query(
-                base, token, template % {"sel": sel},
-                expected_instance_id=instance_id, client=client,
+                base,
+                token,
+                template % {"sel": sel},
+                expected_instance_id=instance_id,
+                client=client,
                 evaluation_time=evaluation_time,
             )
             out[field] = _series(body, labels)
 
         for field, requests_field, distinct_field in (
-            ("query_mix_datasource_types", "query_mix_datasource_types_requests",
-             "query_mix_datasource_types_distinct"),
-            ("query_mix_panel_plugins", "query_mix_panel_plugins_requests",
-             "query_mix_panel_plugins_distinct"),
+            (
+                "query_mix_datasource_types",
+                "query_mix_datasource_types_requests",
+                "query_mix_datasource_types_distinct",
+            ),
+            (
+                "query_mix_panel_plugins",
+                "query_mix_panel_plugins_requests",
+                "query_mix_panel_plugins_distinct",
+            ),
         ):
             rows = out[field]
             dimension_requests = out[requests_field]
@@ -600,9 +742,15 @@ def unavailable(slug: str, reason: str, detail: str = "") -> dict[str, Any]:
     return {"slug": slug, "available": False, "reason": reason, "detail": detail[:200]}
 
 
-def probe_stack(slug: str, url: str, token: str, *, instance_id: str = "",
-                sleep: Callable[[float], None] = time.sleep,
-                client: ReadOnlyClient | None = None) -> dict[str, Any]:
+def probe_stack(
+    slug: str,
+    url: str,
+    token: str,
+    *,
+    instance_id: str = "",
+    sleep: Callable[[float], None] = time.sleep,
+    client: ReadOnlyClient | None = None,
+) -> dict[str, Any]:
     """Every figure for one stack. Never raises: a stack that cannot be read says so.
 
     `instance_id` is the stack's own `id`. Without it the only honest answer is "not measured": the
@@ -616,8 +764,12 @@ def probe_stack(slug: str, url: str, token: str, *, instance_id: str = "",
     sel = selector(instance_id=instance_id)
     base = url.rstrip("/")
     evaluation_time = int(time.time())
-    out: dict[str, Any] = {"slug": slug, "available": True, "window": WINDOW,
-                           "instance_id": instance_id}
+    out: dict[str, Any] = {
+        "slug": slug,
+        "available": True,
+        "window": WINDOW,
+        "instance_id": instance_id,
+    }
     first = True
     for field, template in SCALARS.items():
         if field.startswith("query_mix_"):
@@ -625,7 +777,11 @@ def probe_stack(slug: str, url: str, token: str, *, instance_id: str = "",
         expr = template % {"sel": sel}
         try:
             body = _execute_query(
-                base, token, expr, expected_instance_id=instance_id, client=client,
+                base,
+                token,
+                expr,
+                expected_instance_id=instance_id,
+                client=client,
                 evaluation_time=evaluation_time,
             )
         except urllib.error.HTTPError as exc:
@@ -634,16 +790,20 @@ def probe_stack(slug: str, url: str, token: str, *, instance_id: str = "",
                 first = False
                 try:
                     body = _execute_query(
-                        base, token, expr, expected_instance_id=instance_id, client=client,
+                        base,
+                        token,
+                        expr,
+                        expected_instance_id=instance_id,
+                        client=client,
                         evaluation_time=evaluation_time,
                     )
                 except urllib.error.HTTPError as retry:
                     return unavailable(slug, _reason(retry.code), f"{field}: HTTP {retry.code}")
-                except Exception as retry:                              # noqa: BLE001
+                except Exception as retry:  # noqa: BLE001
                     return unavailable(slug, TRANSPORT_ERROR, f"{field}: {retry}")
             else:
                 return unavailable(slug, _reason(exc.code), f"{field}: HTTP {exc.code}")
-        except Exception as exc:                                        # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
             return unavailable(slug, TRANSPORT_ERROR, f"{field}: {exc}")
         first = False
         try:
@@ -663,8 +823,11 @@ def probe_stack(slug: str, url: str, token: str, *, instance_id: str = "",
             continue
         try:
             body = _execute_query(
-                base, token, template % {"sel": sel},
-                expected_instance_id=instance_id, client=client,
+                base,
+                token,
+                template % {"sel": sel},
+                expected_instance_id=instance_id,
+                client=client,
                 evaluation_time=evaluation_time,
             )
             out[field] = _series(body, labels)
@@ -672,11 +835,16 @@ def probe_stack(slug: str, url: str, token: str, *, instance_id: str = "",
             return unavailable(slug, _reason(exc.code), f"{field}: HTTP {exc.code}")
         except InsightsError as exc:
             return unavailable(slug, MALFORMED_RESPONSE, f"{field}: {exc}")
-        except Exception as exc:                                       # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
             return unavailable(slug, TRANSPORT_ERROR, f"{field}: {exc}")
 
     _probe_query_mix(
-        out, base=base, token=token, instance_id=instance_id, sel=sel, client=client,
+        out,
+        base=base,
+        token=token,
+        instance_id=instance_id,
+        sel=sel,
+        client=client,
         evaluation_time=evaluation_time,
     )
     try:
@@ -705,14 +873,22 @@ def _stage19_series_probe(
     expr = expression % {"sel": selector(instance_id=instance_id)}
     try:
         body = _execute_query(
-            url.rstrip("/"), token, expr, expected_instance_id=instance_id, client=client,
+            url.rstrip("/"),
+            token,
+            expr,
+            expected_instance_id=instance_id,
+            client=client,
         )
     except urllib.error.HTTPError as exc:
         if exc.code in RETRY_STATUSES:
             sleep(RETRY_DELAY)
             try:
                 body = _execute_query(
-                    url.rstrip("/"), token, expr, expected_instance_id=instance_id, client=client,
+                    url.rstrip("/"),
+                    token,
+                    expr,
+                    expected_instance_id=instance_id,
+                    client=client,
                 )
             except urllib.error.HTTPError as retry:
                 return unavailable(slug, _reason(retry.code), f"{field}: HTTP {retry.code}")
@@ -736,13 +912,24 @@ def _stage19_series_probe(
 
 
 def probe_dashboard_activity_stack(
-    slug: str, url: str, token: str, *, instance_id: str = "",
-    sleep: Callable[[float], None] = time.sleep, client: ReadOnlyClient | None = None,
+    slug: str,
+    url: str,
+    token: str,
+    *,
+    instance_id: str = "",
+    sleep: Callable[[float], None] = time.sleep,
+    client: ReadOnlyClient | None = None,
 ) -> dict[str, Any]:
     record = _stage19_series_probe(
-        slug, url, token, instance_id=instance_id,
-        expression=DASHBOARD_ACTIVITY_QUERY, labels=("dashboardUid",),
-        field="dashboard_activity", sleep=sleep, client=client,
+        slug,
+        url,
+        token,
+        instance_id=instance_id,
+        expression=DASHBOARD_ACTIVITY_QUERY,
+        labels=("dashboardUid",),
+        field="dashboard_activity",
+        sleep=sleep,
+        client=client,
     )
     if record.get("available"):
         rows = record.pop("dashboard_activity")
@@ -752,17 +939,20 @@ def probe_dashboard_activity_stack(
             count = float(row.get("count") or 0)
             if not uid:
                 return unavailable(
-                    slug, MALFORMED_RESPONSE,
+                    slug,
+                    MALFORMED_RESPONSE,
                     "dashboard_activity: row has no dashboardUid grouping label",
                 )
             if uid in seen:
                 return unavailable(
-                    slug, MALFORMED_RESPONSE,
+                    slug,
+                    MALFORMED_RESPONSE,
                     f"dashboard_activity: dashboardUid {uid!r} is repeated",
                 )
             if count < 0 or not count.is_integer():
                 return unavailable(
-                    slug, MALFORMED_RESPONSE,
+                    slug,
+                    MALFORMED_RESPONSE,
                     f"dashboard_activity: dashboardUid {uid!r} has an invalid count",
                 )
             seen.add(uid)
@@ -786,8 +976,12 @@ def _cost_rows(body: Any) -> list[dict[str, Any]]:
         seen.add(identity)
         row = by_uid.setdefault(
             (uid, kind),
-            {"datasourceUid": uid, "datasourceType": kind,
-             "cost_ms": None, "cache_hit_ratio": None},
+            {
+                "datasourceUid": uid,
+                "datasourceType": kind,
+                "cost_ms": None,
+                "cache_hit_ratio": None,
+            },
         )
         value = float(item["count"])
         if measure == "cost_ms":
@@ -803,8 +997,13 @@ def _cost_rows(body: Any) -> list[dict[str, Any]]:
 
 
 def probe_datasource_cost_stack(
-    slug: str, url: str, token: str, *, instance_id: str = "",
-    sleep: Callable[[float], None] = time.sleep, client: ReadOnlyClient | None = None,
+    slug: str,
+    url: str,
+    token: str,
+    *,
+    instance_id: str = "",
+    sleep: Callable[[float], None] = time.sleep,
+    client: ReadOnlyClient | None = None,
 ) -> dict[str, Any]:
     if not token:
         return unavailable(slug, NO_CREDENTIAL)
@@ -813,23 +1012,31 @@ def probe_datasource_cost_stack(
     expr = DATASOURCE_COST_QUERY % {"sel": selector(instance_id=instance_id)}
     try:
         body = _execute_query(
-            url.rstrip("/"), token, expr, expected_instance_id=instance_id, client=client,
+            url.rstrip("/"),
+            token,
+            expr,
+            expected_instance_id=instance_id,
+            client=client,
         )
     except urllib.error.HTTPError as exc:
         if exc.code in RETRY_STATUSES:
             sleep(RETRY_DELAY)
             try:
                 body = _execute_query(
-                    url.rstrip("/"), token, expr, expected_instance_id=instance_id, client=client,
+                    url.rstrip("/"),
+                    token,
+                    expr,
+                    expected_instance_id=instance_id,
+                    client=client,
                 )
             except urllib.error.HTTPError as retry:
-                return unavailable(slug, _reason(retry.code),
-                                   f"datasource_query_cost: HTTP {retry.code}")
+                return unavailable(
+                    slug, _reason(retry.code), f"datasource_query_cost: HTTP {retry.code}"
+                )
             except Exception as retry:  # noqa: BLE001
                 return unavailable(slug, TRANSPORT_ERROR, f"datasource_query_cost: {retry}")
         else:
-            return unavailable(slug, _reason(exc.code),
-                               f"datasource_query_cost: HTTP {exc.code}")
+            return unavailable(slug, _reason(exc.code), f"datasource_query_cost: HTTP {exc.code}")
     except Exception as exc:  # noqa: BLE001
         return unavailable(slug, TRANSPORT_ERROR, f"datasource_query_cost: {exc}")
     try:
@@ -837,8 +1044,11 @@ def probe_datasource_cost_stack(
     except InsightsError as exc:
         return unavailable(slug, MALFORMED_RESPONSE, f"datasource_query_cost: {exc}")
     return {
-        "slug": slug, "available": True, "instance_id": instance_id,
-        "window": WINDOW, "costs": rows,
+        "slug": slug,
+        "available": True,
+        "instance_id": instance_id,
+        "window": WINDOW,
+        "costs": rows,
     }
 
 
@@ -865,8 +1075,7 @@ def _stage19_probe_all(
     # Imported lazily to keep the stack-API catalogue independent of the Loki source.
     from collector.sources.stack_catalog import validated_base_url
 
-    selected = [stack for stack in stacks
-                if stack.get("slug") and stack.get("status") != "paused"]
+    selected = [stack for stack in stacks if stack.get("slug") and stack.get("status") != "paused"]
 
     def one(stack: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
         slug = str(stack.get("slug") or "")
@@ -876,7 +1085,11 @@ def _stage19_probe_all(
         else:
             token = str((credentials.get(slug) or {}).get("token") or "")
             record = probe(
-                slug, str(base), token, instance_id=str(stack.get("id") or ""), sleep=sleep,
+                slug,
+                str(base),
+                token,
+                instance_id=str(stack.get("id") or ""),
+                sleep=sleep,
                 client=client,
             )
         if not record.get("available") and on_error is not None:
@@ -888,22 +1101,30 @@ def _stage19_probe_all(
 
 
 def probe_dashboard_activity_all(
-    stacks: Sequence[Mapping[str, Any]], credentials: Mapping[str, Mapping[str, Any]], **kwargs: Any,
+    stacks: Sequence[Mapping[str, Any]],
+    credentials: Mapping[str, Mapping[str, Any]],
+    **kwargs: Any,
 ) -> dict[str, dict[str, Any]]:
     return _stage19_probe_all(probe_dashboard_activity_stack, stacks, credentials, **kwargs)
 
 
 def probe_datasource_cost_all(
-    stacks: Sequence[Mapping[str, Any]], credentials: Mapping[str, Mapping[str, Any]], **kwargs: Any,
+    stacks: Sequence[Mapping[str, Any]],
+    credentials: Mapping[str, Mapping[str, Any]],
+    **kwargs: Any,
 ) -> dict[str, dict[str, Any]]:
     return _stage19_probe_all(probe_datasource_cost_stack, stacks, credentials, **kwargs)
 
 
-def probe_all(stacks: Sequence[Mapping[str, Any]], credentials: Mapping[str, Mapping[str, Any]],
-              *, concurrency: int = CONCURRENCY,
-              on_error: Callable[[str, str], None] | None = None,
-              sleep: Callable[[float], None] = time.sleep,
-              client: ReadOnlyClient | None = None) -> dict[str, dict[str, Any]]:
+def probe_all(
+    stacks: Sequence[Mapping[str, Any]],
+    credentials: Mapping[str, Mapping[str, Any]],
+    *,
+    concurrency: int = CONCURRENCY,
+    on_error: Callable[[str, str], None] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+    client: ReadOnlyClient | None = None,
+) -> dict[str, dict[str, Any]]:
     """Sweep the LIVE inventory, looking each stack's credential up.
 
     Iterates `stacks`, never the credential store: a stack added since the last provisioner run gets a
@@ -912,8 +1133,7 @@ def probe_all(stacks: Sequence[Mapping[str, Any]], credentials: Mapping[str, Map
     """
     from collector.sources.stack_catalog import validated_base_url
 
-    selected = [stack for stack in stacks
-                if stack.get("slug") and stack.get("status") != "paused"]
+    selected = [stack for stack in stacks if stack.get("slug") and stack.get("status") != "paused"]
 
     def one(stack: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
         slug = str(stack.get("slug") or "")
@@ -925,7 +1145,12 @@ def probe_all(stacks: Sequence[Mapping[str, Any]], credentials: Mapping[str, Map
         # `instance_id` label carries - NOT `hmInstancePromId`, which is the metrics tenant.
         instance_id = str(stack.get("id") or "")
         record = probe_stack(
-            slug, str(url), token, instance_id=instance_id, sleep=sleep, client=client,
+            slug,
+            str(url),
+            token,
+            instance_id=instance_id,
+            sleep=sleep,
+            client=client,
         )
         if not record.get("available") and on_error is not None:
             on_error(slug, str(record.get("reason")))

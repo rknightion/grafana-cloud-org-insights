@@ -64,23 +64,30 @@ ROW_SCHEMA: tuple[tuple[str, str], ...] = (
 VIEW_SCHEMAS: dict[str, tuple[tuple[str, str], ...]] = {
     "usage_dormant_stacks": ROW_SCHEMA,
     "usage_plugin_adoption": (
-        (" Plugin", "string"), ("Stacks", "number"),
-        ("Share of estate %", "number"), ("Total instances", "number"),
+        (" Plugin", "string"),
+        ("Stacks", "number"),
+        ("Share of estate %", "number"),
+        ("Total instances", "number"),
         ("Enterprise (current catalogue)", "boolean"),
         ("Catalogue stacks measured", "number"),
-        ("Inventory stacks measured", "number"), ("Estate stacks", "number"),
+        ("Inventory stacks measured", "number"),
+        ("Estate stacks", "number"),
     ),
     "usage_datasource_inventory": (
-        (" Stack", "string"), ("Datasource type", "string"),
+        (" Stack", "string"),
+        ("Datasource type", "string"),
         ("Provisioned instances", "number"),
         ("Enterprise (current catalogue)", "boolean"),
         ("Catalogue basis", "string"),
     ),
     "usage_enterprise_catalogue": (
-        (" Plugin", "string"), ("Enterprise (current catalogue)", "boolean"),
-        ("Stacks (measured)", "number"), ("Configured instances (measured)", "number"),
+        (" Plugin", "string"),
+        ("Enterprise (current catalogue)", "boolean"),
+        ("Stacks (measured)", "number"),
+        ("Configured instances (measured)", "number"),
         ("Catalogue stacks measured", "number"),
-        ("Inventory stacks measured", "number"), ("Estate stacks", "number"),
+        ("Inventory stacks measured", "number"),
+        ("Estate stacks", "number"),
         ("Catalogue basis", "string"),
     ),
 }
@@ -89,10 +96,12 @@ VIEW_SCHEMAS: dict[str, tuple[tuple[str, str], ...]] = {
 def _catalogue_record(detail: dict[str, Any], slug: str, plugin: str) -> bool | None:
     """Validate hydrated minimized metadata too; missing or malformed is unknown."""
     record = (detail.get(slug) or {}).get("plugin_catalogue", {}).get(plugin, {})
-    if (record.get("available") is True
-            and record.get("basis") == "current_public_catalogue"
-            and record.get("status") in ("enterprise", "active")
-            and record.get("enterprise") is (record["status"] == "enterprise")):
+    if (
+        record.get("available") is True
+        and record.get("basis") == "current_public_catalogue"
+        and record.get("status") in ("enterprise", "active")
+        and record.get("enterprise") is (record["status"] == "enterprise")
+    ):
         return record["enterprise"]
     return None
 
@@ -149,43 +158,55 @@ def build(
         slug = str(s["slug"])
         active = s.get("currentActiveUsers") or 0
         daily = s.get("dailyUserCnt")
-        datasources = {k: v for k, v in (s.get("datasourceCnts") or {}).items()
-                       if v and k not in EXCLUDED_DATASOURCES}
+        datasources = {
+            k: v
+            for k, v in (s.get("datasourceCnts") or {}).items()
+            if v and k not in EXCLUDED_DATASOURCES
+        }
         signals = _signals_in_use(s)
-        rows.append({
-            " Stack": slug,
-            "Region": s.get("regionSlug"),
-            "Users (active)": active,
-            "Users (daily)": daily,
-            # Of the people with access, how many showed up today.
-            "Stickiness": round(daily / active, 3) if active and daily is not None else None,
-            "Admins": s.get("currentActiveAdminUsers") or 0,
-            "Editors": s.get("currentActiveEditorUsers") or 0,
-            "Viewers": s.get("currentActiveViewerUsers") or 0,
-            "Dashboards": s.get("dashboardCnt") or 0,
-            "Alert rules": s.get("alertCnt") or 0,
-            "Datasource types": len(datasources),
-            "Signals in use": len(signals),
-            # Unbounded strings, so view-only.
-            "Signals": ", ".join(signals) or None,
-            "Age (days)": round(a, 1) if (a := _age_days(s.get("createdAt"), now)) is not None else None,
-        })
+        rows.append(
+            {
+                " Stack": slug,
+                "Region": s.get("regionSlug"),
+                "Users (active)": active,
+                "Users (daily)": daily,
+                # Of the people with access, how many showed up today.
+                "Stickiness": round(daily / active, 3) if active and daily is not None else None,
+                "Admins": s.get("currentActiveAdminUsers") or 0,
+                "Editors": s.get("currentActiveEditorUsers") or 0,
+                "Viewers": s.get("currentActiveViewerUsers") or 0,
+                "Dashboards": s.get("dashboardCnt") or 0,
+                "Alert rules": s.get("alertCnt") or 0,
+                "Datasource types": len(datasources),
+                "Signals in use": len(signals),
+                # Unbounded strings, so view-only.
+                "Signals": ", ".join(signals) or None,
+                "Age (days)": round(a, 1)
+                if (a := _age_days(s.get("createdAt"), now)) is not None
+                else None,
+            }
+        )
 
     # An estate total requires a measured count on every live stack. Zero is measured;
     # missing/null is not, and must not silently contribute zero to a total or denominator.
     active_total = (
         sum(s["currentActiveUsers"] for s in stacks)
-        if stacks and all(s.get("currentActiveUsers") is not None for s in stacks) else None
+        if stacks and all(s.get("currentActiveUsers") is not None for s in stacks)
+        else None
     )
     daily_total = (
         sum(s["dailyUserCnt"] for s in stacks)
-        if stacks and all(s.get("dailyUserCnt") is not None for s in stacks) else None
+        if stacks and all(s.get("dailyUserCnt") is not None for s in stacks)
+        else None
     )
     if active_total and daily_total is not None:
-        metrics.append((
-            "gcinsight_usage_stickiness_ratio", {},
-            round(daily_total / active_total, 4),
-        ))
+        metrics.append(
+            (
+                "gcinsight_usage_stickiness_ratio",
+                {},
+                round(daily_total / active_total, 4),
+            )
+        )
 
     # Plugin adoption = stacks with at least one instance, not instance count. One stack with 12
     # Infinity datasources is not 12 stacks' worth of adoption.
@@ -204,22 +225,29 @@ def build(
     # provisioned-versus-active comparison without republishing its plugin id as a label value.
     if inventory_complete:
         metrics.append(("gcinsight_usage_datasource_types_distinct", {}, float(len(adoption))))
-        metrics.append((
-            "gcinsight_usage_synthetic_monitoring_datasource_stacks", {},
-            float(adoption.get("synthetic-monitoring-datasource", 0)),
-        ))
+        metrics.append(
+            (
+                "gcinsight_usage_synthetic_monitoring_datasource_stacks",
+                {},
+                float(adoption.get("synthetic-monitoring-datasource", 0)),
+            )
+        )
 
     catalogue_rows = []
     catalogue_by = {}
     for name in adoption:
         classifications = [
             _catalogue_record(stack_detail, str(s["slug"]), name)
-            for s in stacks if (_inventory_counts(s) or {}).get(name, 0) > 0
+            for s in stacks
+            if (_inventory_counts(s) or {}).get(name, 0) > 0
         ]
         measured = [value for value in classifications if value is not None]
         # Partial or inconsistent catalogue joins cannot classify the whole plugin rollup.
-        enterprise = (measured[0] if len(measured) == len(classifications)
-                      and len(set(measured)) == 1 else None)
+        enterprise = (
+            measured[0]
+            if len(measured) == len(classifications) and len(set(measured)) == 1
+            else None
+        )
         row = {
             " Plugin": name,
             "Enterprise (current catalogue)": enterprise,
@@ -234,18 +262,27 @@ def build(
         catalogue_by[name] = row
     if not catalogue_rows and not inventory_complete:
         # A coverage-only row distinguishes unknown inventory from measured absence.
-        catalogue_rows.append({
-            " Plugin": None, "Enterprise (current catalogue)": None,
-            "Stacks (measured)": None, "Configured instances (measured)": None,
-            "Catalogue stacks measured": 0, "Inventory stacks measured": inventory_measured,
-            "Estate stacks": len(stacks), "Catalogue basis": "unknown",
-        })
+        catalogue_rows.append(
+            {
+                " Plugin": None,
+                "Enterprise (current catalogue)": None,
+                "Stacks (measured)": None,
+                "Configured instances (measured)": None,
+                "Catalogue stacks measured": 0,
+                "Inventory stacks measured": inventory_measured,
+                "Estate stacks": len(stacks),
+                "Catalogue basis": "unknown",
+            }
+        )
 
     for signal in SIGNAL_FIELDS:
-        metrics.append((
-            "gcinsight_usage_stacks_by_signal", {"signal": signal},
-            float(len([s for s in stacks if signal in _signals_in_use(s)])),
-        ))
+        metrics.append(
+            (
+                "gcinsight_usage_stacks_by_signal",
+                {"signal": signal},
+                float(len([s for s in stacks if signal in _signals_in_use(s)])),
+            )
+        )
 
     # --- User recency, T2 only. ---
     buckets = {b: 0 for b in LAST_SEEN_BUCKETS}
@@ -256,20 +293,22 @@ def build(
             display_days = round(days, 1) if days is not None else None
             bucket = _bucket(display_days)
             buckets[bucket] += 1
-            user_rows.append({
-                " Stack": slug,
-                # PII is in scope and stored in clear (CLAUDE.md). On the organisation stacks `login` IS the email.
-                "User": user.get("login") or user.get("email"),
-                "Name": user.get("name"),
-                "Role": user.get("role"),
-                "Last seen (days)": display_days,
-                "Recency": bucket,
-            })
+            user_rows.append(
+                {
+                    " Stack": slug,
+                    # PII is in scope and stored in clear (CLAUDE.md). On the organisation stacks `login` IS the email.
+                    "User": user.get("login") or user.get("email"),
+                    "Name": user.get("name"),
+                    "Role": user.get("role"),
+                    "Last seen (days)": display_days,
+                    "Recency": bucket,
+                }
+            )
     if stack_detail:
         for bucket, count in buckets.items():
-            metrics.append((
-                "gcinsight_usage_users_last_seen_bucket", {"kind": bucket}, float(count)
-            ))
+            metrics.append(
+                ("gcinsight_usage_users_last_seen_bucket", {"kind": bucket}, float(count))
+            )
 
     views: dict[str, list[dict[str, Any]]] = {
         "usage": sorted(rows, key=lambda r: -(r["Users (active)"] or 0)),
@@ -279,9 +318,13 @@ def build(
                 {
                     " Plugin": name,
                     "Stacks": count,
-                    "Share of estate %": round(100 * count / len(stacks), 1) if inventory_complete else None,
+                    "Share of estate %": round(100 * count / len(stacks), 1)
+                    if inventory_complete
+                    else None,
                     "Total instances": instances[name],
-                    "Enterprise (current catalogue)": catalogue_by[name]["Enterprise (current catalogue)"],
+                    "Enterprise (current catalogue)": catalogue_by[name][
+                        "Enterprise (current catalogue)"
+                    ],
                     "Catalogue stacks measured": catalogue_by[name]["Catalogue stacks measured"],
                     "Inventory stacks measured": inventory_measured,
                     "Estate stacks": len(stacks),
@@ -297,10 +340,13 @@ def build(
                     "Datasource type": name,
                     "Provisioned instances": int(count),
                     "Enterprise (current catalogue)": _catalogue_record(
-                        stack_detail, str(stack["slug"]), name),
+                        stack_detail, str(stack["slug"]), name
+                    ),
                     "Catalogue basis": (
-                        "current_public_catalogue" if _catalogue_record(
-                            stack_detail, str(stack["slug"]), name) is not None else "unknown"),
+                        "current_public_catalogue"
+                        if _catalogue_record(stack_detail, str(stack["slug"]), name) is not None
+                        else "unknown"
+                    ),
                 }
                 for stack in stacks
                 for name, count in (_inventory_counts(stack) or {}).items()
@@ -313,36 +359,48 @@ def build(
             [r for r in rows if r["Users (daily)"] == 0 and r["Users (active)"] > 0],
             key=lambda r: -(r["Dashboards"] or 0),
         ),
-        "usage_summary": [{
-            " Metric": "Stickiness (daily / active users, estate)",
-            "Value": (
-                round(daily_total / active_total, 3)
-                if active_total and daily_total is not None
-                else None
-            ),
-        }, {
-            " Metric": "Active users",
-            "Value": active_total,
-        }, {
-            " Metric": "Daily users",
-            "Value": daily_total,
-        }, {
-            " Metric": "Datasource types in use (excl. auto-provisioned)",
-            "Value": len(adoption) if inventory_complete else None,
-        }, {
-            " Metric": "Stacks with users but zero daily activity",
-            "Value": len([r for r in rows if r["Users (daily)"] == 0 and r["Users (active)"] > 0]),
-        }, {
-            " Metric": "Per-dashboard and per-panel view analytics",
-            "Value": "Live - see Dashboard usage; coverage is measured by the per-stack reader sweep.",
-        }],
+        "usage_summary": [
+            {
+                " Metric": "Stickiness (daily / active users, estate)",
+                "Value": (
+                    round(daily_total / active_total, 3)
+                    if active_total and daily_total is not None
+                    else None
+                ),
+            },
+            {
+                " Metric": "Active users",
+                "Value": active_total,
+            },
+            {
+                " Metric": "Daily users",
+                "Value": daily_total,
+            },
+            {
+                " Metric": "Datasource types in use (excl. auto-provisioned)",
+                "Value": len(adoption) if inventory_complete else None,
+            },
+            {
+                " Metric": "Stacks with users but zero daily activity",
+                "Value": len(
+                    [r for r in rows if r["Users (daily)"] == 0 and r["Users (active)"] > 0]
+                ),
+            },
+            {
+                " Metric": "Per-dashboard and per-panel view analytics",
+                "Value": "Live - see Dashboard usage; coverage is measured by the per-stack reader sweep.",
+            },
+        ],
     }
     if stack_detail:
         views["usage_user_recency"] = sorted(
             user_rows, key=lambda r: (r["Last seen (days)"] is None, -(r["Last seen (days)"] or 0))
         )
-        views["usage_summary"].insert(0, {
-            " Metric": "Stacks with user detail",
-            "Value": f"{len(stack_detail)} of {coverage.scannable} scannable",
-        })
+        views["usage_summary"].insert(
+            0,
+            {
+                " Metric": "Stacks with user detail",
+                "Value": f"{len(stack_detail)} of {coverage.scannable} scannable",
+            },
+        )
     return metrics, views

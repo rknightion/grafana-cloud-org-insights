@@ -1,4 +1,5 @@
 """Configured library panel counts only, never panel models, usage or rendered instances."""
+
 from collections.abc import Mapping, Sequence
 from typing import Any
 

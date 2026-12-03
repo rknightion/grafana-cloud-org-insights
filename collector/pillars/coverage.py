@@ -15,7 +15,9 @@ from typing import Any
 from collector import observability_score, technology_registry
 from collector.pillars.cost import adaptive_eligible
 from collector.sources.capability_adoption import (
-    REPORTING_ORG_METRICS, REPORTING_STACK_METRICS, REPORTING_WINDOW,
+    REPORTING_ORG_METRICS,
+    REPORTING_STACK_METRICS,
+    REPORTING_WINDOW,
 )
 
 Metrics = list[tuple[str, dict[str, str], float]]
@@ -34,51 +36,91 @@ ADOPTION_TARGET_VIEW = "coverage_capability_opportunities"
 # Reporting populations, not all provisioned stacks or inferred product entitlements.
 ADOPTION_OBSERVATIONS = ("synthetic_monitoring", "kubernetes", "knowledge_graph", "pdc")
 ADOPTION_CAPABILITIES = (
-    "profiles", "slos", "traces", "span_metrics", "service_graphs",
-    "native_histograms", "exemplars", "irm_oncall", "k6", "frontend_observability",
+    "profiles",
+    "slos",
+    "traces",
+    "span_metrics",
+    "service_graphs",
+    "native_histograms",
+    "exemplars",
+    "irm_oncall",
+    "k6",
+    "frontend_observability",
 ) + ADOPTION_OBSERVATIONS
 ADOPTION_USAGE_KEYS = ("metrics",) + ADOPTION_CAPABILITIES
 
 ADOPTION_DISPLAY = {
-    "profiles": ("Continuous profiling", "Pyroscope instance provisioned",
-                 "Enable continuous profiling on a high-telemetry application stack"),
-    "slos": ("SLOs", "Successfully measured stacks where SLOs are available",
-             "Create a first service-level objective for a business-critical service"),
-    "traces": ("Traces", "Tempo instance provisioned",
-               "Fund trace instrumentation for an application already sending metrics"),
-    "span_metrics": ("Span metrics", "Stacks ingesting traces in the same 24-hour window",
-                     "Enable Tempo metrics-generator span metrics"),
-    "service_graphs": ("Service graphs", "Stacks ingesting traces in the same 24-hour window",
-                       "Enable Tempo service graphs for dependency visibility"),
-    "native_histograms": ("Native histograms", "Stacks ingesting metrics in the same 24-hour window",
-                          "Migrate a high-series histogram workload to native histograms"),
-    "exemplars": ("Exemplars", "Stacks ingesting metrics in the same 24-hour window",
-                  "Add exemplar propagation from metrics to traces"),
-    "irm_oncall": ("IRM / OnCall", "Stacks reporting the OnCall alert-group gauge",
-                   "Onboard a service and its owning team to IRM / OnCall"),
-    "k6": ("k6", "Stacks carrying a provisioned k6 organisation id",
-           "Fund a first performance-test workload"),
+    "profiles": (
+        "Continuous profiling",
+        "Pyroscope instance provisioned",
+        "Enable continuous profiling on a high-telemetry application stack",
+    ),
+    "slos": (
+        "SLOs",
+        "Successfully measured stacks where SLOs are available",
+        "Create a first service-level objective for a business-critical service",
+    ),
+    "traces": (
+        "Traces",
+        "Tempo instance provisioned",
+        "Fund trace instrumentation for an application already sending metrics",
+    ),
+    "span_metrics": (
+        "Span metrics",
+        "Stacks ingesting traces in the same 24-hour window",
+        "Enable Tempo metrics-generator span metrics",
+    ),
+    "service_graphs": (
+        "Service graphs",
+        "Stacks ingesting traces in the same 24-hour window",
+        "Enable Tempo service graphs for dependency visibility",
+    ),
+    "native_histograms": (
+        "Native histograms",
+        "Stacks ingesting metrics in the same 24-hour window",
+        "Migrate a high-series histogram workload to native histograms",
+    ),
+    "exemplars": (
+        "Exemplars",
+        "Stacks ingesting metrics in the same 24-hour window",
+        "Add exemplar propagation from metrics to traces",
+    ),
+    "irm_oncall": (
+        "IRM / OnCall",
+        "Stacks reporting the OnCall alert-group gauge",
+        "Onboard a service and its owning team to IRM / OnCall",
+    ),
+    "k6": (
+        "k6",
+        "Stacks carrying a provisioned k6 organisation id",
+        "Fund a first performance-test workload",
+    ),
     "frontend_observability": (
-        "Frontend Observability", "Stacks reporting the provisioned frontend usage series",
+        "Frontend Observability",
+        "Stacks reporting the provisioned frontend usage series",
         "Instrument a customer-facing frontend for real-user monitoring",
     ),
     "synthetic_monitoring": (
-        "Synthetic Monitoring", "Non-paused live stacks with measured billable-check execution "
+        "Synthetic Monitoring",
+        "Non-paused live stacks with measured billable-check execution "
         "observations; absent series unknown, units unverified; not check inventory or human adoption",
         "Review synthetic check production on a stack with measured zero execution observations",
     ),
     "kubernetes": (
-        "Kubernetes", "Non-paused live stacks with measured pod-info series observations; "
+        "Kubernetes",
+        "Non-paused live stacks with measured pod-info series observations; "
         "absent series unknown, units unverified; not cluster/pod inventory or human adoption",
         "Review Kubernetes telemetry on a stack with measured zero pod-info series observations",
     ),
     "knowledge_graph": (
-        "Knowledge Graph", "Non-paused live stacks with measured active-entity observations; "
+        "Knowledge Graph",
+        "Non-paused live stacks with measured active-entity observations; "
         "absent series unknown, units unverified; not datasource provisioning or human adoption",
         "Review entity telemetry on a stack with measured zero active-entity observations",
     ),
     "pdc": (
-        "Private Datasource Connect", "Non-paused live stacks with measured connected-agent "
+        "Private Datasource Connect",
+        "Non-paused live stacks with measured connected-agent "
         "observations; absent series unknown, units unverified; not network inventory or query activity",
         "Review PDC connectivity on a stack with measured zero connected-agent observations",
     ),
@@ -109,54 +151,89 @@ UNSCORED_PAIRS = (
 
 VIEW_SCHEMAS: dict[str, tuple[tuple[str, str], ...]] = {
     SERVICE_VIEW: (
-        (" Stack", "string"), ("Service", "string"), ("Population", "string"),
-        ("Observability completeness %", "number"), ("Signals present", "number"),
-        ("Metrics", "string"), ("Logs", "string"), ("Traces", "string"),
-        ("Profiles", "string"), ("Has dashboard", "string"),
-        ("Dashboard evidence", "string"), ("Dashboard matches", "number"),
+        (" Stack", "string"),
+        ("Service", "string"),
+        ("Population", "string"),
+        ("Observability completeness %", "number"),
+        ("Signals present", "number"),
+        ("Metrics", "string"),
+        ("Logs", "string"),
+        ("Traces", "string"),
+        ("Profiles", "string"),
+        ("Has dashboard", "string"),
+        ("Dashboard evidence", "string"),
+        ("Dashboard matches", "number"),
         ("Dashboard opened 31d", "string"),
         ("Has alert", "string"),
-        ("Has SLO", "string"), ("Has routed active alert", "string"),
-        ("Applicable components", "number"), ("Unscored reason", "string"),
-        ("Score numerator", "number"), ("Score maximum", "number"),
+        ("Has SLO", "string"),
+        ("Has routed active alert", "string"),
+        ("Applicable components", "number"),
+        ("Unscored reason", "string"),
+        ("Score numerator", "number"),
+        ("Score maximum", "number"),
         ("Score version", "string"),
         ("Last seen", "time"),
     ),
     TECHNOLOGY_VIEW: (
-        (" Stack", "string"), ("Technology", "string"), ("Technology key", "string"),
-        ("Matched metric names", "number"), ("Registry version", "string"),
+        (" Stack", "string"),
+        ("Technology", "string"),
+        ("Technology key", "string"),
+        ("Matched metric names", "number"),
+        ("Registry version", "string"),
         ("Last seen", "time"),
     ),
     METRIC_VIEW: (
-        (" Stack", "string"), ("Metric name", "string"), ("Technology", "string"),
-        ("Registry version", "string"), ("Last seen", "time"),
+        (" Stack", "string"),
+        ("Metric name", "string"),
+        ("Technology", "string"),
+        ("Registry version", "string"),
+        ("Last seen", "time"),
     ),
     CLUSTER_VIEW: (
-        (" Stack", "string"), ("Cluster", "string"), ("Last seen", "time"),
+        (" Stack", "string"),
+        ("Cluster", "string"),
+        ("Last seen", "time"),
     ),
     LEGACY_SERVICE_VIEW: (
-        (" Stack", "string"), ("Legacy service", "string"), ("Also canonical", "string"),
+        (" Stack", "string"),
+        ("Legacy service", "string"),
+        ("Also canonical", "string"),
         ("Last seen", "time"),
     ),
     SUMMARY_VIEW: (
-        (" Stack", "string"), ("Services discovered", "number"),
-        ("Services retained", "number"), ("Application services", "number"),
-        ("Platform identities", "number"), ("Infrastructure units", "number"),
+        (" Stack", "string"),
+        ("Services discovered", "number"),
+        ("Services retained", "number"),
+        ("Application services", "number"),
+        ("Platform identities", "number"),
+        ("Infrastructure units", "number"),
         ("Technologies", "number"),
-        ("Clusters", "number"), ("Metric names", "number"),
+        ("Clusters", "number"),
+        ("Metric names", "number"),
         ("Unmatched metric names", "number"),
-        ("Legacy-only services", "number"), ("Legacy-only service share %", "number"),
-        ("Registry version", "string"), ("Last seen", "time"),
+        ("Legacy-only services", "number"),
+        ("Legacy-only service share %", "number"),
+        ("Registry version", "string"),
+        ("Last seen", "time"),
     ),
     ADOPTION_VIEW: (
-        ("Capability", "string"), ("Population basis", "string"),
-        ("Population stacks", "number"), ("Stacks using capability", "number"),
-        ("Opportunity stacks", "number"), ("Finding", "string"),
-        ("Fundable next step", "string"), ("Window", "string"), ("Last seen", "time"),
+        ("Capability", "string"),
+        ("Population basis", "string"),
+        ("Population stacks", "number"),
+        ("Stacks using capability", "number"),
+        ("Opportunity stacks", "number"),
+        ("Finding", "string"),
+        ("Fundable next step", "string"),
+        ("Window", "string"),
+        ("Last seen", "time"),
     ),
     ADOPTION_TARGET_VIEW: (
-        (" Stack", "string"), ("Capability", "string"), ("Active series", "number"),
-        ("Opportunity", "string"), ("Population basis", "string"), ("Last seen", "time"),
+        (" Stack", "string"),
+        ("Capability", "string"),
+        ("Active series", "number"),
+        ("Opportunity", "string"),
+        ("Population basis", "string"),
+        ("Last seen", "time"),
     ),
 }
 
@@ -194,8 +271,10 @@ def _tokens(value: Any) -> tuple[str, ...]:
 def _contiguous_tokens(needle: tuple[str, ...], haystack: tuple[str, ...]) -> bool:
     if not needle or len(needle) > len(haystack):
         return False
-    return any(haystack[index:index + len(needle)] == needle
-               for index in range(len(haystack) - len(needle) + 1))
+    return any(
+        haystack[index : index + len(needle)] == needle
+        for index in range(len(haystack) - len(needle) + 1)
+    )
 
 
 def _name_token_index(
@@ -221,7 +300,7 @@ def _names_in_values(
             if length > len(haystack):
                 break
             for index in range(len(haystack) - length + 1):
-                matched.update(by_tokens.get(haystack[index:index + length], ()))
+                matched.update(by_tokens.get(haystack[index : index + length], ()))
     return matched
 
 
@@ -249,7 +328,9 @@ def _dashboard_name_index(
             if not uid:
                 continue
             matched = _names_in_values(
-                (dashboard.get("title"), dashboard.get("folder")), by_tokens, lengths,
+                (dashboard.get("title"), dashboard.get("folder")),
+                by_tokens,
+                lengths,
             )
             for service in matched:
                 named.setdefault(service, set()).add(uid)
@@ -297,7 +378,8 @@ def _dashboard_evidence(
         tier = ""
 
     opened = {
-        str(row.get("dashboardUid") or "") for row in (record.get("opened") or [])
+        str(row.get("dashboardUid") or "")
+        for row in (record.get("opened") or [])
         if isinstance(row, Mapping)
     }
     if not record.get("activity_available"):
@@ -351,7 +433,9 @@ def _slo_product_in_use(record: Mapping[str, Any], slos: set[str]) -> bool:
     )
 
 
-def _score_product_use(record: Mapping[str, Any], by_signal: Mapping[str, set[str]]) -> dict[str, bool]:
+def _score_product_use(
+    record: Mapping[str, Any], by_signal: Mapping[str, set[str]]
+) -> dict[str, bool]:
     """One product-use decision shared by scoring and the affirmative opportunity surface."""
     slos = _names(record, "slo_services")
     return {
@@ -474,31 +558,38 @@ def _adoption_surface(
                 "Backend producing/configuration observations, not human adoption or entitlement. "
                 "Missing evidence is not a zero-use opportunity."
             )
-        rows.append({
-            "Capability": display,
-            "Population basis": basis,
-            "Population stacks": None if unknown_population else len(population[key]),
-            "Stacks using capability": None if unknown_population else len(used[key]),
-            "Opportunity stacks": None if unknown_population else len(gap),
-            "Finding": finding,
-            "Fundable next step": next_step,
-            "Window": ADOPTION_WINDOW[key],
-            "Last seen": summary_last_seen,
-        })
+        rows.append(
+            {
+                "Capability": display,
+                "Population basis": basis,
+                "Population stacks": None if unknown_population else len(population[key]),
+                "Stacks using capability": None if unknown_population else len(used[key]),
+                "Opportunity stacks": None if unknown_population else len(gap),
+                "Finding": finding,
+                "Fundable next step": next_step,
+                "Window": ADOPTION_WINDOW[key],
+                "Last seen": summary_last_seen,
+            }
+        )
         for slug in gap:
             stack = stack_by_slug[slug]
-            targets.append({
-                " Stack": slug,
-                "Capability": display,
-                "Active series": stack.get("hmInstancePromCurrentActiveSeries") or 0,
-                "Opportunity": next_step,
-                "Population basis": basis,
-                "Last seen": (
-                    str((signal_inventory.get(slug) or {}).get("window_end") or "")
-                    if key in {"profiles", "slos"} else last_seen
-                ),
-            })
-    targets.sort(key=lambda row: (-int(row["Active series"] or 0), row["Capability"], row[" Stack"]))
+            targets.append(
+                {
+                    " Stack": slug,
+                    "Capability": display,
+                    "Active series": stack.get("hmInstancePromCurrentActiveSeries") or 0,
+                    "Opportunity": next_step,
+                    "Population basis": basis,
+                    "Last seen": (
+                        str((signal_inventory.get(slug) or {}).get("window_end") or "")
+                        if key in {"profiles", "slos"}
+                        else last_seen
+                    ),
+                }
+            )
+    targets.sort(
+        key=lambda row: (-int(row["Active series"] or 0), row["Capability"], row[" Stack"])
+    )
     return metrics, {ADOPTION_VIEW: rows, ADOPTION_TARGET_VIEW: targets}
 
 
@@ -522,19 +613,23 @@ def _footprint_rows(
         measured = len(counts)
         positive = sum(value > 0 for value in counts)
         unknown = len(live) - measured
-        rows.append({
-            "Capability": title,
-            "Population basis": basis,
-            "Population stacks": measured if measured else None,
-            "Stacks using capability": positive if measured else None,
-            "Opportunity stacks": measured - positive if measured else None,
-            "Finding": (f"{positive} of {measured} measured stacks: {evidence}; "
-                        f"{unknown} of {len(live)} non-paused live stacks unknown. "
-                        "Missing evidence is not a zero-use opportunity."),
-            "Fundable next step": next_step,
-            "Window": window,
-            "Last seen": seen,
-        })
+        rows.append(
+            {
+                "Capability": title,
+                "Population basis": basis,
+                "Population stacks": measured if measured else None,
+                "Stacks using capability": positive if measured else None,
+                "Opportunity stacks": measured - positive if measured else None,
+                "Finding": (
+                    f"{positive} of {measured} measured stacks: {evidence}; "
+                    f"{unknown} of {len(live)} non-paused live stacks unknown. "
+                    "Missing evidence is not a zero-use opportunity."
+                ),
+                "Fundable next step": next_step,
+                "Window": window,
+                "Last seen": seen,
+            }
+        )
 
     rules = []
     patterns = []
@@ -547,39 +642,61 @@ def _footprint_rows(
         if logs.get("available") and logs.get("applied") is not None:
             patterns.append(logs["applied"])
     row(
-        "Adaptive Metrics", "Successfully measured non-paused stacks with unsegmented rules; "
-        "segmented, unknown discovery and unknown rules excluded", rules,
-        "point-in-time configuration snapshot", "",
+        "Adaptive Metrics",
+        "Successfully measured non-paused stacks with unsegmented rules; "
+        "segmented, unknown discovery and unknown rules excluded",
+        rules,
+        "point-in-time configuration snapshot",
+        "",
         "positive rules configuration, not activity or achieved savings",
         "Review recommendations on a measured zero-rule stack; resolve unknown segment coverage first",
     )
     row(
-        "Adaptive Logs", "Successfully measured non-paused stacks with applied-pattern counts", patterns,
-        "point-in-time configuration snapshot", "",
+        "Adaptive Logs",
+        "Successfully measured non-paused stacks with applied-pattern counts",
+        patterns,
+        "point-in-time configuration snapshot",
+        "",
         "positive configured drop-pattern counts, not achieved savings or activity",
         "Review pending recommendations on a measured stack with no configured drop patterns",
     )
     for key, title, basis, evidence, next_step in (
-        ("adaptive_traces", "Adaptive Traces",
-         "Successfully measured non-paused stacks reporting received-byte observations",
-         "positive maximum received-byte rate, not configured policy counts or achieved savings",
-         "Review trace-ingesting stacks with a measured zero Adaptive Traces received-byte rate"),
-        ("app_observability", "Application Observability",
-         "Successfully measured non-paused stacks reporting service-entity observations",
-         "positive maximum observed service-entity count, not activity or human adoption",
-         "Review application instrumentation on a stack with a measured zero service-entity count"),
+        (
+            "adaptive_traces",
+            "Adaptive Traces",
+            "Successfully measured non-paused stacks reporting received-byte observations",
+            "positive maximum received-byte rate, not configured policy counts or achieved savings",
+            "Review trace-ingesting stacks with a measured zero Adaptive Traces received-byte rate",
+        ),
+        (
+            "app_observability",
+            "Application Observability",
+            "Successfully measured non-paused stacks reporting service-entity observations",
+            "positive maximum observed service-entity count, not activity or human adoption",
+            "Review application instrumentation on a stack with a measured zero service-entity count",
+        ),
     ):
         entry = footprint.get(key) or {}
         values = (entry.get("values") or {}) if entry.get("available") else {}
-        counts = [values[str(stack["id"])] for stack in live
-                  if str(stack.get("id") or "") in values]
-        row(title, basis, counts, str(entry.get("window") or "unknown"),
-            str(entry.get("window_end") or ""), evidence, next_step)
+        counts = [
+            values[str(stack["id"])] for stack in live if str(stack.get("id") or "") in values
+        ]
+        row(
+            title,
+            basis,
+            counts,
+            str(entry.get("window") or "unknown"),
+            str(entry.get("window_end") or ""),
+            evidence,
+            next_step,
+        )
     # These are reporting populations, not product-use populations. Keep the existing
     # rendered schema, but never put marker presence in its adoption/opportunity columns.
     live_ids = {str(stack.get("id")) for stack in live if stack.get("id") is not None}
-    for title, prefix in (("Database Observability", "db_observability"),
-                          ("Application Observability host reporting", "app_host")):
+    for title, prefix in (
+        ("Database Observability", "db_observability"),
+        ("Application Observability host reporting", "app_host"),
+    ):
         reporting: set[str] = set()
         details: list[str] = []
         seen: list[str] = []
@@ -590,30 +707,38 @@ def _footprint_rows(
             values = (entry.get("values") or {}) if entry.get("available") else {}
             present = {stack_id for stack_id in live_ids if (values.get(stack_id) or 0) > 0}
             reporting.update(present)
-            details.append(f"{metric}: {len(present)} reporting live stacks" if present
-                           else f"{metric}: unknown (no live marker observation)")
+            details.append(
+                f"{metric}: {len(present)} reporting live stacks"
+                if present
+                else f"{metric}: unknown (no live marker observation)"
+            )
             if present and entry.get("window_end"):
                 seen.append(str(entry["window_end"]))
-        rows.append({
-            "Capability": title,
-            "Population basis": "Non-paused live stacks with marker presence in any named family; "
-                                "deduplicated against live inventory. Units/producer window unverified; "
-                                "absent families unknown, not zero",
-            "Population stacks": len(reporting) if reporting else None,
-            "Stacks using capability": None,
-            "Opportunity stacks": None,
-            "Finding": f"{len(reporting)} of {len(live)} non-paused live stacks reporting; "
-                       f"{len(live) - len(reporting)} of {len(live)} unknown. "
-                       + "; ".join(details) + ". Reporting markers exist only where measured; "
-                       "not configured database totals, host counts, human activity, adoption or entitlement. "
-                       "No verified per-stack adoption/unit contract; no zero-use opportunities.",
-            "Fundable next step": "Verify units and producer semantics before interpreting reporting "
-                                  "as product use or configured object counts",
-            "Window": REPORTING_WINDOW,
-            "Last seen": min(seen) if seen else "",
-        })
-    for title, prefix in (("Application Observability org host-hour reporting", "app_"),
-                          ("Infrastructure Observability", "infra_")):
+        rows.append(
+            {
+                "Capability": title,
+                "Population basis": "Non-paused live stacks with marker presence in any named family; "
+                "deduplicated against live inventory. Units/producer window unverified; "
+                "absent families unknown, not zero",
+                "Population stacks": len(reporting) if reporting else None,
+                "Stacks using capability": None,
+                "Opportunity stacks": None,
+                "Finding": f"{len(reporting)} of {len(live)} non-paused live stacks reporting; "
+                f"{len(live) - len(reporting)} of {len(live)} unknown. "
+                + "; ".join(details)
+                + ". Reporting markers exist only where measured; "
+                "not configured database totals, host counts, human activity, adoption or entitlement. "
+                "No verified per-stack adoption/unit contract; no zero-use opportunities.",
+                "Fundable next step": "Verify units and producer semantics before interpreting reporting "
+                "as product use or configured object counts",
+                "Window": REPORTING_WINDOW,
+                "Last seen": min(seen) if seen else "",
+            }
+        )
+    for title, prefix in (
+        ("Application Observability org host-hour reporting", "app_"),
+        ("Infrastructure Observability", "infra_"),
+    ):
         details = []
         seen = []
         for key, metric in REPORTING_ORG_METRICS.items():
@@ -621,25 +746,31 @@ def _footprint_rows(
                 continue
             entry = footprint.get(key) or {}
             value = entry.get("value") if entry.get("available") else None
-            details.append(f"{metric}={value} (maximum observed numeric sample)" if value is not None
-                           else f"{metric}: unknown (no org observation)")
+            details.append(
+                f"{metric}={value} (maximum observed numeric sample)"
+                if value is not None
+                else f"{metric}: unknown (no org observation)"
+            )
             if value is not None and entry.get("window_end"):
                 seen.append(str(entry["window_end"]))
-        rows.append({
-            "Capability": title,
-            "Population basis": "Org-only named-family observations; no per-stack sum, "
-                                "population or attribution. Each family requires one returned org series",
-            "Population stacks": None,
-            "Stacks using capability": None,
-            "Opportunity stacks": None,
-            "Finding": "; ".join(details) + ". Units and producer accumulation/window unverified; "
-                       "not verified host hours, configured hosts, activity, adoption or entitlement. "
-                       "Families are separate observations, never added or compared; missing is unknown, not zero.",
-            "Fundable next step": "Verify the named families' units and accumulation/window contract "
-                                  "before quoting host hours or attributing them to stacks",
-            "Window": REPORTING_WINDOW,
-            "Last seen": min(seen) if seen else "",
-        })
+        rows.append(
+            {
+                "Capability": title,
+                "Population basis": "Org-only named-family observations; no per-stack sum, "
+                "population or attribution. Each family requires one returned org series",
+                "Population stacks": None,
+                "Stacks using capability": None,
+                "Opportunity stacks": None,
+                "Finding": "; ".join(details)
+                + ". Units and producer accumulation/window unverified; "
+                "not verified host hours, configured hosts, activity, adoption or entitlement. "
+                "Families are separate observations, never added or compared; missing is unknown, not zero.",
+                "Fundable next step": "Verify the named families' units and accumulation/window contract "
+                "before quoting host hours or attributing them to stacks",
+                "Window": REPORTING_WINDOW,
+                "Last seen": min(seen) if seen else "",
+            }
+        )
     return rows
 
 
@@ -703,23 +834,39 @@ def build(
     score_product_use: dict[str, dict[str, bool]] = {}
     measured = 0
     live_slugs = {
-        str(stack.get("slug") or "") for stack in stacks
+        str(stack.get("slug") or "")
+        for stack in stacks
         if stack.get("slug") and stack.get("status") != "paused"
     }
     live_dashboard_records = {
-        slug: record for slug, record in (dashboard_inventory or {}).items()
+        slug: record
+        for slug, record in (dashboard_inventory or {}).items()
         if slug in live_slugs and isinstance(record, Mapping)
     }
-    dashboard_services = set().union(*(
-        set().union(*(
-            _names(record, field)
-            for field in ("metric_services", "log_services", "trace_services", "profile_services")
-        ))
-        for slug, record in signal_inventory.items()
-        if slug in live_slugs and record.get("available")
-    )) if live_slugs else set()
+    dashboard_services = (
+        set().union(
+            *(
+                set().union(
+                    *(
+                        _names(record, field)
+                        for field in (
+                            "metric_services",
+                            "log_services",
+                            "trace_services",
+                            "profile_services",
+                        )
+                    )
+                )
+                for slug, record in signal_inventory.items()
+                if slug in live_slugs and record.get("available")
+            )
+        )
+        if live_slugs
+        else set()
+    )
     named_dashboards, dashboard_name_spread = _dashboard_name_index(
-        live_dashboard_records, dashboard_services,
+        live_dashboard_records,
+        dashboard_services,
     )
 
     for stack in stacks:
@@ -754,8 +901,10 @@ def build(
         alert_available = bool(alert_record.get("available"))
         rules_total = alert_record.get("rules_total")
         alert_in_use = (
-            alert_available and isinstance(rules_total, int)
-            and not isinstance(rules_total, bool) and rules_total > 0
+            alert_available
+            and isinstance(rules_total, int)
+            and not isinstance(rules_total, bool)
+            and rules_total > 0
         )
         dashboard_available = bool(dashboard_record.get("available"))
         dashboard_evidence_available = dashboard_record.get("detail_available") is not False
@@ -764,7 +913,8 @@ def build(
             for service in canonical
         }
         populations = {
-            service: _population(service, signals) for service, signals in signals_by_service.items()
+            service: _population(service, signals)
+            for service, signals in signals_by_service.items()
         }
         for population in populations.values():
             population_counts[population] += 1
@@ -805,7 +955,8 @@ def build(
                 "profiles": service in by_signal["profiles"] if profiles_in_use else None,
                 "dashboard": (
                     bool(dashboard_matches)
-                    if dashboard_available and dashboard_evidence_available else None
+                    if dashboard_available and dashboard_evidence_available
+                    else None
                 ),
                 "alert": service_alerts if alert_in_use else None,
                 "slo": service in slos if slo_in_use else None,
@@ -837,39 +988,45 @@ def build(
                 if percentage is not None:
                     scored_percentages.append(percentage)
                     scored_denominators.append(applicable_count)
-            rows.append({
-                " Stack": slug,
-                "Service": service,
-                "Population": population,
-                "Observability completeness %": percentage,
-                "Signals present": depth,
-                "Metrics": "yes" if components["metrics"] else "no",
-                "Logs": "yes" if components["logs"] else "no",
-                "Traces": "yes" if components["traces"] else "no",
-                "Profiles": _component_state(components["profiles"], reasons.get("profiles")),
-                "Has dashboard": _component_state(
-                    components["dashboard"], reasons.get("dashboard")
-                ),
-                "Dashboard evidence": dashboard_tier,
-                "Dashboard matches": len(dashboard_matches),
-                "Dashboard opened 31d": (
-                    _component_state(None, reasons.get("dashboard"))
-                    if reasons.get("dashboard") else dashboard_opened
-                ),
-                "Has alert": _component_state(components["alert"], reasons.get("alert")),
-                "Has SLO": _component_state(components["slo"], reasons.get("slo")),
-                "Has routed active alert": "yes" if service in routed else "no",
-                "Applicable components": applicable_count,
-                "Unscored reason": row_unscored or "",
-                "Score numerator": numerator,
-                "Score maximum": maximum,
-                "Score version": observability_score.VERSION,
-                "Last seen": last_seen,
-            })
-        rows.sort(key=lambda row: (
-            row["Observability completeness %"] is None,
-            -(row["Observability completeness %"] or 0), row["Service"],
-        ))
+            rows.append(
+                {
+                    " Stack": slug,
+                    "Service": service,
+                    "Population": population,
+                    "Observability completeness %": percentage,
+                    "Signals present": depth,
+                    "Metrics": "yes" if components["metrics"] else "no",
+                    "Logs": "yes" if components["logs"] else "no",
+                    "Traces": "yes" if components["traces"] else "no",
+                    "Profiles": _component_state(components["profiles"], reasons.get("profiles")),
+                    "Has dashboard": _component_state(
+                        components["dashboard"], reasons.get("dashboard")
+                    ),
+                    "Dashboard evidence": dashboard_tier,
+                    "Dashboard matches": len(dashboard_matches),
+                    "Dashboard opened 31d": (
+                        _component_state(None, reasons.get("dashboard"))
+                        if reasons.get("dashboard")
+                        else dashboard_opened
+                    ),
+                    "Has alert": _component_state(components["alert"], reasons.get("alert")),
+                    "Has SLO": _component_state(components["slo"], reasons.get("slo")),
+                    "Has routed active alert": "yes" if service in routed else "no",
+                    "Applicable components": applicable_count,
+                    "Unscored reason": row_unscored or "",
+                    "Score numerator": numerator,
+                    "Score maximum": maximum,
+                    "Score version": observability_score.VERSION,
+                    "Last seen": last_seen,
+                }
+            )
+        rows.sort(
+            key=lambda row: (
+                row["Observability completeness %"] is None,
+                -(row["Observability completeness %"] or 0),
+                row["Service"],
+            )
+        )
         service_rows.extend(rows[:MAX_SERVICES])
 
         technology_count_distribution[
@@ -880,73 +1037,92 @@ def build(
             technology_stacks[technology["key"]] += 1
             for metric_name in technology["matched_metric_names"]:
                 tech_by_metric[metric_name] = technology["name"]
-            technology_rows.append({
-                " Stack": slug,
-                "Technology": technology["name"],
-                "Technology key": technology["key"],
-                "Matched metric names": technology["matched_metric_name_count"],
-                "Registry version": classification["registry_version"],
-                "Last seen": last_seen,
-            })
+            technology_rows.append(
+                {
+                    " Stack": slug,
+                    "Technology": technology["name"],
+                    "Technology key": technology["key"],
+                    "Matched metric names": technology["matched_metric_name_count"],
+                    "Registry version": classification["registry_version"],
+                    "Last seen": last_seen,
+                }
+            )
         label_evidence = set(record.get("instrumentation_label_evidence") or [])
         if "otel_sdk" in technology_keys:
             instrumentation_stacks["sdk"] += 1
-        if (
-            "otel_http" in technology_keys
-            or {"sdk", "beyla_ebpf", "micrometer_otlp"}.intersection(label_evidence)
+        if "otel_http" in technology_keys or {"sdk", "beyla_ebpf", "micrometer_otlp"}.intersection(
+            label_evidence
         ):
             instrumentation_stacks["sdk_equivalent"] += 1
         classified_counts["matched"] += classification["matched_metric_name_count"]
         classified_counts["unmatched"] += classification["unmatched_metric_name_count"]
         for metric_name in sorted(record.get("metric_names") or []):
-            metric_rows.append({
-                " Stack": slug,
-                "Metric name": metric_name,
-                "Technology": tech_by_metric.get(metric_name, "(unmatched)"),
-                "Registry version": classification["registry_version"],
-                "Last seen": last_seen,
-            })
+            metric_rows.append(
+                {
+                    " Stack": slug,
+                    "Metric name": metric_name,
+                    "Technology": tech_by_metric.get(metric_name, "(unmatched)"),
+                    "Registry version": classification["registry_version"],
+                    "Last seen": last_seen,
+                }
+            )
 
         clusters = sorted(_names(record, "clusters"))
-        cluster_rows.extend({" Stack": slug, "Cluster": name, "Last seen": last_seen}
-                            for name in clusters)
-        legacy_rows.extend({
-            " Stack": slug,
-            "Legacy service": service,
-            "Also canonical": "yes" if service in canonical else "no",
-            "Last seen": last_seen,
-        } for service in sorted(legacy))
+        cluster_rows.extend(
+            {" Stack": slug, "Cluster": name, "Last seen": last_seen} for name in clusters
+        )
+        legacy_rows.extend(
+            {
+                " Stack": slug,
+                "Legacy service": service,
+                "Also canonical": "yes" if service in canonical else "no",
+                "Last seen": last_seen,
+            }
+            for service in sorted(legacy)
+        )
 
         legacy_denominator = len(canonical) + len(legacy_only)
-        summary_rows.append({
-            " Stack": slug,
-            "Services discovered": len(canonical),
-            "Services retained": min(len(canonical), MAX_SERVICES),
-            "Application services": len(application_services),
-            "Platform identities": sum(
-                population == "platform" for population in populations.values()
-            ),
-            "Infrastructure units": sum(
-                population == "infrastructure_unit" for population in populations.values()
-            ),
-            "Technologies": len(classification["technologies"]),
-            "Clusters": len(clusters),
-            "Metric names": classification["total_metric_name_count"],
-            "Unmatched metric names": classification["unmatched_metric_name_count"],
-            "Legacy-only services": len(legacy_only),
-            "Legacy-only service share %": (
-                None if not legacy_denominator else round(len(legacy_only) / legacy_denominator * 100, 1)
-            ),
-            "Registry version": classification["registry_version"],
-            "Last seen": last_seen,
-        })
-        metrics.extend([
-            ("gcinsight_coverage_stack_services", {"stack": slug},
-             float(len(application_services))),
-            ("gcinsight_coverage_stack_technologies", {"stack": slug},
-             float(len(classification["technologies"]))),
-            ("gcinsight_coverage_stack_clusters", {"stack": slug}, float(len(clusters))),
-        ])
+        summary_rows.append(
+            {
+                " Stack": slug,
+                "Services discovered": len(canonical),
+                "Services retained": min(len(canonical), MAX_SERVICES),
+                "Application services": len(application_services),
+                "Platform identities": sum(
+                    population == "platform" for population in populations.values()
+                ),
+                "Infrastructure units": sum(
+                    population == "infrastructure_unit" for population in populations.values()
+                ),
+                "Technologies": len(classification["technologies"]),
+                "Clusters": len(clusters),
+                "Metric names": classification["total_metric_name_count"],
+                "Unmatched metric names": classification["unmatched_metric_name_count"],
+                "Legacy-only services": len(legacy_only),
+                "Legacy-only service share %": (
+                    None
+                    if not legacy_denominator
+                    else round(len(legacy_only) / legacy_denominator * 100, 1)
+                ),
+                "Registry version": classification["registry_version"],
+                "Last seen": last_seen,
+            }
+        )
+        metrics.extend(
+            [
+                (
+                    "gcinsight_coverage_stack_services",
+                    {"stack": slug},
+                    float(len(application_services)),
+                ),
+                (
+                    "gcinsight_coverage_stack_technologies",
+                    {"stack": slug},
+                    float(len(classification["technologies"])),
+                ),
+                ("gcinsight_coverage_stack_clusters", {"stack": slug}, float(len(clusters))),
+            ]
+        )
 
     metrics.append(("gcinsight_coverage_stacks_measured", {}, float(measured)))
     metrics.extend(
@@ -958,8 +1134,11 @@ def build(
         for signal, count in signal_counts.items()
     )
     metrics.extend(
-        ("gcinsight_coverage_technology_stacks", {"kind": entry.key},
-         float(technology_stacks[entry.key]))
+        (
+            "gcinsight_coverage_technology_stacks",
+            {"kind": entry.key},
+            float(technology_stacks[entry.key]),
+        )
         for entry in technology_registry.REGISTRY.entries
     )
     metrics.extend(
@@ -983,30 +1162,49 @@ def build(
         for kind, value in population_counts.items()
     )
     metrics.extend(
-        ("gcinsight_coverage_unscored", {"component": component, "reason": reason},
-         float(unscored_counts[(component, reason)]))
+        (
+            "gcinsight_coverage_unscored",
+            {"component": component, "reason": reason},
+            float(unscored_counts[(component, reason)]),
+        )
         for component, reason in UNSCORED_PAIRS
     )
     if scored_percentages:
-        metrics.extend([
-            ("gcinsight_coverage_service_completeness_mean",
-             {"version": observability_score.VERSION},
-             round(sum(scored_percentages) / len(scored_percentages), 1)),
-            ("gcinsight_coverage_service_applicable_components_mean",
-             {"version": observability_score.VERSION},
-            round(sum(scored_denominators) / len(scored_denominators), 2)),
-        ])
+        metrics.extend(
+            [
+                (
+                    "gcinsight_coverage_service_completeness_mean",
+                    {"version": observability_score.VERSION},
+                    round(sum(scored_percentages) / len(scored_percentages), 1),
+                ),
+                (
+                    "gcinsight_coverage_service_applicable_components_mean",
+                    {"version": observability_score.VERSION},
+                    round(sum(scored_denominators) / len(scored_denominators), 2),
+                ),
+            ]
+        )
     adoption_metrics, adoption_views = _adoption_surface(
-        stacks, signal_inventory, capability_adoption or {}, score_product_use,
+        stacks,
+        signal_inventory,
+        capability_adoption or {},
+        score_product_use,
     )
     metrics.extend(adoption_metrics)
     if capability_adoption is not None:
-        adoption_views.setdefault(ADOPTION_VIEW, []).extend(_footprint_rows(
-            stacks, capability_adoption, dataplane or {}, adaptive_logs or {},
-        ))
+        adoption_views.setdefault(ADOPTION_VIEW, []).extend(
+            _footprint_rows(
+                stacks,
+                capability_adoption,
+                dataplane or {},
+                adaptive_logs or {},
+            )
+        )
     views = {
         SERVICE_VIEW: service_rows,
-        TECHNOLOGY_VIEW: sorted(technology_rows, key=lambda row: (row["Technology"], row[" Stack"])),
+        TECHNOLOGY_VIEW: sorted(
+            technology_rows, key=lambda row: (row["Technology"], row[" Stack"])
+        ),
         METRIC_VIEW: metric_rows,
         CLUSTER_VIEW: cluster_rows,
         LEGACY_SERVICE_VIEW: legacy_rows,
