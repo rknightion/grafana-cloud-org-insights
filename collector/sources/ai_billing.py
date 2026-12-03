@@ -10,6 +10,7 @@ import datetime as dt
 import math
 import re
 from collections.abc import Mapping, Sequence
+from datetime import UTC
 from typing import Any
 
 from collector.httpclient import ReadOnlyClient
@@ -33,7 +34,7 @@ def _selector(metric: str, user_type: str | None = None, *, monetary: bool = Fal
 
 def month_start(now: dt.datetime) -> int:
     """Unix second of the UTC calendar month containing `now`."""
-    now = now.replace(tzinfo=dt.UTC) if now.tzinfo is None else now.astimezone(dt.UTC)
+    now = now.replace(tzinfo=UTC) if now.tzinfo is None else now.astimezone(UTC)
     return int(now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp())
 
 
@@ -235,10 +236,10 @@ def probe(
     token = (credentials.get(write_stack) or {}).get("token")
     if not isinstance(token, str) or not token:
         return unavailable("no_credential")
-    now = now or dt.datetime.now(dt.UTC)
-    now = now.replace(tzinfo=dt.UTC) if now.tzinfo is None else now.astimezone(dt.UTC)
+    now = now or dt.datetime.now(UTC)
+    now = now.replace(tzinfo=UTC) if now.tzinfo is None else now.astimezone(UTC)
     instant = int(now.timestamp())
-    now = dt.datetime.fromtimestamp(instant, dt.UTC)
+    now = dt.datetime.fromtimestamp(instant, UTC)
     try:
         expressions = queries(personal_allowance, month_start=month_start(now))
     except ValueError:
