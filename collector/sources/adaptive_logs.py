@@ -37,8 +37,9 @@ top-by-pending sample answers everything the dashboards show.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any
 
 from collector.sources.stack_catalog import validated_base_url
 

@@ -21,6 +21,9 @@
 #   just check-tags --fix        # apply the tag to whatever is missing it, then re-audit
 set -uo pipefail
 
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+python=(uv run --locked --project "$ROOT" python)
+
 REGION="${GCINSIGHT_S3_REGION:-eu-west-1}"
 # No defaults: the prefix and bucket identify one deployment. Guessing either can audit or mutate a
 # different installation when --fix is used.
@@ -101,7 +104,7 @@ if [ "$got" = "$WANT" ]; then pass "S3 bucket ${BUCKET}" "$got"; else
   if [ "$FIX" = 1 ]; then
     # put-bucket-tagging REPLACES the whole set, so merge with whatever is already there.
     existing=$(aws s3api get-bucket-tagging --bucket "$BUCKET" --region "$REGION" \
-      --output json 2>/dev/null | python3 -c 'import json,sys
+      --output json 2>/dev/null | "${python[@]}" -c 'import json,sys
 try: cur={t["Key"]: t["Value"] for t in json.load(sys.stdin)["TagSet"]}
 except Exception: cur={}
 cur["'"${KEY}"'"]="'"${WANT}"'"
@@ -151,7 +154,7 @@ if [ -n "$firehose_arn" ] && [ "$firehose_arn" != "None" ]; then
     if [ "$FIX" = 1 ]; then
       # put-bucket-tagging replaces every tag, so preserve the resource's full existing set.
       existing=$(aws s3api get-bucket-tagging --bucket "$firehose_bucket" --region "$REGION" \
-        --output json 2>/dev/null | python3 -c 'import json,sys
+        --output json 2>/dev/null | "${python[@]}" -c 'import json,sys
 try: cur={t["Key"]: t["Value"] for t in json.load(sys.stdin)["TagSet"]}
 except Exception: cur={}
 cur["'"${KEY}"'"]="'"${WANT}"'"

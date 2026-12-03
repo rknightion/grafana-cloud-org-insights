@@ -13,6 +13,7 @@ this switch exists to detect, which made the gap self-concealing.
 from __future__ import annotations
 
 import unittest
+from typing import ClassVar
 
 import scan as scanmod
 from collector import config
@@ -21,8 +22,8 @@ from collector import config
 class FakeWriter:
     """Captures what would be pushed. Both emitters share this shape."""
 
-    last_metrics: list = []
-    last_events: list = []
+    last_metrics: ClassVar[list] = []
+    last_events: ClassVar[list] = []
 
     def __init__(self, *a, **kw) -> None:
         self.url = "https://example.invalid"

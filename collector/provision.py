@@ -44,9 +44,10 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Mapping, Sequence
 from collections.abc import Mapping as _MappingABC
-from typing import Any, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
 
 from collector import identity
 
@@ -681,14 +682,16 @@ def coverage_metrics(
     emitted too, and that is what gets the alert rule  -  the same shape as the dead-man's switch and
     carry-forward.
     """
-    now = now or dt.datetime.now(dt.timezone.utc)
+    now = now or dt.datetime.now(dt.UTC)
     missing = [o for o in outcomes if o.state == PROVISIONABLE and o.action != OK]
     ages = []
     for o in missing:
         if not o.first_seen_missing:
             continue
         try:
-            seen = dt.datetime.fromisoformat(o.first_seen_missing.replace("Z", "+00:00"))
+            # Keep the existing grammar: normalise every Z, not just the UTC suffix.
+            iso_text = o.first_seen_missing.replace("Z", "+00:00")
+            seen = dt.datetime.fromisoformat(iso_text)
         except ValueError:
             continue
         ages.append((now - seen).total_seconds())

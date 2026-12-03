@@ -29,8 +29,9 @@ cost this project a debugging session, one layer up.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
 
 from collector.pillars.label_risk import S3_ONLY_VIEWS
 
@@ -284,7 +285,7 @@ KINDS = tuple(s.kind for s in SPECS)
 
 def _stack_of(row: Mapping[str, Any]) -> str | None:
     for key in STACK_KEYS:
-        if key in row and row[key]:
+        if row.get(key):
             return str(row[key])
     return None
 

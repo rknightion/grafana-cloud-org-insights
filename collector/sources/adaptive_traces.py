@@ -9,12 +9,13 @@ remain on the usage datasource panels; recommendation actions/seeds cannot measu
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from collector.httpclient import ReadOnlyClient
-from collector.sources.stack_catalog import validated_base_url
 from collector.sources.resource_schema import UnsafeSchema, guard_resource
+from collector.sources.stack_catalog import validated_base_url
 
 PLUGIN = "grafana-adaptivetraces-app"
 PATH = f"api/plugin-proxy/{PLUGIN}"
@@ -42,8 +43,8 @@ def _read(client: ReadOnlyClient, base: str, resource: str, token: str) -> tuple
 
 
 def probe_stack(client: ReadOnlyClient, stack: Mapping[str, Any], token: str) -> dict[str, Any]:
-    base, error = validated_base_url(stack)
-    if error:
+    base, _ = validated_base_url(stack)
+    if base is None:
         return {"available": False, "reason": "invalid_url"}
     # Probe first, but do not make an unsupported or broken health route gate supported resources.
     _, health = _read(client, base, "health", token)

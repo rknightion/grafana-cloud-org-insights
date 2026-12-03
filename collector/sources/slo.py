@@ -34,8 +34,8 @@ def fetch_slo_inventory(
     Never guess a hostname, log an upstream error body, or persist raw SLO records.
     The deployed list has no pagination contract; unexpected envelopes are rejected.
     """
-    url, error = validated_base_url(stack)
-    if not reader or error:
+    url, _ = validated_base_url(stack)
+    if not reader or url is None:
         return None
     response = client.get(url + PATH, bearer=reader, guarded=True)
     if not response.ok:

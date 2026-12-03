@@ -22,9 +22,10 @@ neither. `risk.py` reports each differently and none of them as `0`.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Mapping
+from datetime import UTC, datetime, timedelta
+from typing import Any
 from urllib.parse import urlsplit
 
 from collector.httpclient import ReadOnlyClient
@@ -106,20 +107,22 @@ def _timestamp(value: Any) -> datetime | None:
     if not isinstance(value, str) or not value.strip():
         return None
     try:
-        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        # Keep the existing grammar: normalise every Z, not just the UTC suffix.
+        iso_text = value.strip().replace("Z", "+00:00")
+        parsed = datetime.fromisoformat(iso_text)
     except ValueError:
         return None
     if parsed.tzinfo is None:
         return None
-    return parsed.astimezone(timezone.utc)
+    return parsed.astimezone(UTC)
 
 
 def _rfc3339(value: datetime) -> str:
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 def summarise_token_hygiene(
-    tokens: list[Mapping[str, Any]],
+    tokens: Sequence[Mapping[str, Any]],
     *,
     now: datetime | None = None,
 ) -> dict[str, Any]:
@@ -132,7 +135,7 @@ def summarise_token_hygiene(
     ``tokens_stale`` counts LIVE tokens only. An expired credential is not still an access path. A
     never-used token becomes stale once its creation time crosses the same fixed threshold.
     """
-    observed_at = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    observed_at = (now or datetime.now(UTC)).astimezone(UTC)
     cutoff = observed_at - timedelta(days=TOKEN_STALE_AFTER_DAYS)
     non_expiring = 0
     never_used = 0

@@ -41,7 +41,7 @@ import datetime as dt
 import struct
 import urllib.error
 import urllib.request
-from typing import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 from collector import identity
 from collector.emit import guard
@@ -266,7 +266,7 @@ class RemoteWriter:
             return 0
         # Duplicate series in one batch would publish whichever sample encoded last.
         guard.check_no_duplicates(metrics)
-        stamp = timestamp or dt.datetime.now(dt.timezone.utc)
+        stamp = timestamp or dt.datetime.now(dt.UTC)
         timestamp_ms = int(stamp.timestamp() * 1000)
 
         external = identity.externalize_metrics(metrics)

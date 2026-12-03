@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import unittest
+from typing import ClassVar
 
 from collector import config
 
@@ -69,17 +70,21 @@ class RequiredConfigTest(unittest.TestCase):
         )
 
     def test_invalid_coverage_weights_fail_configuration_loading(self):
-        with _Env(**dict(COMPLETE, GCINSIGHT_COVERAGE_SCORE_WEIGHTS='{"slo": -1}')):
-            with self.assertRaisesRegex(config.MissingConfig, "GCINSIGHT_COVERAGE_SCORE_WEIGHTS"):
-                config.load(tier="t1")
+        with (
+            _Env(**dict(COMPLETE, GCINSIGHT_COVERAGE_SCORE_WEIGHTS='{"slo": -1}')),
+            self.assertRaisesRegex(config.MissingConfig, "GCINSIGHT_COVERAGE_SCORE_WEIGHTS"),
+        ):
+            config.load(tier="t1")
 
     def test_dashboard_detail_flag_is_explicit_and_strict(self):
         """A misspelt rollout flag must not silently disable the denominator evidence."""
         with _Env(**dict(COMPLETE, GCINSIGHT_DASHBOARD_DETAIL_ENABLED="true")):
             self.assertTrue(config.load(tier="t2").dashboard_detail_enabled)
-        with _Env(**dict(COMPLETE, GCINSIGHT_DASHBOARD_DETAIL_ENABLED="sometimes")):
-            with self.assertRaisesRegex(config.MissingConfig, "DASHBOARD_DETAIL"):
-                config.load(tier="t2")
+        with (
+            _Env(**dict(COMPLETE, GCINSIGHT_DASHBOARD_DETAIL_ENABLED="sometimes")),
+            self.assertRaisesRegex(config.MissingConfig, "DASHBOARD_DETAIL"),
+        ):
+            config.load(tier="t2")
 
     def test_expected_retention_policy_is_optional_validated_json(self):
         with _Env(
@@ -103,19 +108,23 @@ class RequiredConfigTest(unittest.TestCase):
         self.assertEqual(cfg.redacted["expected_retention_policy_count"], 1)
         self.assertNotIn("service", str(cfg.redacted))
 
-        with _Env(**dict(COMPLETE, GCINSIGHT_EXPECTED_RETENTION_POLICY='{"selector":"x"}')):
-            with self.assertRaisesRegex(config.MissingConfig, "JSON list"):
-                config.load(tier="t2")
-        with _Env(
-            **dict(
-                COMPLETE,
-                GCINSIGHT_EXPECTED_RETENTION_POLICY=(
-                    '[{"selector":"{service=\\"api\\"}","minimum_period":"two weeks"}]'
-                ),
-            )
+        with (
+            _Env(**dict(COMPLETE, GCINSIGHT_EXPECTED_RETENTION_POLICY='{"selector":"x"}')),
+            self.assertRaisesRegex(config.MissingConfig, "JSON list"),
         ):
-            with self.assertRaisesRegex(config.MissingConfig, "hours or days"):
-                config.load(tier="t2")
+            config.load(tier="t2")
+        with (
+            _Env(
+                **dict(
+                    COMPLETE,
+                    GCINSIGHT_EXPECTED_RETENTION_POLICY=(
+                        '[{"selector":"{service=\\"api\\"}","minimum_period":"two weeks"}]'
+                    ),
+                )
+            ),
+            self.assertRaisesRegex(config.MissingConfig, "hours or days"),
+        ):
+            config.load(tier="t2")
 
     def test_fleet_default_scrape_interval_defaults_to_60s_and_is_validated(self):
         with _Env(**COMPLETE):
@@ -126,9 +135,9 @@ class RequiredConfigTest(unittest.TestCase):
             with (
                 self.subTest(value=bad),
                 _Env(**dict(COMPLETE, GCINSIGHT_FLEET_DEFAULT_SCRAPE_INTERVAL=bad)),
+                self.assertRaisesRegex(config.MissingConfig, "positive duration"),
             ):
-                with self.assertRaisesRegex(config.MissingConfig, "positive duration"):
-                    config.load(tier="t1")
+                config.load(tier="t1")
 
     def test_label_inventory_tunables_defaults_and_strict_policy(self):
         import json
@@ -185,12 +194,13 @@ class RequiredConfigTest(unittest.TestCase):
             with (
                 self.subTest(env=env, bad=bad),
                 _Env(**dict(COMPLETE, **{"GCINSIGHT_LABEL_INVENTORY_" + env: bad})),
+                self.assertRaisesRegex(config.MissingConfig, "LABEL_INVENTORY"),
             ):
-                with self.assertRaisesRegex(config.MissingConfig, "LABEL_INVENTORY"):
-                    config.load(tier="t2")
+                config.load(tier="t2")
 
     def test_label_policy_reaches_existing_source_parameters(self):
         from unittest import mock
+
         from collector.httpclient import ReadOnlyClient
         from collector.sources import label_inventory
 
@@ -217,6 +227,7 @@ class RequiredConfigTest(unittest.TestCase):
 
     def test_real_tier_runners_forward_source_and_evaluator_policy(self):
         from unittest import mock
+
         import scan
 
         class ReachedSeam(Exception):
@@ -239,9 +250,9 @@ class RequiredConfigTest(unittest.TestCase):
             mock.patch.object(
                 scan.label_inventory_src, "probe_all", side_effect=ReachedSeam
             ) as source,
+            self.assertRaises(ReachedSeam),
         ):
-            with self.assertRaises(ReachedSeam):
-                scan.run_t2(None, cfg)
+            scan.run_t2(None, cfg)
         self.assertEqual(source.call_args.kwargs["max_seconds"], cfg.label_inventory_budget_seconds)
         self.assertEqual(source.call_args.kwargs["static_names"], cfg.label_inventory_static_names)
         self.assertTrue(source.call_args.kwargs["enabled"])
@@ -252,9 +263,9 @@ class RequiredConfigTest(unittest.TestCase):
             mock.patch.object(scan, "load_ratecard", return_value=None),
             mock.patch.object(scan, "assistant_gaps", return_value={}),
             mock.patch.object(scan.compose, "build_all", side_effect=ReachedSeam) as producer,
+            self.assertRaises(ReachedSeam),
         ):
-            with self.assertRaises(ReachedSeam):
-                scan.run_t3(None, cfg)
+            scan.run_t3(None, cfg)
         self.assertEqual(
             producer.call_args.kwargs["label_inventory_tunables"], cfg.label_inventory_tunables
         )
@@ -275,9 +286,11 @@ class RequiredConfigTest(unittest.TestCase):
     def test_an_empty_string_counts_as_absent(self):
         """A blank env var is how a broken deployment presents - Terraform passing through an unset
         variable gives "" rather than removing the key."""
-        with _Env(**dict(COMPLETE, GCINSIGHT_MIMIR_TENANT="   ")):
-            with self.assertRaises(config.MissingConfig):
-                config.load(tier="t1")
+        with (
+            _Env(**dict(COMPLETE, GCINSIGHT_MIMIR_TENANT="   ")),
+            self.assertRaises(config.MissingConfig),
+        ):
+            config.load(tier="t1")
 
     def test_both_refusals_share_one_base_so_a_caller_needs_one_except(self):
         """scan.py exits on `IncompleteConfig`. When these were unrelated classes, a missing org id
@@ -332,6 +345,7 @@ class LabellingStabilityRecipeTest(unittest.TestCase):
         import pathlib
         import subprocess
         import tempfile
+
         from collector import identity, label_rules
 
         repo = pathlib.Path(__file__).resolve().parent.parent
@@ -398,7 +412,7 @@ class LabellingStabilityRecipeTest(unittest.TestCase):
                 "observations": [],
             }
             for day in range(3):
-                at = dt.datetime(2026, 1, 1 + day, tzinfo=dt.timezone.utc)
+                at = dt.datetime(2026, 1, 1 + day, tzinfo=dt.UTC)
                 task = f"arn:aws:ecs:region:123456789012:task/cluster/synthetic-{day}"
                 observation = {
                     key: manifest[key]
@@ -547,7 +561,9 @@ class LabellingStabilityRecipeTest(unittest.TestCase):
             command = ["just", "verify-labelling-stability", str(root / "evidence.json")]
 
             def run():
-                return subprocess.run(command, cwd=repo, capture_output=True, text=True, timeout=30)
+                return subprocess.run(
+                    command, check=False, cwd=repo, capture_output=True, text=True, timeout=30
+                )
 
             # Fail for missing measured memory before demonstrating the synthetic happy path.
             memory = (root / "memory-0.json").read_bytes()
@@ -708,7 +724,7 @@ class BuildToolTargetsAreNotDefaultedTest(unittest.TestCase):
 
     #: file -> (target variables, the argv that reaches the publish path). `--publish` takes a
     #: dashboard name in one tool and is a bare flag in the other, so the argv cannot be shared.
-    TARGETS = {
+    TARGETS: ClassVar = {
         "bin/dashboards.py": (
             ("GCINSIGHT_WRITE_STACK_URL", "GCINSIGHT_WRITE_STACK_ID"),
             ["--publish", "estate"],
@@ -751,6 +767,7 @@ class BuildToolTargetsAreNotDefaultedTest(unittest.TestCase):
                             env[other] = "x"
                     proc = subprocess.run(
                         [sys.executable, path, *argv],
+                        check=False,
                         capture_output=True,
                         text=True,
                         env=env,

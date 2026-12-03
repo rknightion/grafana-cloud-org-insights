@@ -25,7 +25,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-from typing import Any, Collection, Mapping
+from collections.abc import Collection, Mapping
+from typing import Any
 
 from collector import awsio
 from collector.emit import s3 as s3emit
@@ -75,7 +76,7 @@ def merge(
     Dropping is the half that matters: a slug left behind after the provisioner fixed it, or after the
     stack was decommissioned, would keep reporting an ever-growing age and hold the alert on for ever.
     """
-    stamp = (now or dt.datetime.now(dt.timezone.utc)).isoformat(timespec="seconds")
+    stamp = (now or dt.datetime.now(dt.UTC)).isoformat(timespec="seconds")
     return {slug: str(previous.get(slug) or stamp) for slug in sorted(missing)}
 
 
@@ -86,15 +87,17 @@ def oldest_age_seconds(state: Mapping[str, str], now: dt.datetime | None = None)
     different fact from "there are no gaps" and would make the alert's own metric indistinguishable
     from a healthy estate at the exact moment a stack is created.
     """
-    now = now or dt.datetime.now(dt.timezone.utc)
+    now = now or dt.datetime.now(dt.UTC)
     ages: list[float] = []
     for stamp in state.values():
         try:
-            then = dt.datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
-        except (TypeError, ValueError):
+            # Keep the existing grammar: normalise every Z, not just the UTC suffix.
+            iso_text = str(stamp).replace("Z", "+00:00")
+            then = dt.datetime.fromisoformat(iso_text)
+        except TypeError, ValueError:
             continue
         if then.tzinfo is None:
-            then = then.replace(tzinfo=dt.timezone.utc)
+            then = then.replace(tzinfo=dt.UTC)
         ages.append((now - then).total_seconds())
     return max(ages) if ages else None
 

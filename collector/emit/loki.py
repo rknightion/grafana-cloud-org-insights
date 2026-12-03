@@ -26,7 +26,8 @@ import datetime as dt
 import json
 import urllib.error
 import urllib.request
-from typing import Any, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
 
 from collector import identity
 
@@ -73,7 +74,7 @@ def build_payload(
     timestamp: dt.datetime | None = None,
 ) -> dict[str, Any]:
     """Group `(stream_labels, line_dict)` pairs into Loki's stream/values shape."""
-    stamp = timestamp or dt.datetime.now(dt.timezone.utc)
+    stamp = timestamp or dt.datetime.now(dt.UTC)
     ns = _ns(stamp)
     grouped: dict[tuple[tuple[str, str], ...], list[list[str]]] = {}
     for labels, line in entries:

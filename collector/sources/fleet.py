@@ -33,7 +33,8 @@ question this platform asks.
 from __future__ import annotations
 
 import datetime as dt
-from typing import Any, Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any, TypedDict
 
 from collector.sources import matchers as M
 from collector.sources import scrape_intervals as SI
@@ -69,8 +70,10 @@ def _ts(value: Any) -> dt.datetime | None:
     if not value:
         return None
     try:
-        parsed = dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-        return parsed.replace(tzinfo=dt.timezone.utc) if parsed.tzinfo is None else parsed
+        # Keep the existing grammar: normalise every Z, not just the UTC suffix.
+        iso_text = str(value).replace("Z", "+00:00")
+        parsed = dt.datetime.fromisoformat(iso_text)
+        return parsed.replace(tzinfo=dt.UTC) if parsed.tzinfo is None else parsed
     except ValueError:
         return None
 
@@ -90,13 +93,18 @@ def is_inactive(collector: Mapping[str, Any]) -> bool:
     return updated is None or updated <= marked
 
 
-def attribute_breakdown(collectors: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, int]]:
+class AttributeCounts(TypedDict):
+    values: dict[str, int]
+    distinct: int
+
+
+def attribute_breakdown(collectors: Sequence[Mapping[str, Any]]) -> dict[str, AttributeCounts]:
     """Value counts per kept attribute, over the collectors passed in.
 
     Call it with the ALIVE collectors: a version breakdown that includes dead registrations describes
     the fleet as it was, which is the same defect one level down.
     """
-    out: dict[str, dict[str, int]] = {}
+    out: dict[str, AttributeCounts] = {}
     for key in KEPT_ATTRIBUTES:
         counts: dict[str, int] = {}
         for c in collectors:

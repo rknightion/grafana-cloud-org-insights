@@ -13,7 +13,6 @@ from typing import Any
 from collector.dashboards import build
 from collector.emit import carry, hydrate
 
-
 SNAPSHOT_HELP = (
     "This is a published historical snapshot: row membership is historical/unknown, not proven "
     "current. The Stack selector narrows retained rows only; All and historical label values are "

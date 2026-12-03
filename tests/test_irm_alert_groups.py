@@ -7,10 +7,8 @@ from unittest import mock
 
 import pytest
 
-from collector.coverage import Coverage
 from collector.emit import hydrate, s3
 from collector.httpclient import ReadOnlyClient, Response
-from collector.pillars import compose
 from collector.sources import irm_alert_groups as source
 
 STACK = {"slug": "obs-hub", "url": "https://inventory.example.test"}
@@ -162,8 +160,8 @@ def test_default_off_does_not_read_credentials_or_call_route(monkeypatch):
 
 def test_t2_gather_compose_view_and_usage_dashboard_boundary(monkeypatch):
     import scan
-    from collector.dashboards import build as dashboard_build
     from bin import dashboards
+    from collector.dashboards import build as dashboard_build
     from tests.test_scan import cfg_for
 
     monkeypatch.setenv("GCINSIGHT_READER_PRODUCT_READS", "irm-alert-groups")

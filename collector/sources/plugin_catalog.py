@@ -12,8 +12,8 @@ The minimized real responses and their observation/digests live in plugin_catalo
 fixtures. Catalogue version is current metadata, not what any stack has installed.
 """
 
-from collections.abc import Mapping, Sequence
 import re
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from collector.httpclient import ReadOnlyClient
@@ -38,7 +38,7 @@ def _fetch(client: ReadOnlyClient, slug: str) -> dict[str, Any]:
             return _unavailable("unreadable")
         try:
             body = response.json()
-        except (ValueError, UnicodeError):
+        except ValueError, UnicodeError:
             return _unavailable("invalid_response")
         if not isinstance(body, dict):
             return _unavailable("invalid_response")

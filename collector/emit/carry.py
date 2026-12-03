@@ -27,7 +27,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-from typing import Any, Collection, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
+from typing import Any
 
 from collector import awsio, identity
 
@@ -52,6 +53,7 @@ MAX_FUTURE_SKEW = dt.timedelta(minutes=5)
 STATE_PREFIX = "state"
 
 Metric = tuple[str, Mapping[str, str], float]
+StoredMetric = tuple[str, dict[str, str], float]
 
 
 class StateUnavailable(RuntimeError):
@@ -71,7 +73,7 @@ def save_state(
     dry_run: bool = False,
 ) -> str:
     """Persist a tier's batch so a faster tier can republish it."""
-    stamp = (now or dt.datetime.now(dt.timezone.utc)).isoformat(timespec="seconds")
+    stamp = (now or dt.datetime.now(dt.UTC)).isoformat(timespec="seconds")
     payload = {
         "generated_at": stamp,
         "tier": tier,
@@ -116,7 +118,7 @@ def carry_forward(
     now: dt.datetime | None = None,
     max_age: dt.timedelta = MAX_CARRY_AGE,
     live_stacks: Collection[str] | None = None,
-) -> tuple[list[Metric], dict[str, Any]]:
+) -> tuple[list[StoredMetric], dict[str, Any]]:
     """Return `(extra_metrics, report)`.
 
     `extra_metrics` are the state's series minus anything already in `live`. `report` always carries
@@ -131,7 +133,7 @@ def carry_forward(
     call that returned nothing is a failure, and honouring it literally would blank every per-stack
     series at once. `None` (no inventory to hand) carries everything, as before.
     """
-    now = now or dt.datetime.now(dt.timezone.utc)
+    now = now or dt.datetime.now(dt.UTC)
     report: dict[str, Any] = {
         "available": False,
         "age_seconds": None,
@@ -147,8 +149,10 @@ def carry_forward(
     report["available"] = True
     report["source_tier"] = state.get("tier")
     try:
-        generated = dt.datetime.fromisoformat(str(state["generated_at"]).replace("Z", "+00:00"))
-    except (KeyError, ValueError):
+        # Keep the existing grammar: normalise every Z, not just the UTC suffix.
+        iso_text = str(state["generated_at"]).replace("Z", "+00:00")
+        generated = dt.datetime.fromisoformat(iso_text)
+    except KeyError, ValueError:
         report["too_old"] = True
         return [], report
 
@@ -174,7 +178,7 @@ def carry_forward(
 
     own = {(name, tuple(sorted(dict(labels).items()))) for name, labels, _ in live}
     known = set(live_stacks) if live_stacks else None
-    extra: list[Metric] = []
+    extra: list[StoredMetric] = []
     for name, labels, value in state.get("metrics", []):
         key = (name, tuple(sorted(dict(labels).items())))
         if key in own:
@@ -190,9 +194,9 @@ def carry_forward(
     return extra, report
 
 
-def report_metrics(report: Mapping[str, Any], tier: str) -> list[Metric]:
+def report_metrics(report: Mapping[str, Any], tier: str) -> list[StoredMetric]:
     """Make the carry-forward's own health queryable. Alert on the AGE, not on the count."""
-    out: list[Metric] = [
+    out: list[StoredMetric] = [
         ("gcinsight_carry_forward_series", {"tier": tier}, float(report.get("carried") or 0)),
         # Always emitted, including as 0. A stack leaving the estate is a real event, and a silent
         # drop would be indistinguishable from a carry that never had those series in the first place.

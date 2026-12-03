@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
+
 import scan
 from collector import identity
 from tests.test_consumer_manifest import ROOT, consumer_manifest, fixture
@@ -44,6 +45,7 @@ def legacy_manifest(policy):
 def cli(*args, env=None):
     return subprocess.run(
         ["python3", str(ROOT / "bin/consumer_manifest.py"), *args],
+        check=False,
         text=True,
         capture_output=True,
         env=env,
@@ -135,6 +137,7 @@ def test_legacy_cli_regenerate_upgrade_and_real_scan_eligibility(policy):
         (render_root / "contract.auto.tfvars.json").write_text(json.dumps(variables))
         rendered = subprocess.run(
             ["tofu", "console", "-no-color"],
+            check=False,
             cwd=render_root,
             input=expression + "\n",
             text=True,
@@ -178,7 +181,11 @@ def test_legacy_cli_regenerate_upgrade_and_real_scan_eligibility(policy):
             assert len(calls) == (3 if selected else 0)
             from tests.test_library_panels import (
                 STACK as LIBRARY_STACK,
+            )
+            from tests.test_library_panels import (
                 client_for as library_client,
+            )
+            from tests.test_library_panels import (
                 page,
             )
 
@@ -200,7 +207,9 @@ def test_legacy_cli_regenerate_upgrade_and_real_scan_eligibility(policy):
 @pytest.mark.parametrize("policy", ["", "library-panels"])
 def test_gather_publication_and_policy_override_round_trip(policy):
     from collector.emit import hydrate
-    from tests.test_library_panels import STACK as LIBRARY_STACK, client_for as library_client, page
+    from tests.test_library_panels import STACK as LIBRARY_STACK
+    from tests.test_library_panels import client_for as library_client
+    from tests.test_library_panels import page
 
     cfg = SimpleNamespace(concurrency=1, label_inventory_enabled=False)
     name = "library_panels_inventory"

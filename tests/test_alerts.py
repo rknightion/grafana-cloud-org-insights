@@ -10,17 +10,16 @@ SILENTLY  -  the rule exists, looks right in the UI, and never fires:
 
 from __future__ import annotations
 
-import re
 import json
+import pathlib
+import re
 import shutil
 import subprocess
-import pathlib
 import tempfile
 import unittest
 from unittest import mock
 
 from bin import alerts
-
 
 INPUT_FAILURE_EXPR = (
     "min_over_time(gcinsight_input_available[6h]) and "
@@ -248,6 +247,7 @@ class TestNoDataSemantics(unittest.TestCase):
                 path.write_text(json.dumps(fixture))
                 result = subprocess.run(
                     [promtool, "test", "rules", str(path)],
+                    check=False,
                     capture_output=True,
                     text=True,
                     timeout=30,
@@ -310,6 +310,7 @@ class TestNoDataSemantics(unittest.TestCase):
                 (path / "test.json").write_text(json.dumps(fixture))
                 result = subprocess.run(
                     [promtool, "test", "rules", str(path / "test.json")],
+                    check=False,
                     capture_output=True,
                     text=True,
                     timeout=30,
@@ -479,14 +480,16 @@ class TestPublishPreservesLiveState(unittest.TestCase):
     # or KeyError on a rename rather than on the behaviour it exists to pin, and it did: renaming the
     # rules (PLAN 18.8) broke two tests that were only ever asserting a string literal.
     BUILT = alerts.build_all(paused=True, receiver=None)[0]
-    LIVE = {
-        "uid": BUILT["uid"],
-        "title": BUILT["title"],
-        "folderUID": alerts.FOLDER_UID,
-        "ruleGroup": alerts.RULE_GROUP,
-        "isPaused": False,
-        "notification_settings": {"receiver": "gcinsight-platform-health"},
-    }
+
+    def setUp(self):
+        self.LIVE = {
+            "uid": self.BUILT["uid"],
+            "title": self.BUILT["title"],
+            "folderUID": alerts.FOLDER_UID,
+            "ruleGroup": alerts.RULE_GROUP,
+            "isPaused": False,
+            "notification_settings": {"receiver": "gcinsight-platform-health"},
+        }
 
     def _publish(self, **kwargs):
         sent: list[dict] = []

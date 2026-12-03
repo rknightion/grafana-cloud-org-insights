@@ -9,14 +9,15 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import time
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import Any, Callable, Mapping
+from typing import Any, overload
 
 from collector import pii
 from collector.httpclient import DeadlineExceeded, ReadOnlyClient, Response, _basic_auth
@@ -105,8 +106,9 @@ def profile_read(
     """Exact inventory-host two-path native JSON exception; no generic RPC helper."""
     if method != "POST" or path not in PROFILE_PATHS:
         raise ValueError("unlisted_label_read")
-    base = stack.get("hpInstanceUrl")
-    parts = urllib.parse.urlsplit(base if isinstance(base, str) else "")
+    raw_base = stack.get("hpInstanceUrl")
+    base = raw_base if isinstance(raw_base, str) else ""
+    parts = urllib.parse.urlsplit(base)
     if (
         parts.scheme != "https"
         or not parts.hostname
@@ -158,6 +160,34 @@ def _strings(raw: Any, *, null_empty: bool = False) -> list[str]:
     return sorted(set(raw))
 
 
+@overload
+def _read(
+    client: ReadOnlyClient,
+    stack: Mapping[str, Any],
+    cap: str,
+    signal: str,
+    start: int,
+    end: int,
+    bounds: Bounds,
+    key: None,
+    rpc_transport: Callable[[urllib.request.Request, float], Response],
+) -> tuple[list[tuple[str, str]], bool]: ...
+
+
+@overload
+def _read(
+    client: ReadOnlyClient,
+    stack: Mapping[str, Any],
+    cap: str,
+    signal: str,
+    start: int,
+    end: int,
+    bounds: Bounds,
+    key: tuple[str, str],
+    rpc_transport: Callable[[urllib.request.Request, float], Response],
+) -> tuple[list[str], bool]: ...
+
+
 def _read(
     client: ReadOnlyClient,
     stack: Mapping[str, Any],
@@ -172,8 +202,9 @@ def _read(
     if client.remaining() <= 0:
         raise TimeoutError("deadline")
     host_field, tenant_field, prefix = SIGNALS[signal]
-    base = stack.get(host_field)
-    parts = urllib.parse.urlsplit(base if isinstance(base, str) else "")
+    raw_base = stack.get(host_field)
+    base = raw_base if isinstance(raw_base, str) else ""
+    parts = urllib.parse.urlsplit(base)
     if (
         parts.scheme != "https"
         or not parts.hostname
@@ -227,10 +258,10 @@ def _read(
         raise ValueError("response_byte_cap")
     try:
         doc = response.json()
-    except (ValueError, UnicodeError):
+    except ValueError, UnicodeError:
         raise ValueError("invalid_response") from None
     if not isinstance(doc, dict):
-        raise ValueError("invalid_response")
+        raise ValueError("invalid_response")  # noqa: TRY004 - The source classifies this exact ValueError as invalid_response.
     partial = bool(doc.get("warnings"))
     if signal == "profiles":
         if doc and "names" not in doc:
@@ -244,7 +275,7 @@ def _read(
             names = []
             for scope in scopes:
                 if not isinstance(scope, dict) or not isinstance(scope.get("name"), str):
-                    raise ValueError("invalid_response")
+                    raise ValueError("invalid_response")  # noqa: TRY004 - The source classifies this exact ValueError as invalid_response.
                 tags = _strings(scope.get("tags"))
                 if scope["name"] == "intrinsic":
                     continue  # virtual vocabulary, not application attributes
@@ -275,7 +306,7 @@ def probe_stack(
     bounds: Bounds = Bounds(),
     rpc_transport: Callable[[urllib.request.Request, float], Response] | None = None,
 ) -> dict[str, Any]:
-    end = int((now or dt.datetime.now(dt.timezone.utc)).timestamp())
+    end = int((now or dt.datetime.now(dt.UTC)).timestamp())
     start = end - 86400
     rpc_transport = rpc_transport or bounded_transport(bounds.response_bytes)
     records: dict[str, Any] = {}
@@ -297,7 +328,7 @@ def probe_stack(
             names, server_partial = _read(
                 client, stack, cap, signal, start, end, bounds, None, rpc_transport
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - A name-read failure emits only its closed reason, never source or exception text.
             # Only fixed enums survive; suppress echoed source values, URLs and arbitrary error text.
             summary["reason"] = _failure_reason(exc)
             continue
@@ -337,7 +368,7 @@ def probe_stack(
                 values, server_partial = _read(
                     client, stack, cap, signal, start, end, bounds, (scope, name), rpc_transport
                 )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - A value-read failure emits only aggregate counts by closed reason.
                 summary["value_reads_failed"] += 1
                 reason = _failure_reason(exc)
                 counts = summary["value_failure_reasons"]

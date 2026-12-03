@@ -35,7 +35,8 @@ import json
 import os
 import pathlib
 import re
-from typing import Any, Iterable, Sequence
+from collections.abc import Iterable, Sequence
+from typing import Any, ClassVar
 
 from collector import awsio
 
@@ -1790,10 +1791,13 @@ BANNER_KEYS = ("_banner", "_coverage", "_freshness")
 # permitted. Duplicating it here would be a third copy that could disagree with both.
 
 
+FindingDetail = tuple[str, str, str] | tuple[str, str, str, Sequence[tuple[str, str]]]
+
+
 def findings_elements(
     pillar: str,
     kinds: Sequence[str],
-    detail: Sequence[tuple[str, ...]] = (),
+    detail: Sequence[FindingDetail] = (),
     ds_uid: str | None = None,
 ) -> dict[str, Any]:
     """Findings count, trend, help, and the named rows behind them.
@@ -1861,6 +1865,7 @@ def findings_elements(
         # So a missing uid is a build failure, never a default.
         raise ValueError("findings_elements: detail tables need the Infinity datasource uid")
     for entry in detail:
+        assert ds_uid is not None  # Detail tables require a datasource, checked above.
         key, title, view = entry[0], entry[1], entry[2]
         schema = entry[3] if len(entry) > 3 else None
         out[key] = table_panel(
@@ -1906,8 +1911,8 @@ class _PopulationExpression:
         r'\s*("(?:\\.|[^"\\])*"|\[(?:\d+[smhdwy])+(?::(?:\d+[smhdwy])*)?\]|'
         r"\d+(?:\.\d+)?|[A-Za-z_][A-Za-z_0-9:]*|=~|!~|!=|==|>=|<=|[{}(),@+*/%^<>!=\-])"
     )
-    _aggregate = {"sum", "count", "max", "min", "avg"}
-    _arity = {
+    _aggregate: ClassVar = {"sum", "count", "max", "min", "avg"}
+    _arity: ClassVar = {
         "sum": 1,
         "count": 1,
         "max": 1,
@@ -1928,7 +1933,7 @@ class _PopulationExpression:
         "min_over_time": 1,
         "sum_over_time": 1,
     }
-    _precedence = {
+    _precedence: ClassVar = {
         "or": 1,
         "unless": 1,
         "and": 2,
@@ -2103,7 +2108,7 @@ def _expression_references(source: dict[str, Any]) -> set[str]:
         )
         for node in ast.walk(tree):
             if not isinstance(node, allowed):
-                raise ValueError("unsupported math")
+                raise ValueError("unsupported math")  # noqa: TRY004 - Unsupported authoring grammar uses ValueError at this parser boundary.
             if isinstance(node, ast.Constant) and (type(node.value) not in {int, float}):
                 raise ValueError("unsupported math constant")
         if refs:
@@ -2145,7 +2150,7 @@ def _query_populations(queries: list[dict[str, Any]]) -> set[str]:
                 result = set().union(*(resolve(dependency) for dependency in refs))
             else:
                 result = set(_UNRESOLVED)
-        except (ValueError, SyntaxError, RecursionError):
+        except ValueError, SyntaxError, RecursionError:
             result = set(_UNRESOLVED)
         visiting.remove(ref)
         resolved[ref] = result

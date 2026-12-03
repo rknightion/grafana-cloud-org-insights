@@ -8,7 +8,7 @@ from unittest import mock
 from collector import outcome_events as events
 from collector.emit import s3
 
-NOW = dt.datetime(2026, 10, 13, 12, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC)
 
 
 def records():
@@ -80,16 +80,19 @@ def test_s3_failure_preserves_exception_and_records_failed_receipt():
     failure = s3.S3WriteFailed("private canary")
     import pytest
 
-    with events.recording(recorder), mock.patch.object(s3, "_put", side_effect=failure):
-        with pytest.raises(s3.S3WriteFailed) as caught:
-            s3.write_views({"cost_summary": []}, {"tier": "t2", "generated_at": NOW.isoformat()})
+    with (
+        events.recording(recorder),
+        mock.patch.object(s3, "_put", side_effect=failure),
+        pytest.raises(s3.S3WriteFailed) as caught,
+    ):
+        s3.write_views({"cost_summary": []}, {"tier": "t2", "generated_at": NOW.isoformat()})
     assert caught.value is failure
     assert wire[-1]["payload"]["state"] == "failed"
     assert "canary" not in json.dumps(wire)
 
 
 def test_timestamp_requires_rfc3339_and_t4_never_claims_fresh_inventory():
-    recorder, wire = records()
+    _recorder, wire = records()
     assert events.parse_timestamp("2026-10-13 12:00:00+00:00") is None
     assert events.parse_timestamp("2026-10-13T12:00:00Z") == NOW
     invalid = {**wire[1], "tier": "t4"}
@@ -97,7 +100,7 @@ def test_timestamp_requires_rfc3339_and_t4_never_claims_fresh_inventory():
 
 
 def test_digest_recording_failure_does_not_block_view_publisher():
-    recorder, wire = records()
+    recorder, _wire = records()
     with (
         events.recording(recorder),
         mock.patch.object(s3.hashlib, "sha256", side_effect=OSError("digest failed")),

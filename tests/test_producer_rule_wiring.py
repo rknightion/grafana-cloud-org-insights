@@ -41,7 +41,7 @@ def client_for(*, failed=(), empty=False):
     calls = []
 
     def transport(request, timeout):
-        from urllib.parse import urlsplit, parse_qs
+        from urllib.parse import parse_qs, urlsplit
 
         path = urlsplit(request.full_url).path
         calls.append(path)
@@ -124,7 +124,7 @@ def build(inputs, stacks=None):
 
 
 def test_new_scan_flags_are_digest_bound_and_old_defaultoff_digest_works():
-    from tests.test_consumer_manifest import fixture, consumer_manifest
+    from tests.test_consumer_manifest import consumer_manifest, fixture
 
     body = fixture()
     for flag in FLAGS:
@@ -164,7 +164,7 @@ def test_disabled_config_zero_calls_and_no_hydration_revival():
     loader = mock.Mock(
         return_value={
             "data": inputs_for()[0],
-            "meta": {"generated_at": dt.datetime.now(dt.timezone.utc).isoformat()},
+            "meta": {"generated_at": dt.datetime.now(dt.UTC).isoformat()},
         }
     )
     own, prov = hydrate.hydrate("t2", {}, enabled={"loki_volume", "rule_inventory"}, loader=loader)
@@ -326,9 +326,11 @@ def test_real_config_flags_defaultoff_and_validation(enabled):
         assert cfg.loki_volume_enabled is enabled and cfg.rule_inventory_enabled is enabled
         assert cfg.redacted["loki_volume_enabled"] is enabled
     for name in FLAGS:
-        with mock.patch.dict(os.environ, {**env, name: "invalid"}, clear=True):
-            with pytest.raises(config.MissingConfig):
-                config.load(tier="t2", dry_run=True)
+        with (
+            mock.patch.dict(os.environ, {**env, name: "invalid"}, clear=True),
+            pytest.raises(config.MissingConfig),
+        ):
+            config.load(tier="t2", dry_run=True)
 
 
 def test_budget_adds_only_sixteen_planned_provenance_series():
@@ -583,6 +585,7 @@ def test_dashboard_cli_honors_configured_metric_prefix_and_renders_new_views(tmp
             "--ds-uid",
             "synthetic-datasource",
         ],
+        check=False,
         cwd=ROOT,
         env=env,
         text=True,

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --locked python
 """Traceability for every leadership-facing number (PLAN 8.5, SPEC §10 item 5).
 
 Answers, mechanically: **where did this number come from, and does it still reproduce?** For each
@@ -28,12 +28,13 @@ import os
 import pathlib
 import subprocess
 import sys
-from typing import Any, Callable, NamedTuple
+from collections.abc import Callable
+from typing import Any, NamedTuple
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from collector.coverage import Coverage  # noqa: E402
-from collector.pillars import compose  # noqa: E402
+from collector.coverage import Coverage
+from collector.pillars import compose
 
 DEFAULT_KEY = "scans/t1/latest.json"
 
@@ -291,13 +292,17 @@ def render(rows: list[dict], scan: dict, *, check_live: bool) -> str:
     out = [
         "# Leadership-number traceability",
         "",
-        f"Source scan: `{meta['tier']}` at `{meta['generated_at']}`, "
-        f"{meta['stacks_scanned']} of {meta['stacks_total']} stacks "
-        f"(coverage {meta['coverage_ratio']:.0%}).",
+        (
+            f"Source scan: `{meta['tier']}` at `{meta['generated_at']}`, "
+            f"{meta['stacks_scanned']} of {meta['stacks_total']} stacks "
+            f"(coverage {meta['coverage_ratio']:.0%})."
+        ),
         "",
-        "Each row is recomputed from the named gcom field in the raw scan object by `bin/trace.py`, "
-        "independently of the pillar that publishes it. `Recomputed` and `Published` disagreeing is a "
-        "defect in one of the two.",
+        (
+            "Each row is recomputed from the named gcom field in the raw scan object by `bin/trace.py`, "
+            "independently of the pillar that publishes it. `Recomputed` and `Published` disagreeing is a "
+            "defect in one of the two."
+        ),
         "",
         "| Number | Source field | Recomputed | Published |"
         + (" On stack |" if check_live else "")
@@ -331,11 +336,13 @@ def render(rows: list[dict], scan: dict, *, check_live: bool) -> str:
         "",
         "## Money rule",
         "",
-        f"Rows marked **£** must derive from `{MONEY_SOURCE}` and never from `{FORBIDDEN_IN_MONEY}`. "
-        f"**In this scan the two differ by {spread:.0f}%** ({billed:,.0f} billed against "
-        f"{active:,.0f} active), so the wrong field overstates any per-user figure by that much. "
-        f"The spread is recomputed on every run rather than quoted, because it moves with the estate. "
-        f"`bin/trace.py` exits non-zero if a money row's source field does not name `{MONEY_SOURCE}`.",
+        (
+            f"Rows marked **£** must derive from `{MONEY_SOURCE}` and never from `{FORBIDDEN_IN_MONEY}`. "
+            f"**In this scan the two differ by {spread:.0f}%** ({billed:,.0f} billed against "
+            f"{active:,.0f} active), so the wrong field overstates any per-user figure by that much. "
+            f"The spread is recomputed on every run rather than quoted, because it moves with the estate. "
+            f"`bin/trace.py` exits non-zero if a money row's source field does not name `{MONEY_SOURCE}`."
+        ),
     ]
     return "\n".join(out) + "\n"
 

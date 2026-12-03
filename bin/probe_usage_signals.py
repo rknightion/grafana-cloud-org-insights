@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --locked python
 """Write an explicit artifact from live `grafanacloud-usage` queries.
 
-    python3 bin/probe_usage_signals.py --context <context> --out <new-artifact.json>
+    uv run --locked python bin/probe_usage_signals.py --context <context> --out <new-artifact.json>
 
 Needs nothing but a working `gcx` context on a stack in the org - `grafanacloud-usage` is provisioned on
 every one of them and carries the whole org's billing/usage series. No service account, no CAP, no token
@@ -20,9 +20,9 @@ series here is momentary, so `> 0` answers "is this happening in the current scr
 
 import argparse
 import json
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 # Parse and refuse unsafe invocations before resolving any live context or querying gcx.
 parser = argparse.ArgumentParser(description=__doc__)
@@ -78,6 +78,7 @@ def q(expr):
             "-o",
             "json",
         ],
+        check=False,
         capture_output=True,
         text=True,
     )
@@ -645,6 +646,7 @@ def cardinality(metric):
             "-o",
             "json",
         ],
+        check=False,
         capture_output=True,
         text=True,
     )

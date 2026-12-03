@@ -2,12 +2,12 @@
 
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from collector.dashboards import build, view_metadata
@@ -75,6 +75,7 @@ class OptionalViewStateTest(unittest.TestCase):
                     "--ds-uid",
                     "infinity-uid",
                 ],
+                check=False,
                 cwd=ROOT,
                 env=env,
                 capture_output=True,
@@ -164,6 +165,7 @@ class OptionalViewStateTest(unittest.TestCase):
     def test_real_build_reader_failure_surface_is_not_optional_absence(self):
         # Exercise the real boto3 boundary and read_view, not a replacement implementation.
         from botocore.exceptions import EndpointConnectionError
+
         from tests import aws_stub
 
         failures = (
@@ -188,9 +190,13 @@ class OptionalViewStateTest(unittest.TestCase):
                 client = aws_stub.StubClient()
                 client.fail("get_object", failure)
                 cache, factory = patched(client)
-                with self.subTest(error=str(failure)), cache, factory:
-                    with self.assertRaises(RuntimeError) as caught:
-                        build.read_view(VIEW)
+                with (
+                    self.subTest(error=str(failure)),
+                    cache,
+                    factory,
+                    self.assertRaises(RuntimeError) as caught,
+                ):
+                    build.read_view(VIEW)
                 self.assertNotIn("synthetic provider prose", str(caught.exception))
             client = aws_stub.StubClient()
             client.seed(f"views/{VIEW}.json", b"not JSON", bucket="synthetic")
@@ -215,6 +221,7 @@ class OptionalViewStateTest(unittest.TestCase):
                     "--ds-uid",
                     "infinity-uid",
                 ],
+                check=False,
                 cwd=ROOT,
                 env={**os.environ, "GCINSIGHT_VIEWS_DIR": str(views)},
                 capture_output=True,

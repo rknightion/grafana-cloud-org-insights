@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from collector.dashboards import build
 
-
 _LIMITS = "grafanacloud_logs_instance_limits"
 _RETENTION = f'{_LIMITS}{{limit_name="retention_period"}}'
 _LOOKBACK = f'{_LIMITS}{{limit_name="max_query_lookback"}}'
@@ -40,7 +39,7 @@ _SCOPE = (
 
 def _stat(title: str, queries: list[tuple[str, str]], description: str) -> dict:
     """Return a multi-value stat panel from range queries against the live usage datasource."""
-    return build._panel(  # noqa: SLF001 - the public stat helper accepts one expression only.
+    return build._panel(
         title,
         description,
         [
@@ -92,7 +91,7 @@ def _candidate_table() -> dict:
     """Build the divergent-stack table with retention and lookback as separate numeric columns."""
     retention = f"(max by(stack_id) ({_RETENTION}) and on(stack_id) {_CANDIDATE_STACKS}){_DAYS}"
     lookback = f"(max by(stack_id) {_SET_LOOKBACK} and on(stack_id) {_CANDIDATE_STACKS}){_DAYS}"
-    panel = build._panel(  # noqa: SLF001 - this table needs two Prometheus result frames.
+    panel = build._panel(
         "Candidate stacks: retention and lookback days",
         "Latest returned retention and lookback values per stack within the selected range. A stack is "
         "listed when its global retention differs from the estate median, or when a query lookback is "

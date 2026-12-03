@@ -25,18 +25,19 @@ transient; errors are fixed enums. label_risk's behavior is not changed.
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 import datetime as dt
 import json
 import math
-import time
 import re
 import threading
-from typing import Any, Callable, Mapping
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from typing import Any, Literal, TypedDict, overload
 
 from collector import label_rules, pii
 from collector.httpclient import DeadlineExceeded, ReadOnlyClient, Response
@@ -64,15 +65,15 @@ STATIC_NAMES = frozenset(
 )
 _NAME_PRIORITY = re.compile(
     r"(?:user|session|request|trace|span|uuid|guid|ip|email|timestamp|url|path|pod|instance)[._-]?(?:id|name)?",
-    re.I,
+    re.IGNORECASE,
 )
 _SHAPES = {
-    "uuid": re.compile(r"^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$", re.I),
-    "hex_id": re.compile(r"^[0-9a-f]{16,64}$", re.I),
+    "uuid": re.compile(r"^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$", re.IGNORECASE),
+    "hex_id": re.compile(r"^[0-9a-f]{16,64}$", re.IGNORECASE),
     "epoch": re.compile(r"^(?:1[0-9]{9}|[12][0-9]{12}|[12][0-9]{15}|[12][0-9]{18})$"),
     "url_with_id": re.compile(
         r"^https?://[^\s]+/(?:[^\s/]+/)*[^\s/]*(?:[0-9]{6,}|[0-9a-f]{8}-[0-9a-f-]{27,})[^\s]*$",
-        re.I,
+        re.IGNORECASE,
     ),
 }
 
@@ -218,6 +219,56 @@ def _strings(raw: Any) -> list[str]:
     return sorted(set(raw))
 
 
+class MimirValues(TypedDict):
+    count: int
+    population: int
+    values: list[dict[str, Any]]
+    partial: bool
+
+
+@overload
+def _read(
+    client: ReadOnlyClient,
+    stack: Mapping[str, Any],
+    cap: str,
+    signal: Literal["metrics"],
+    start: int,
+    end: int,
+    bounds: Bounds,
+    transport: Callable,
+    key: tuple[str, str],
+) -> tuple[MimirValues, bool]: ...
+
+
+@overload
+def _read(
+    client: ReadOnlyClient,
+    stack: Mapping[str, Any],
+    cap: str,
+    signal: str,
+    start: int,
+    end: int,
+    bounds: Bounds,
+    transport: Callable,
+    key: None = None,
+) -> tuple[list[tuple[str, str, int | None]], bool]: ...
+
+
+@overload
+def _read(
+    client: ReadOnlyClient,
+    stack: Mapping[str, Any],
+    cap: str,
+    signal: Literal["logs", "traces", "profiles"],
+    start: int,
+    end: int,
+    bounds: Bounds,
+    transport: Callable,
+    key: tuple[str, str],
+) -> tuple[list[str], bool]: ...
+
+
+@overload
 def _read(
     client: ReadOnlyClient,
     stack: Mapping[str, Any],
@@ -228,12 +279,26 @@ def _read(
     bounds: Bounds,
     transport: Callable,
     key: tuple[str, str] | None = None,
-) -> tuple[list, bool]:
+) -> tuple[list | MimirValues, bool]: ...
+
+
+def _read(
+    client: ReadOnlyClient,
+    stack: Mapping[str, Any],
+    cap: str,
+    signal: str,
+    start: int,
+    end: int,
+    bounds: Bounds,
+    transport: Callable,
+    key: tuple[str, str] | None = None,
+) -> tuple[list | MimirValues, bool]:
     if client.remaining() <= 0:
         raise TimeoutError("deadline")
     host, tenant, prefix = SIGNALS[signal]
-    base = stack.get(host)
-    parts = urllib.parse.urlsplit(base if isinstance(base, str) else "")
+    raw_base = stack.get(host)
+    base = raw_base if isinstance(raw_base, str) else ""
+    parts = urllib.parse.urlsplit(base)
     if (
         parts.scheme != "https"
         or not parts.hostname
@@ -300,7 +365,7 @@ def _read(
         raise ValueError("response_byte_cap")
     doc = response.json()
     if not isinstance(doc, dict):
-        raise ValueError("invalid_response")
+        raise ValueError("invalid_response")  # noqa: TRY004 - The source classifies this exact ValueError as invalid_response.
     partial = bool(doc.get("warnings"))
     if signal == "metrics":
         if key is not None:
@@ -341,7 +406,7 @@ def _read(
             names = []
             for scope in raw:
                 if not isinstance(scope, dict) or not isinstance(scope.get("name"), str):
-                    raise ValueError("invalid_response")
+                    raise ValueError("invalid_response")  # noqa: TRY004 - The source classifies this exact ValueError as invalid_response.
                 tags = _strings(scope.get("tags"))
                 if scope["name"] == "intrinsic":
                     continue
@@ -381,7 +446,7 @@ def _read(
     return sorted(set(values)), True  # At least observed values, never a complete inventory.
 
 
-def _mimir_values(doc: dict, name: str, limit: int) -> dict:
+def _mimir_values(doc: dict, name: str, limit: int) -> MimirValues:
     """C1 head-only shape; reconcile before reducing. Never persist this document."""
     labels, total = doc.get("labels"), doc.get("series_count_total")
     if (
@@ -465,7 +530,7 @@ def _metric_inputs(client, stack, cap, start, end, bounds, transport, kept, payl
                 measurement, warned = _read(
                     client, stack, cap, "metrics", start, end, bounds, transport, (scope, name)
                 )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - Classify a failed label-value read without publishing exception text.
                 failure = "deadline" if client.remaining() <= 0 else _reason(exc)
                 overflow |= failure == "overflow"
                 shape_partial = True
@@ -550,8 +615,9 @@ def _loki_inputs(client, stack, cap, start, end, bounds, payload):
         if client.remaining() <= 0:
             raise TimeoutError("deadline")
         host, tenant, prefix = SIGNALS["logs"]
-        base = stack.get(host)
-        parts = urllib.parse.urlsplit(base if isinstance(base, str) else "")
+        raw_base = stack.get(host)
+        base = raw_base if isinstance(raw_base, str) else ""
+        parts = urllib.parse.urlsplit(base)
         if (
             parts.scheme != "https"
             or not parts.hostname
@@ -594,7 +660,7 @@ def _loki_inputs(client, stack, cap, start, end, bounds, payload):
                 name.encode("utf-8")
                 value.encode("utf-8")
             streams.add(tuple(sorted(stream.items())))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - Keep stream-read failure classified and preserve peer coverage.
         reason = "deadline" if client.remaining() <= 0 else _reason(exc)
         reason = "truncated" if reason == "overflow" else reason
         payload["inputs"]["labels_per_stream"] = _input(
@@ -654,8 +720,9 @@ def _loki_config_inputs(client, stack, cap, bounds, payload):
     try:
         if client.remaining() <= 0:
             raise TimeoutError("deadline")
-        base = stack.get("hlInstanceUrl")
-        parts = urllib.parse.urlsplit(base if isinstance(base, str) else "")
+        raw_base = stack.get("hlInstanceUrl")
+        base = raw_base if isinstance(raw_base, str) else ""
+        parts = urllib.parse.urlsplit(base)
         if (
             parts.scheme != "https"
             or not parts.hostname
@@ -679,7 +746,7 @@ def _loki_config_inputs(client, stack, cap, bounds, payload):
         if len(response.body) > bounds.response_bytes:
             raise ValueError("response_byte_cap")
         fields = loki_config.labelling_limits(response)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - Keep config-read failure classified and separate from values overflow.
         reason = "deadline" if client.remaining() <= 0 else _reason(exc)
         # Configuration overflow is missing coverage, not a values-overflow finding.
         reason = "missing_input" if reason == "overflow" else reason
@@ -718,7 +785,7 @@ def _tempo_inputs(client, stack, cap, start, end, bounds, transport, payload):
         values, _ = _read(
             client, stack, cap, "traces", start, end, bounds, transport, ("intrinsic", "name")
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - Preserve earlier evidence and report the failed intrinsic read by class only.
         reason = "deadline" if client.remaining() <= 0 else _reason(exc)
         inputs["span_names"] = _input(
             "partial" if reason in {"deadline", "overflow"} else "unavailable",
@@ -790,7 +857,7 @@ def _signal(client, stack, cap, signal, start, end, bounds, transport, static_na
     }
     try:
         names, names_partial = _read(client, stack, cap, signal, start, end, bounds, transport)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - A names read failure becomes unavailable or partial, never an empty inventory.
         reason = "deadline" if client.remaining() <= 0 else _reason(exc)
         # A names byte-cap is not a values-read finding. No absence can pass it.
         payload.update(
@@ -847,7 +914,7 @@ def _signal(client, stack, cap, signal, start, end, bounds, transport, static_na
                 values, values_partial = _read(
                     client, stack, cap, signal, start, end, bounds, transport, (scope, name)
                 )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - Classify a value-read failure without exposing label values or names.
                 failure = "deadline" if client.remaining() <= 0 else _reason(exc)
                 shape_overflow |= failure == "overflow"
                 payload.update(state="partial", reason=failure)
@@ -958,7 +1025,7 @@ def probe_stack(
     rpc_transport: Callable | None = None,
     static_names=STATIC_NAMES,
 ) -> dict:
-    end = int((now or dt.datetime.now(dt.timezone.utc)).timestamp())
+    end = int((now or dt.datetime.now(dt.UTC)).timestamp())
     transport = rpc_transport or bounded_transport(bounds.response_bytes)
     envelope = {
         "schema_version": 1,

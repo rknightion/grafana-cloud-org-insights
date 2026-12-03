@@ -31,7 +31,7 @@ def verified_ecs_runtime() -> bool:
             or parsed.fragment
         ):
             return False
-        with urllib.request.urlopen(uri, timeout=1.0) as response:  # noqa: S310 - fixed link-local host
+        with urllib.request.urlopen(uri, timeout=1.0) as response:
             payload = json.load(response)
     except Exception:  # noqa: BLE001 - any metadata ambiguity must fail closed
         return False

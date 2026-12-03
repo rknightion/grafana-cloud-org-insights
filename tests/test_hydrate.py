@@ -21,6 +21,7 @@ import datetime as dt
 import json
 import pathlib
 import unittest
+from typing import ClassVar
 from unittest import mock
 
 from collector.coverage import Coverage
@@ -29,7 +30,7 @@ from collector.pillars import compose
 from tests import aws_stub
 from tests.combinatorics import subsets_up_to
 
-NOW = dt.datetime(2026, 8, 19, 20, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 8, 19, 20, 0, tzinfo=dt.UTC)
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
 
 
@@ -230,7 +231,7 @@ class MaturityPublishesWithoutDisabledLabelInventoryTest(unittest.TestCase):
         "value_benchmarks",
         "value_summary",
     )
-    DISABLED = {"state": "disabled", "reason": "disabled by configuration"}
+    DISABLED: ClassVar = {"state": "disabled", "reason": "disabled by configuration"}
 
     def _prov(self, **kw):
         prov = hydrate.Provenance()
@@ -282,14 +283,15 @@ class MaturityPublishesWithoutDisabledLabelInventoryTest(unittest.TestCase):
                 self.assertEqual(keep, {})
         keep, withheld = hydrate.filter_views(
             {"maturity": [], "labelling_findings": []},
-            self._prov(available=False, **{"state": "disabled"}),
+            self._prov(available=False, state="disabled"),
         )
         self.assertEqual(set(keep), {"maturity"})
         self.assertIn("labelling_findings", withheld)
 
     def test_scan_plumbing_marks_unselected_label_inventory_disabled_on_every_tier(self):
-        import scan
         from types import SimpleNamespace
+
+        import scan
 
         for selected in (False, True):
             cfg = SimpleNamespace(label_inventory_enabled=selected)
@@ -358,7 +360,7 @@ class LabelInventoryHydrationContract(unittest.TestCase):
     def test_thirtieth_input_owner_schema_windows_and_no_self_hydration(self):
         from collector.emit import budget
         from collector.sources import label_inventory as source
-        from tests.test_label_inventory import SourceContracts, STACK
+        from tests.test_label_inventory import STACK, SourceContracts
 
         contract = SourceContracts()
         contract.setUp()
@@ -408,9 +410,9 @@ class LabelInventoryHydrationContract(unittest.TestCase):
 
 class LabelInventoryNonBlockingHydrationTest(unittest.TestCase):
     def test_rejected_owner_label_input_is_not_revived_while_peer_input_hydrates(self):
-        from collector.emit import s3
-        from tests.test_label_inventory import SourceContracts, STACK
         import scan
+        from collector.emit import s3
+        from tests.test_label_inventory import STACK, SourceContracts
 
         contract = SourceContracts()
         contract.setUp()
@@ -481,7 +483,7 @@ class LabelInventoryNonBlockingHydrationTest(unittest.TestCase):
         self.assertFalse(any(call.args[0] == "t2" for call in loader.call_args_list))
 
     def test_accepted_85_percent_report_hydrates_without_reapplying_shared_floor(self):
-        from tests.test_label_inventory import SourceContracts, STACK
+        from tests.test_label_inventory import STACK, SourceContracts
 
         contract = SourceContracts()
         contract.setUp()
@@ -695,7 +697,7 @@ class FutureTimestampTest(unittest.TestCase):
             with self.subTest(future_seconds=seconds):
                 stored = {}
 
-                def capture(path, key, bucket, dry_run):
+                def capture(path, key, bucket, dry_run, *, stored=stored):
                     stored[key] = json.loads(path.read_text())
                     return key
 

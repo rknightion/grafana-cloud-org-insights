@@ -14,10 +14,11 @@ from __future__ import annotations
 import collections
 import datetime as dt
 import json
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
-from collector.coverage import Coverage
 from collector import label_cardinality
+from collector.coverage import Coverage
 from collector.sources import public_dashboards as pubdash
 from collector.sources import scrape_intervals as SI
 from collector.sources import serviceaccounts as sa
@@ -77,17 +78,19 @@ ORG_MEMBER_STAFF_ACCESS_STATES = ("active", "expired", "none", "unknown")
 
 def _staff_access_state(staff: Any, now: dt.datetime) -> str:
     if now.tzinfo is None:
-        now = now.replace(tzinfo=dt.timezone.utc)
+        now = now.replace(tzinfo=dt.UTC)
     if staff is None:
         return "none"
     if not isinstance(staff, Mapping):
         return "unknown"
     try:
-        expires = dt.datetime.fromisoformat(str(staff.get("expires_at")).replace("Z", "+00:00"))
-    except (TypeError, ValueError):
+        # Keep the existing grammar: normalise every Z, not just the UTC suffix.
+        iso_text = str(staff.get("expires_at")).replace("Z", "+00:00")
+        expires = dt.datetime.fromisoformat(iso_text)
+    except TypeError, ValueError:
         return "unknown"
     if expires.tzinfo is None:
-        expires = expires.replace(tzinfo=dt.timezone.utc)
+        expires = expires.replace(tzinfo=dt.UTC)
     return "active" if expires > now else "expired"
 
 
@@ -528,7 +531,7 @@ def build(
     service_accounts = service_accounts or {}
     alert_routing = alert_routing or {}
     access_policies = access_policies or []
-    now = now or dt.datetime.now(dt.timezone.utc)
+    now = now or dt.datetime.now(dt.UTC)
     metrics: list[tuple[str, dict[str, str], float]] = []
     live_slugs = [str(stack["slug"]) for stack in stacks]
     label_cardinality_measured, label_cardinality_rows, label_cardinality_metrics = (
@@ -676,9 +679,9 @@ def build(
             metrics.append(("gcinsight_risk_fleet_matchers_unparsed", {}, float(unparsed)))
         # Collectors no ENABLED pipeline targets: registered, alive, and receiving no configuration.
         unmatched = [
-            fm.get("collectors_unmatched")
+            count
             for _s, fm in fm_available
-            if fm.get("collectors_unmatched") is not None
+            if (count := fm.get("collectors_unmatched")) is not None
         ]
         if unmatched:
             metrics.append(("gcinsight_risk_collectors_unconfigured", {}, float(sum(unmatched))))
@@ -1077,6 +1080,7 @@ def build(
             ],
             key=lambda r: (not r["Org-wide write"], -(r["Scope count"] or 0)),
         )
+    admin_shares = sorted(r["Admin share %"] for r in rows if r["Admin share %"] is not None)
     views["risk_summary"] = [
         {
             # `len(rows)` is every stack in the inventory, INCLUDING the paused ones this pillar can still
@@ -1097,9 +1101,7 @@ def build(
         },
         {
             " Metric": "Median admin share %",
-            "Value": (lambda v: v[len(v) // 2] if v else None)(
-                sorted(r["Admin share %"] for r in rows if r["Admin share %"] is not None)
-            ),
+            "Value": admin_shares[len(admin_shares) // 2] if admin_shares else None,
         },
         {
             " Metric": "Fleet Management: pipelines configured, zero collectors",

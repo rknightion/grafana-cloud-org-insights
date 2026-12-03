@@ -114,7 +114,7 @@ def build(
     stacks: list[dict[str, Any]],
     coverage: Coverage,
     dataplane: dict[str, Any] | None = None,
-    ratecard: "RateCard | None" = None,
+    ratecard: RateCard | None = None,
 ) -> tuple[list[tuple[str, dict[str, str], float]], dict[str, list[dict[str, Any]]]]:
     dataplane = dataplane or {}
     metrics: list[tuple[str, dict[str, str], float]] = []

@@ -14,7 +14,6 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-
 PATTERN_PATH = pathlib.Path(__file__).with_name("label_patterns.json")
 # Alias names make the artifact boundary explicit to callers that use the registry vocabulary.
 PATTERNS_PATH = PATTERN_PATH

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --locked python
 """Export compose inputs from deployment S3 scans for later anonymisation.
 
 `tests/test_hydrate.py::ViewInputsAreDerivedNotAssumed` re-derives the per-view input dependency table
@@ -18,14 +18,14 @@ before deliberately replacing `tests/fixtures/compose_inputs.json`; the exporter
 from __future__ import annotations
 
 import argparse
-from collections.abc import Mapping
 import json
 import pathlib
 import subprocess
 import sys
+from collections.abc import Mapping
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from collector.emit import s3 as s3emit  # noqa: E402
+from collector.emit import s3 as s3emit
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 COMMITTED_FIXTURE = ROOT / "tests" / "fixtures" / "compose_inputs.json"
@@ -46,6 +46,7 @@ def fetch(tier: str) -> dict:
     uri = f"s3://{s3emit.BUCKET}/scans/{tier}/latest.json"
     proc = subprocess.run(
         ["aws", "s3", "cp", uri, "-", "--region", s3emit.REGION, "--only-show-errors"],
+        check=False,
         capture_output=True,
         text=True,
     )

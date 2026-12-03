@@ -1,9 +1,9 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --locked python
 """Build and publish the platform's own health alerts (PLAN 7.3).
 
-    python3 bin/alerts.py --list                # what would be built
-    python3 bin/alerts.py --out /tmp/alerts     # write JSON, publish nothing
-    python3 bin/alerts.py --publish             # create or update all rules
+    uv run --locked python bin/alerts.py --list            # what would be built
+    uv run --locked python bin/alerts.py --out /tmp/alerts # write JSON, publish nothing
+    uv run --locked python bin/alerts.py --publish         # create or update all rules
 
 Needs a Grafana token with alerting write on the target stack, in `GCINSIGHT_GRAFANA_TOKEN`. Like
 `bin/dashboards.py` this is a BUILD-time publishing credential. Scheduled scans use separate per-stack
@@ -375,7 +375,7 @@ def credential_gap_rule(*, paused: bool = True, receiver: str | None = None) -> 
                 "which stacks, since when, and whether the state is actionable. Paused and opted-out "
                 "stacks are excluded from the gap set by design and can never raise this.\n\n"
                 "Then run the provisioner by hand and read its per-stack action:\n"
-                "`GCINSIGHT_PROVISION_TOKEN=… python3 bin/provision.py --dry-run --stack <slug>`\n\n"
+                "`GCINSIGHT_PROVISION_TOKEN=… uv run --locked python bin/provision.py --dry-run --stack <slug>`\n\n"
                 "The actions map to different faults. `create_sa` on a stack that already has one means "
                 "the listing failed - usually a transient 5xx, which self-heals. `unexplained_403` means "
                 "the credential authenticates and the role carries every declared action and the API "
@@ -843,7 +843,7 @@ def main(argv: list[str] | None = None) -> int:
             "  An unpaused rule with no notification_settings inherits the stack's notification policy.\n"
             "  On a live customer stack that can raise a real ticket or page a real rota because our\n"
             "  scanner was late. Name the contact point the deployment owner nominated for this platform.\n"
-            "  List the options with: python3 bin/alerts.py --contact-points",
+            "  List the options with: uv run --locked python bin/alerts.py --contact-points",
             file=sys.stderr,
         )
         return 2

@@ -58,13 +58,13 @@ this module's serialized source envelope to diagnostic or finding surfaces.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import datetime as dt
 import json
 import math
-from pathlib import Path
 import re
-from typing import Any
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, TypedDict, cast
 from urllib.parse import urlsplit
 
 from collector import pii
@@ -261,7 +261,7 @@ def validate_catalogue(raw: Any) -> Catalogue:
 def load(path: Path = CATALOGUE_PATH) -> Catalogue:
     try:
         raw = json.loads(path.read_text())
-    except (OSError, ValueError):
+    except OSError, ValueError:
         raise RuleError("unreadable labelling catalogue") from None
     return validate_catalogue(raw)
 
@@ -375,7 +375,7 @@ def validate_inventory(envelope: Any, catalogue: Catalogue | None = None) -> dic
             encoded = json.dumps(
                 payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False
             ).encode("utf-8")
-        except (ValueError, UnicodeError):
+        except ValueError, UnicodeError:
             raise RuleError("invalid serialized input") from None
         _require(len(encoded) <= MAX_SIGNAL_BYTES, "serialized input exceeds bound")
         if payload["data"] == "empty":
@@ -386,7 +386,14 @@ def validate_inventory(envelope: Any, catalogue: Catalogue | None = None) -> dic
     return envelope
 
 
-def _tunables(tunables: Any, catalogue: Catalogue) -> dict:
+class Tunables(TypedDict):
+    size_floor: int
+    static_multiplier: int
+    coverage_floor: float
+    thresholds: dict[str, dict[str, float]]
+
+
+def _tunables(tunables: Any, catalogue: Catalogue) -> Tunables:
     if tunables is None:
         tunables = {}
     _require(
@@ -399,15 +406,18 @@ def _tunables(tunables: Any, catalogue: Catalogue) -> dict:
         "coverage_floor": 0.8,
         "thresholds": {},
     } | tunables
-    _require(_count(settings["size_floor"]) and settings["size_floor"] > 0)
-    _require(_count(settings["static_multiplier"]) and settings["static_multiplier"] >= 1)
+    size = settings["size_floor"]
+    multiplier = settings["static_multiplier"]
+    _require(_count(size) and cast(int, size) > 0)
+    _require(_count(multiplier) and cast(int, multiplier) >= 1)
     floor = settings["coverage_floor"]
-    _require(type(floor) in (int, float) and 0.8 <= floor <= 1)
+    _require((type(floor) is int or type(floor) is float) and 0.8 <= floor <= 1)
     overrides = settings["thresholds"]
-    _require(isinstance(overrides, dict) and set(overrides) <= {r["id"] for r in catalogue.rules})
+    if not isinstance(overrides, dict) or not set(overrides) <= {r["id"] for r in catalogue.rules}:
+        raise RuleError("invalid labelling schema")
     for thresholds in overrides.values():
         _thresholds(thresholds)
-    return settings
+    return cast(Tunables, settings)
 
 
 def _result(
@@ -442,7 +452,7 @@ def _result(
 
 
 def _evaluate_rule(
-    stack: str, signals: dict, rule: dict, catalogue: Catalogue, settings: dict
+    stack: str, signals: dict, rule: dict, catalogue: Catalogue, settings: Tunables
 ) -> dict:
     entry = catalogue.inputs[rule["input"]]
 
@@ -467,10 +477,13 @@ def _evaluate_rule(
             else "missing_input"
         )
         return done("not_evaluated", reason)
-    inputs = [p["inputs"].get(rule["input"]) for p in payloads]
-    if any(i is None for i in inputs):
+    # Nonempty known payloads retain the original rule signal order.
+    known_payloads = [p for p in payloads if p is not None]
+    inputs = [p["inputs"].get(rule["input"]) for p in known_payloads]
+    present_inputs = [i for i in inputs if i is not None]
+    if len(present_inputs) != len(inputs):
         return done("not_evaluated", "missing_input")
-    for p, inp in zip(payloads, inputs):
+    for p, inp in zip(known_payloads, present_inputs):
         if (
             inp["state"] == "unavailable"
             or inp["reason"] == "deadline"
@@ -478,7 +491,7 @@ def _evaluate_rule(
         ):
             reason = "deadline" if "deadline" in (inp["reason"], p["reason"]) else "missing_input"
             return done("not_evaluated", reason)
-    if any(i["values_overflow"] for i in inputs):
+    if any(i["values_overflow"] for i in present_inputs):
         return done(
             "fail",
             evidence={
@@ -491,14 +504,16 @@ def _evaluate_rule(
             severity="medium" if rule["severity"] == "low" else rule["severity"],
         )
     if entry["kind"] == "absence" and any(
-        i["names_truncated"] or p["register_truncated"] for p, i in zip(payloads, inputs)
+        i["names_truncated"] or p["register_truncated"]
+        for p, i in zip(known_payloads, present_inputs)
     ):
         return done("not_evaluated", "truncated")
-    samples = [s for inp in inputs for s in inp["samples"]]
+    samples = [s for inp in present_inputs for s in inp["samples"]]
     if not samples:
         return done("not_evaluated", "missing_input")
     uncertain = any(
-        i["state"] == "partial" or p["state"] == "partial" for p, i in zip(payloads, inputs)
+        i["state"] == "partial" or p["state"] == "partial"
+        for p, i in zip(known_payloads, present_inputs)
     )
     thresholds = settings["thresholds"].get(rule["id"], rule["thresholds"])
     band_rank = {"none": 0, "warn": 1, "high": 2, "critical": 3}
@@ -611,7 +626,7 @@ def evaluate(
                 "rules_passed": len(passed),
                 "coverage": coverage,
             }
-            if ew and coverage >= settings["coverage_floor"]:
+            if ew and coverage is not None and coverage >= settings["coverage_floor"]:
                 summary["score"] = 100 * pw / ew
             summaries.append(summary)
     return {"catalogue_version": catalogue.version, "results": results, "summaries": summaries}
@@ -631,7 +646,8 @@ def threshold_provenance(
     catalogue = catalogue or CATALOGUE
     settings = _tunables(tunables, catalogue)
     r = next((r for r in catalogue.rules if r["id"] == rule_id), None)
-    _require(r is not None)
+    if r is None:
+        raise RuleError("invalid labelling schema")
     thresholds = settings["thresholds"].get(rule_id, r["thresholds"])
     return {
         band: {

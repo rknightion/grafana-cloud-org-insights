@@ -2,12 +2,12 @@
 
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import tempfile
 import unittest
-
+from pathlib import Path
+from typing import ClassVar
 
 ROOT = Path(__file__).resolve().parents[1]
 IAM = (ROOT / "terraform" / "iam.tf").read_text()
@@ -67,7 +67,7 @@ class ProvisionerProductReadsValidationTest(unittest.TestCase):
 
 
 class StackTokenPathPolicyTest(unittest.TestCase):
-    EXPECTED_RESOURCES = {
+    EXPECTED_RESOURCES: ClassVar = {
         "local.stack_token_arn_prefix",
         '"${local.stack_token_arn_prefix}/*"',
     }
@@ -149,7 +149,7 @@ class SchedulerProvisionerPolicyTest(unittest.TestCase):
 
 
 class FirehoseLogPathTest(unittest.TestCase):
-    COMMON_ATTRIBUTES = {
+    COMMON_ATTRIBUTES: ClassVar = {
         "lbl_job",
         "lbl_service_name",
         "lbl_tier",
@@ -302,6 +302,7 @@ class LabelRiskRetentionTest(unittest.TestCase):
             env = {k: v for k, v in os.environ.items() if not k.startswith("TF_VAR_")}
             rendered = subprocess.run(
                 ["tofu", "console", "-no-color"],
+                check=False,
                 cwd=temp,
                 env=env,
                 input="jsonencode([" + ",\n".join(rules) + "])\n",

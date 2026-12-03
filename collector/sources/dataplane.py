@@ -25,8 +25,9 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable, Mapping
+from typing import Any
 
 from collector.coverage import Coverage
 from collector.httpclient import ReadOnlyClient
@@ -158,7 +159,7 @@ def _series_count(value: Any) -> int | None:
         return None
     try:
         parsed = decimal.Decimal(str(value))
-    except (decimal.InvalidOperation, ValueError):
+    except decimal.InvalidOperation, ValueError:
         return None
     if not parsed.is_finite() or parsed < 0 or parsed != parsed.to_integral_value():
         return None
@@ -361,12 +362,12 @@ def _default_adaptive_metrics(
 
     try:
         rule_list = rules.json() if rules.ok else None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         rule_list = None
     rules_available = rules.ok and isinstance(rule_list, list)
     try:
         raw_recommendations = recs.json() if recs.ok else None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return {
             "available": False,
             "recommendations_available": False,
@@ -444,7 +445,7 @@ def adaptive_metrics(client: ReadOnlyClient, stack: dict[str, Any], cap: str) ->
                     }
                 else:
                     discovery["segment_coverage_reason"] = "malformed"
-        except Exception:  # noqa: BLE001 - optional discovery cannot expose response detail
+        except Exception:  # noqa: BLE001, S110 - Optional discovery cannot expose response detail or suppress the default probe.
             pass
     out = _default_adaptive_metrics(client, stack, cap)
     out.update(discovery)

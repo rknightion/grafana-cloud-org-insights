@@ -6,7 +6,7 @@ requires-python = ">=3.15"
 dependencies = ["boto3==1.44.18"]
 
 [dependency-groups]
-dev = ["pytest==9.2.0", "ruff==0.17.6", "ty==1.0.0"]
+dev = ["ast-grep-cli==0.51.3", "pytest==9.2.0", "ruff==0.17.6", "ty==1.0.0"]
 
 [tool.uv]
 package = false
@@ -24,34 +24,35 @@ constraint-dependencies = [
 extend = ".github/python/ruff.toml"
 extend-exclude = [".github/privacy/sweep"]
 
-# Ambient operator entry points and their imports retain multi-exception
-# parentheses. The tooling, test and image runtime still target Python 3.15.
-[tool.ruff.per-file-target-version]
-"bin/consumer_manifest.py" = "py310"
-"collector/config.py" = "py310"
-"collector/dashboards/build.py" = "py310"
-"collector/emit/ai_history.py" = "py310"
-"collector/emit/carry.py" = "py310"
-"collector/emit/gapstate.py" = "py310"
-"collector/emit/hydrate.py" = "py310"
-"collector/emit/lock.py" = "py310"
-"collector/emit/s3.py" = "py310"
-"collector/identity.py" = "py310"
-"collector/label_rules.py" = "py310"
-"collector/observer.py" = "py310"
-"collector/outcome_events.py" = "py310"
-"collector/pii.py" = "py310"
-"collector/pillars/insights.py" = "py310"
-"collector/pillars/risk.py" = "py310"
-"collector/sources/ai_billing.py" = "py310"
-"collector/sources/dataplane.py" = "py310"
-"collector/sources/label_risk.py" = "py310"
-"collector/sources/loki_config.py" = "py310"
-"collector/sources/loki_volume.py" = "py310"
-"collector/sources/plugin_catalog.py" = "py310"
-"collector/sources/rule_inventory.py" = "py310"
-"collector/sources/scrape_intervals.py" = "py310"
-"collector/sources/signal_inventory.py" = "py310"
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"boto3" = { msg = "Use collector.awsio for AWS calls; keep SDK clients and error translation in that boundary." }
+"botocore" = { msg = "Use collector.awsio for AWS calls; keep SDK clients and error translation in that boundary." }
+
+[tool.ruff.lint.per-file-ignores]
+"collector/awsio.py" = ["TID251"]
+# Offline fakes construct actual SDK exceptions at these test edges only.
+"tests/{aws_stub,test_ai_history,test_awsio,test_dashboard_optional_state,test_irm_integrations,test_scan}.py" = ["TID251"]
 
 [tool.ty.analysis]
 respect-type-ignore-comments = false
+
+[[tool.ty.overrides]]
+include = ["tests/**"]
+
+[tool.ty.overrides.rules]
+# The offline suite passes malformed input, uses partial protocol doubles, and
+# inspects dynamic JSON and mock attributes after runtime assertions.
+invalid-argument-type = "ignore"
+invalid-assignment = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
+no-matching-overload = "ignore"
+not-subscriptable = "ignore"
+unsupported-operator = "ignore"
+
+[[tool.ty.overrides]]
+include = ["tests/test_provision_io.py"]
+
+[tool.ty.overrides.rules]
+# Provisioner fakes intentionally exercise the positional transport seam.
+lost-keyword-for-regular-parameter = "ignore"

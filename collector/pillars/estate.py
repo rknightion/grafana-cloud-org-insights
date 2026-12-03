@@ -8,7 +8,8 @@ are not) goes into the views (SPEC §5.3).
 from __future__ import annotations
 
 import datetime as dt
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 from collector.coverage import Coverage
 
@@ -26,7 +27,9 @@ def _age_days(iso: str | None, now: dt.datetime) -> float | None:
     if not iso:
         return None
     try:
-        then = dt.datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+        # Keep the existing grammar: normalise every Z, not just the UTC suffix.
+        iso_text = str(iso).replace("Z", "+00:00")
+        then = dt.datetime.fromisoformat(iso_text)
     except ValueError:
         return None
     return round((now - then).total_seconds() / 86400, 1)
@@ -90,7 +93,7 @@ def _is_test_leftover(slug: str) -> bool:
 def build(
     stacks: list[dict[str, Any]], coverage: Coverage, now: dt.datetime | None = None
 ) -> tuple[list[tuple[str, dict[str, str], float]], dict[str, list[dict[str, Any]]]]:
-    now = now or dt.datetime.now(dt.timezone.utc)
+    now = now or dt.datetime.now(dt.UTC)
     modal_version = _modal(str(s.get("runningVersion") or "") for s in stacks)
 
     rows: list[dict[str, Any]] = []

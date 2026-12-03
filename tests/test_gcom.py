@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-from types import SimpleNamespace
 import unittest
+from types import SimpleNamespace
 
 from collector.config import GCOM
 from collector.coverage import Coverage
-from collector.pillars import compose, estate
 from collector.httpclient import Response
+from collector.pillars import compose, estate
 from collector.sources import gcom
 
 
@@ -137,7 +137,7 @@ class OrgMembersTest(unittest.TestCase):
             "orderBy": "userUsername",
         }
         fetch = getattr(gcom, "fetch_org_members", None)
-        self.assertIsNotNone(fetch, "the org-members source is not implemented")
+        assert fetch is not None, "the org-members source is not implemented"
 
         out = fetch(Client([payload]), SimpleNamespace(cap="read-token", org_id="123456"))
 

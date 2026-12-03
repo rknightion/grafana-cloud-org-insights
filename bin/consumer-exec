@@ -25,13 +25,15 @@ test -n "$MANIFEST" && test -n "$DEPLOYMENT_ROOT" && test -n "$TERRAFORM" && tes
   exit 2
 }
 
-python3 "$ROOT/bin/consumer_manifest.py" check \
+runner=(uv run --locked --managed-python --project "$ROOT")
+"${runner[@]}" python "$ROOT/bin/consumer_manifest.py" check \
   --manifest "$MANIFEST" --generic-source "$ROOT" \
   --deployment-root "$DEPLOYMENT_ROOT" --terraform "$TERRAFORM" >/dev/null
+projection="$("${runner[@]}" python "$ROOT/bin/consumer_manifest.py" env --manifest "$MANIFEST" "$KIND")"
 runtime_env=()
 while IFS= read -r pair; do
-  runtime_env+=("$pair")
-done < <(python3 "$ROOT/bin/consumer_manifest.py" env --manifest "$MANIFEST" "$KIND")
+  [ -z "$pair" ] || runtime_env+=("$pair")
+done <<< "$projection"
 
 cd "$ROOT"
-exec env "${runtime_env[@]}" "$@"
+exec env "${runtime_env[@]}" "${runner[@]}" -- "$@"

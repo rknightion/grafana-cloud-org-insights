@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --locked python
 """PLAN 0.8 / 0.9 / 0.10 - probe the datasources and plugin APIs that Pillars B and D depend on.
 
 Mints ONE short-lived Admin SA on the target stack, probes, then deletes it (verified). Discovery tool,
@@ -19,7 +19,7 @@ import urllib.parse
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from bin.probe_regions import call, create_sa, delete_sa, sweep  # noqa: E402
+from bin.probe_regions import call, create_sa, delete_sa, sweep
 
 
 def show(label: str, status: int, body: Any, keys: int = 6) -> None:

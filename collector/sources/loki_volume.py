@@ -65,7 +65,7 @@ def _rows(body: Any) -> list[dict[str, Any]]:
     seen = set()
     for item in result:
         if not isinstance(item, dict):
-            raise ValueError("invalid_response")
+            raise ValueError("invalid_response")  # noqa: TRY004 - Keep the same classified invalid_response path for malformed volume items.
         metric, value = item.get("metric"), item.get("value")
         if not isinstance(metric, dict) or set(metric) != {"service_name"}:
             raise ValueError("invalid_response")
@@ -91,8 +91,9 @@ def _probe(client: ReadOnlyClient, stack: dict[str, Any], cap: str) -> dict[str,
     if not cap:
         return _unavailable("no_credential")
     try:
-        base = stack.get("hlInstanceUrl")
-        parts = urlsplit(base if isinstance(base, str) else "")
+        raw_base = stack.get("hlInstanceUrl")
+        base = raw_base if isinstance(raw_base, str) else ""
+        parts = urlsplit(base)
         tenant = stack.get("hlInstanceId")
         if (
             parts.scheme != "https"
@@ -127,7 +128,7 @@ def _probe(client: ReadOnlyClient, stack: dict[str, Any], cap: str) -> dict[str,
             return _unavailable("http_error")
         try:
             rows = _rows(response.json())
-        except (ValueError, TypeError, OverflowError):
+        except ValueError, TypeError, OverflowError:
             return _unavailable("invalid_response")
         return {
             "state": "complete",
@@ -138,7 +139,7 @@ def _probe(client: ReadOnlyClient, stack: dict[str, Any], cap: str) -> dict[str,
             "total_bytes": None,
             "truncated": len(rows) == LIMIT,
         }
-    except (DeadlineExceeded, TimeoutError):
+    except DeadlineExceeded, TimeoutError:
         return _unavailable("deadline")
     except Exception:  # noqa: BLE001 - never expose response content or exception text
         return _unavailable("transport_error")

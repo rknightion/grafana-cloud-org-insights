@@ -14,13 +14,13 @@ import os
 import re
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Literal, TypeGuard, overload
 
 from collector import awsio
 from collector.outcome_events import (
     EVENT_KIND,
-    MAX_EVENT_BYTES,
     MAX_SEQUENCE,
     RECEIPT_VIEWS,
     parse_event,
@@ -83,7 +83,7 @@ class ObserverError(Exception):
 
 
 def stamp(value: datetime) -> str:
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 def encode(value) -> bytes:
@@ -105,7 +105,15 @@ def strict_json(raw: bytes | str):
     return json.loads(raw, object_pairs_hook=pairs, parse_constant=nonfinite)
 
 
-def _time(value, now, *, nullable=False):
+@overload
+def _time(value: object, now: datetime, *, nullable: Literal[False] = False) -> datetime: ...
+
+
+@overload
+def _time(value: object, now: datetime, *, nullable: Literal[True]) -> datetime | None: ...
+
+
+def _time(value: object, now: datetime, *, nullable: bool = False) -> datetime | None:
     if value is None and nullable:
         return None
     parsed = parse_timestamp(value)
@@ -114,22 +122,34 @@ def _time(value, now, *, nullable=False):
     return parsed
 
 
+def _accepted_time(value: object) -> datetime:
+    # Reduction only admits event/prior timestamps checked before grouping.
+    parsed = parse_timestamp(value)
+    if parsed is None:
+        raise ObserverError("invalid_prior")
+    return parsed
+
+
+def _plain_object(value: object) -> TypeGuard[dict[object, object]]:
+    return type(value) is dict
+
+
 def _row(kind, view=None):
-    return dict(
-        kind=kind,
-        view=view,
-        attempt_id=None,
-        started_at=None,
-        observed_at=None,
-        state="unknown",
-        reason="not_observed",
-        count=None,
-        sha256=None,
-        last_success_at=None,
-        last_success_count=None,
-        storage_service_at=None,
-        remote_snapshot_at=None,
-    )
+    return {
+        "kind": kind,
+        "view": view,
+        "attempt_id": None,
+        "started_at": None,
+        "observed_at": None,
+        "state": "unknown",
+        "reason": "not_observed",
+        "count": None,
+        "sha256": None,
+        "last_success_at": None,
+        "last_success_count": None,
+        "storage_service_at": None,
+        "remote_snapshot_at": None,
+    }
 
 
 def _identity(event):
@@ -157,7 +177,7 @@ def _legal_prefix(attempt):
     for expected, event in enumerate(events, 1):
         if event["sequence"] != expected:
             return prefix, "gap"
-        at = parse_timestamp(event["at"])
+        at = _accepted_time(event["at"])
         if finished or (previous_at is not None and at < previous_at):
             return [], "conflict"
         name = event["event"]
@@ -241,7 +261,7 @@ def validate_projection(value, tier, now):
             rows, [_row("attempt"), _row("inventory")] + [_row("view", v) for v in RECEIPT_VIEWS]
         ):
             if (
-                type(row) is not dict
+                not _plain_object(row)
                 or set(row) != ROW_KEYS
                 or row["kind"] != expected["kind"]
                 or row["view"] != expected["view"]
@@ -273,16 +293,18 @@ def validate_projection(value, tier, now):
             if row["storage_service_at"] is not None or row["remote_snapshot_at"] is not None:
                 raise ObserverError("invalid_prior")
             for key in ("count", "last_success_count"):
-                if row[key] is not None and (
+                count = row[key]
+                if count is not None and (
                     row["kind"] != "inventory"
-                    or type(row[key]) is not int
-                    or not 1 <= row[key] <= 2147483647
+                    or type(count) is not int
+                    or not 1 <= count <= 2147483647
                 ):
                     raise ObserverError("invalid_prior")
-            if row["sha256"] is not None and (
+            digest = row["sha256"]
+            if digest is not None and (
                 row["kind"] != "view"
-                or not isinstance(row["sha256"], str)
-                or not re.fullmatch(r"[0-9a-f]{64}", row["sha256"])
+                or not isinstance(digest, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", digest)
             ):
                 raise ObserverError("invalid_prior")
             if row["attempt_id"] is not None and not re.fullmatch(
@@ -353,15 +375,15 @@ def validate_projection(value, tier, now):
         # Caches deliberately aren't independent evidence. Unsupported references
         # are discarded during reduction rather than trusted as replay records.
         return copy.deepcopy(value)
-    except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
+    except KeyError, TypeError, ValueError, OverflowError, RecursionError:
         raise ObserverError("invalid_prior") from None
 
 
 def _latest(candidates):
     if not candidates:
         return None, False
-    latest_start = max(parse_timestamp(e["started_at"]) for e in candidates)
-    latest = [e for e in candidates if parse_timestamp(e["started_at"]) == latest_start]
+    latest_start = max(_accepted_time(e["started_at"]) for e in candidates)
+    latest = [e for e in candidates if _accepted_time(e["started_at"]) == latest_start]
     if len({_identity(e) for e in latest}) != 1:
         return None, True
     return max(latest, key=lambda e: e["sequence"]), False
@@ -467,17 +489,17 @@ def reduce_projections(
                 attempt["conflict"] = True
             valid.extend(prefix)
             for event in prefix:
-                if allow_new or _event_ref(event) in trusted_refs:
-                    if (
+                if (allow_new or _event_ref(event) in trusted_refs) and (
+                    (
                         event["event"] == "inventory_result"
                         and event["payload"]["state"] == "success"
-                    ):
-                        successes.append(event)
-                    elif (
+                    )
+                    or (
                         event["event"] == "view_write_result"
                         and event["payload"]["state"] == "acknowledged"
-                    ):
-                        successes.append(event)
+                    )
+                ):
+                    successes.append(event)
         inventory_success, _ = _latest([e for e in successes if e["event"] == "inventory_result"])
         view_success = {}
         for view in RECEIPT_VIEWS:
@@ -492,9 +514,9 @@ def reduce_projections(
                 view_success[view] = candidate
         rows = [_row("attempt"), _row("inventory")] + [_row("view", view) for view in RECEIPT_VIEWS]
         if attempts:
-            latest_start = max(parse_timestamp(a["events"][0]["started_at"]) for a in attempts)
+            latest_start = max(_accepted_time(a["events"][0]["started_at"]) for a in attempts)
             newest = [
-                a for a in attempts if parse_timestamp(a["events"][0]["started_at"]) == latest_start
+                a for a in attempts if _accepted_time(a["events"][0]["started_at"]) == latest_start
             ]
             chosen = newest[0]
             prefix, integrity = _legal_prefix(chosen)
@@ -504,13 +526,13 @@ def reduce_projections(
                 a
                 for a in attempts
                 if a is not chosen
-                and parse_timestamp(a["events"][0]["started_at"]) < latest_start
+                and _accepted_time(a["events"][0]["started_at"]) < latest_start
                 and (
                     not _legal_prefix(a)[0]
                     or _legal_prefix(a)[0][-1]["event"] != "attempt_finished"
-                    or parse_timestamp(_legal_prefix(a)[0][-1]["at"]) >= latest_start
+                    or _accepted_time(_legal_prefix(a)[0][-1]["at"]) >= latest_start
                 )
-                and parse_timestamp(a["events"][0]["started_at"])
+                and _accepted_time(a["events"][0]["started_at"])
                 + timedelta(seconds=(a["events"][0]["payload"].get("deadline_seconds", 3600) + 300))
                 >= latest_start
             ]
@@ -540,7 +562,7 @@ def reduce_projections(
                     if first["event"] == "attempt_started"
                     else 0
                 )
-                expired = now > parse_timestamp(first["started_at"]) + timedelta(
+                expired = now > _accepted_time(first["started_at"]) + timedelta(
                     seconds=deadline + 300
                 )
                 row.update(
@@ -623,7 +645,7 @@ def reduce_projections(
         if prior is not None:
             old_end = parse_timestamp(prior["_state"]["observation_high_watermark"])
             if old_end is not None and (selected_completed is None or old_end > selected_completed):
-                selected_start = parse_timestamp(prior["meta"]["observation_started_at"])
+                selected_start = _accepted_time(prior["meta"]["observation_started_at"])
                 selected_completed = old_end
                 selected_state = prior["meta"]["observation_state"]
                 selected_reason = prior["meta"]["reason"]
@@ -635,33 +657,35 @@ def reduce_projections(
         # Preserve a newer writer's admitted clock label during a slower-clock CAS merge.
         # Otherwise the carried interval can end after generated_at and our next read rejects it.
         generated = (
-            now if prior is None else max(now, parse_timestamp(prior["meta"]["generated_at"]))
+            now if prior is None else max(now, _accepted_time(prior["meta"]["generated_at"]))
         )
         projection = {
-            "meta": dict(
-                version=1,
-                tier=tier,
-                generated_at=stamp(generated),
-                observation_started_at=stamp(selected_start),
-                observation_completed_at=stamp(selected_completed) if selected_completed else None,
-                observation_state=selected_state,
-                reason=selected_reason,
-                status_freshness_seconds=FRESHNESS_SECONDS,
-                evidence_max_age_seconds=LOOKBACK_SECONDS,
-                authority="unknown",
-                visibility="unknown",
-                current_membership="unknown",
-                actual_latest_outcome="unknown",
-            ),
-            "rows": rows,
-            "_state": dict(
-                attempts=attempts,
-                last_inventory_success=inventory_success,
-                last_view_success=view_success,
-                observation_high_watermark=stamp(selected_completed)
+            "meta": {
+                "version": 1,
+                "tier": tier,
+                "generated_at": stamp(generated),
+                "observation_started_at": stamp(selected_start),
+                "observation_completed_at": stamp(selected_completed)
                 if selected_completed
                 else None,
-            ),
+                "observation_state": selected_state,
+                "reason": selected_reason,
+                "status_freshness_seconds": FRESHNESS_SECONDS,
+                "evidence_max_age_seconds": LOOKBACK_SECONDS,
+                "authority": "unknown",
+                "visibility": "unknown",
+                "current_membership": "unknown",
+                "actual_latest_outcome": "unknown",
+            },
+            "rows": rows,
+            "_state": {
+                "attempts": attempts,
+                "last_inventory_success": inventory_success,
+                "last_view_success": view_success,
+                "observation_high_watermark": stamp(selected_completed)
+                if selected_completed
+                else None,
+            },
         }
         if len(encode(projection)) > MAX_OBJECT_BYTES:
             raise ObserverError("state_cap")
@@ -715,7 +739,7 @@ def read_prior(scope, bucket, tier, now):
             raise ValueError("etag")
         projection = validate_projection(strict_json(fetched.body), tier, now)
         return Prior("present", projection, etag, fetched.body)
-    except (OSError, ValueError, TypeError, AttributeError, ObserverError, RecursionError):
+    except OSError, ValueError, TypeError, AttributeError, ObserverError, RecursionError:
         return Prior("failed")
 
 
@@ -781,7 +805,7 @@ def query(scope, log_group, now, *, observation_started_at=None):
             if not isinstance(token, str) or not 1 <= len(token) <= 1024 or token in tokens:
                 return records, "partial", "cap"
             tokens.add(token)
-        except (ValueError, TypeError, KeyError, RecursionError):
+        except ValueError, TypeError, KeyError, RecursionError:
             return records, "partial" if records else "unavailable", "read_failed"
     return records, "partial", "cap"
 
@@ -859,9 +883,7 @@ def _fixture(args):
             "reason",
         }:
             raise ObserverError("invalid_fixture")
-        now = (
-            parse_timestamp(fixture.get("now")) if "now" in fixture else datetime.now(timezone.utc)
-        )
+        now = parse_timestamp(fixture.get("now")) if "now" in fixture else datetime.now(UTC)
         if (
             now is None
             or type(fixture.get("events")) is not list
@@ -895,7 +917,7 @@ def _fixture(args):
                 handle.write(encode(projection))
         print("fixture_rendered")
         return 0
-    except (ObserverError, OSError, ValueError, TypeError, RecursionError):
+    except ObserverError, OSError, ValueError, TypeError, RecursionError:
         print("fixture_failed")
         return 1
 
@@ -926,7 +948,7 @@ def _main(argv=None):
         return _fixture(args)
     if not all((args.bucket, args.region, args.log_group)):
         parser.error("production requires bucket, region and log-group")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     start = now - timedelta(seconds=LOOKBACK_SECONDS)
     if args.recording_since is not None:
         birth = parse_timestamp(args.recording_since)
@@ -943,12 +965,12 @@ def _main(argv=None):
     scope = AwsScope(args.region, time.monotonic() + args.deadline_seconds)
     records, state, reason = query(scope, args.log_group, now, observation_started_at=start)
     end = now if state != "unavailable" else None
-    observation = dict(
-        observation_started_at=start,
-        observation_completed_at=end,
-        observation_state=state,
-        reason=reason,
-    )
+    observation = {
+        "observation_started_at": start,
+        "observation_completed_at": end,
+        "observation_state": state,
+        "reason": reason,
+    }
     current = {tier: read_prior(scope, args.bucket, tier, now) for tier in TIERS}
     priors = {tier: value.projection for tier, value in current.items() if value.state == "present"}
     if any(value.state != "present" for value in current.values()) and state == "complete":
@@ -966,7 +988,7 @@ def _main(argv=None):
 def main(argv=None):
     try:
         return _main(argv)
-    except Exception:
+    except Exception:  # noqa: BLE001 - Keep the CLI failure code and fixed diagnostic without logging private replay data.
         print("observer_failed")
         return 1
 

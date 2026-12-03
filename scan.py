@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --locked python
 """the organisation estate insight scan.
 
     ./scan.py --tier t1 --dry-run                       # inventory, identities and Fleet; no writes
@@ -28,58 +28,62 @@ import datetime as dt
 import json
 import os
 import sys
-import urllib.parse
-import urllib.request
-from typing import Any, Iterable
+import urllib.request  # noqa: F401 - Retain the transport patch seam used by the offline CLI tests.
+from collections.abc import Callable, Iterable, Mapping
+from typing import Any, NoReturn, TypedDict, cast
 
-from collector import awsio, config, credentials, ratecard, outcome_events, runtime_identity
+from collector import awsio, config, credentials, outcome_events, ratecard, runtime_identity
 from collector.coverage import FAILURE_ABORT_RATIO, Coverage
 from collector.emit import (
+    ai_history,
     carry,
     diff,
     gapstate,
     guard,
     hydrate,
-    lock as scanlock,
     loki,
     mimir,
+)
+from collector.emit import (
+    lock as scanlock,
+)
+from collector.emit import (
     s3 as s3emit,
 )
 from collector.httpclient import ReadOnlyClient
-from collector.resolver import InstanceResolver
-from collector.pillars import ai as ai_pillar, compose, findings as findings_mod
+from collector.pillars import ai as ai_pillar
+from collector.pillars import compose
+from collector.pillars import findings as findings_mod
+from collector.pillars import label_risk as label_risk_pillar
 from collector.provision import PRODUCT_READS_ENV, parse_product_reads
-from collector.sources import plugin_catalog
+from collector.resolver import InstanceResolver
 from collector.sources import adaptive_logs as adaptive_logs_src
 from collector.sources import adaptive_traces as adaptive_traces_src
+from collector.sources import ai_billing as ai_billing_src
 from collector.sources import alert_routing as alert_routing_src
+from collector.sources import assistant as assistant_src
+from collector.sources import capability_adoption as capability_adoption_src
+from collector.sources import cloud_accounts as cloud_accounts_src
+from collector.sources import dataplane, gcom, plugin_catalog, stack_catalog, usage_insights
+from collector.sources import faro_apps as faro_apps_src
+from collector.sources import fleet as fleet_src
+from collector.sources import irm_alert_groups as irm_alert_groups_src
+from collector.sources import irm_integrations as irm_integrations_src
+from collector.sources import label_inventory as label_inventory_src
+from collector.sources import label_risk as label_risk_src
+from collector.sources import library_panels as library_panels_src
+from collector.sources import loki_config as loki_config_src
+from collector.sources import loki_volume as loki_volume_src
+from collector.sources import ml_jobs as ml_jobs_src
+from collector.sources import pdc_networks as pdc_networks_src
+from collector.sources import playlists as playlists_src
 from collector.sources import public_dashboards as public_dashboards_src
+from collector.sources import reports as reports_src
+from collector.sources import rule_inventory as rule_inventory_src
+from collector.sources import serviceaccounts as sa_src
+from collector.sources import signal_inventory as signal_inventory_src
 from collector.sources import slo as slo_src
 from collector.sources import synthetic as synthetic_src
-from collector.sources import irm_integrations as irm_integrations_src
-from collector.sources import irm_alert_groups as irm_alert_groups_src
-from collector.sources import faro_apps as faro_apps_src
-from collector.sources import ml_jobs as ml_jobs_src
-from collector.sources import cloud_accounts as cloud_accounts_src
-from collector.sources import pdc_networks as pdc_networks_src
-from collector.sources import reports as reports_src
-from collector.sources import playlists as playlists_src
-from collector.sources import library_panels as library_panels_src
-from collector.sources import stack_catalog
-from collector.sources import assistant as assistant_src
-from collector.sources import fleet as fleet_src
-from collector.sources import serviceaccounts as sa_src
-from collector.sources import label_risk as label_risk_src
-from collector.sources import label_inventory as label_inventory_src
-from collector.sources import loki_volume as loki_volume_src
-from collector.sources import rule_inventory as rule_inventory_src
-from collector.pillars import label_risk as label_risk_pillar
-from collector.sources import loki_config as loki_config_src
-from collector.sources import signal_inventory as signal_inventory_src
-from collector.sources import capability_adoption as capability_adoption_src
-from collector.sources import ai_billing as ai_billing_src
-from collector.emit import ai_history
-from collector.sources import usage_insights, dataplane, gcom
 
 TIERS = ("t1", "t2", "t3", "t4")
 RATECARD_KEY = "config/ratecard.csv"
@@ -178,7 +182,7 @@ def console_log(level: str, message: str, **fields: Any) -> None:
 class StructuredArgumentParser(argparse.ArgumentParser):
     """Keep malformed ECS invocations inside the one-record console-log contract."""
 
-    def error(self, message: str) -> None:
+    def error(self, message: str) -> NoReturn:
         console_log("error", f"argument error: {message}")
         raise SystemExit(2)
 
@@ -230,7 +234,7 @@ def envelope(
 ) -> dict[str, Any]:
     scan = {
         "meta": {
-            "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+            "generated_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
             "tier": cfg.tier,
             "org_id": cfg.org_id,
             **coverage.as_meta(),
@@ -265,11 +269,11 @@ def public_metadata(meta: dict[str, Any]) -> dict[str, Any]:
     return safe
 
 
-def source_report(
+def source_report[Key, Record](
     expected: int,
-    data: dict[str, Any],
+    data: Mapping[Key, Record],
     *,
-    available: Any,
+    available: Callable[[Record], object],
     errors: list[str] | None = None,
 ) -> dict[str, Any]:
     """Coverage for one independently-failing source inside a tier.
@@ -1144,7 +1148,7 @@ def producer_source_report(name, stacks, payload, *, enabled):
             reports[route] = source_report(
                 len(live),
                 joined,
-                available=lambda r: all(
+                available=lambda r, fields=fields: all(
                     type(r.get(field)) is int and r[field] >= 0 for field in fields
                 ),
             )
@@ -1638,7 +1642,7 @@ def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
         metrics = project_metric_domains(metrics)
         # Validate freshness without inspecting the payload: rejected legacy state may have
         # malformed labels. Reuse carry's policy and one clock instant for both passes.
-        carry_now = dt.datetime.now(dt.timezone.utc)
+        carry_now = dt.datetime.now(dt.UTC)
         carried, report = carry.carry_forward(
             metrics, {**state, "metrics": []} if state else state, now=carry_now
         )
@@ -2262,6 +2266,12 @@ def run_t4(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     return scan
 
 
+class ScanEmit(TypedDict):
+    metrics: compose.Metrics
+    views: compose.Views
+    view_coverage: dict[str, dict[str, Any]]
+
+
 def run(client: ReadOnlyClient, cfg: config.Config, args: argparse.Namespace) -> int:
     """Everything that touches the estate or publishes. Called with the tier's lock already held."""
     if not cfg.dry_run and getattr(args, "out", None):
@@ -2311,7 +2321,7 @@ def run(client: ReadOnlyClient, cfg: config.Config, args: argparse.Namespace) ->
 
 def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Namespace) -> int:
     runners = {"t1": run_t1, "t2": run_t2, "t3": run_t3, "t4": run_t4}
-    started = dt.datetime.now(dt.timezone.utc)
+    started = dt.datetime.now(dt.UTC)
     try:
         scan = runners[cfg.tier](client, cfg)
     except ratecard.InvalidRateCard as exc:
@@ -2320,7 +2330,7 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
     except RateCardReadFailed as exc:
         console_log("error", f"error: rate card could not be read  -  {exc}")
         return 2
-    finished = dt.datetime.now(dt.timezone.utc)
+    finished = dt.datetime.now(dt.UTC)
     coverage_ratio = scan["meta"]["coverage_ratio"]
     source_failures = scan["meta"].get("source_failures") or []
     publication_failures = blocking_source_failures(cfg.tier, source_failures)
@@ -2384,7 +2394,10 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
     # it emitted no completion timestamp at all. Its staleness rule then sat on NoData for ever, which is
     # indistinguishable from the tier being dead. A switch that cannot tell "ran, nothing to do" from
     # "never ran" is not a switch.
-    emit = scan.pop("_emit", None) or {"metrics": [], "views": {}, "view_coverage": {}}
+    # _emit is built in-process by the tier runners, not read from a stored scan.
+    emit = cast(
+        ScanEmit, scan.pop("_emit", None) or {"metrics": [], "views": {}, "view_coverage": {}}
+    )
     emit.setdefault("view_coverage", {})
 
     # A partial run composes every estate rollup over a SUBSET. Refuse before every publication seam:

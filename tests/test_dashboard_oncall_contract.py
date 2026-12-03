@@ -1,7 +1,8 @@
 """OnCall acknowledgement shares require matched cohorts and producer windows."""
 
-from pathlib import Path
+import itertools
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from bin import dashboards
@@ -101,7 +102,7 @@ class OnCallEngagementContractTest(unittest.TestCase):
         expected = [f'sum({bucket}{{le="{limits[0]}"}})']
         expected += [
             f'sum({bucket}{{le="{upper}"}}) - sum({bucket}{{le="{lower}"}})'
-            for lower, upper in zip(limits, limits[1:])
+            for lower, upper in itertools.pairwise(limits)
         ]
         self.assertEqual(self.expressions("operations", "b_ackdist"), expected)
         legends = [

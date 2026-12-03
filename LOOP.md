@@ -75,7 +75,7 @@ The tracker working model is `~/repos/agent-docs/docs/github-tracker.md` (mainta
 - A multipart S3 object's ETag is not its MD5; a single-part checksum assertion fails on it. Verify
   with a part-aware linkage, never a bare exit 0.
 - Use a real `.venv` directory from `just setup`, never a symlink; the gate must run on a clean tree.
-  Run consumer publication with a supported `python3`, with deployment pins committed first.
+  The consumer wrappers select locked, uv-managed Python. Commit deployment pins first.
 - `ci-success` is the only required gate. Red release-please, auto-rc or publish runs do not override
   it; report image-publish failure or skip separately, never as one verdict.
 - Lanes write check scripts and evidence under `codex/` or the scratchpad, never `/tmp`, so the root

@@ -25,28 +25,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.15'
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
         with:
           just-version: '1.59.0'
-      # The collector's only third-party import is boto3, installed from the hash-pinned
-      # requirements.txt. `emit/mimir.py` still hand-rolls protobuf and snappy. Pytest is CI tooling
-      # only; a second product dependency file means somebody added something the Fargate image does
-      # not install.
-      - name: Lint (hash-pinned dependency file)
-        run: just lint
-      - name: Install test runner
+      - uses: rknightion/.github/.github/actions/setup-uv@47daba3c58a92980a69a843ce966a3d3e6192ab5 # v1.42.2
+      - name: Set up managed Python and install locked dependencies
         run: just setup
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
         with:
           # Offline console contracts need real stdin and unwrapped JSON stdout.
           tofu_wrapper: false
-      - name: Tests
-        # Offline by construction - no AWS, no network, no credentials. If this needs either, the
-        # fixture wiring has regressed and the suite has stopped being reproducible.
-        run: just test
+      - name: Python checks
+        # Tests remain offline - no AWS, no network, no credentials.
+        run: just check-python
 
   identifiers:
     name: no leaked identifiers

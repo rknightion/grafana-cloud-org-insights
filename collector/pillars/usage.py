@@ -120,7 +120,9 @@ def _age_days(iso: str | None, now: dt.datetime) -> float | None:
     if not iso:
         return None
     try:
-        then = dt.datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+        # Keep the existing grammar: normalise every Z, not just the UTC suffix.
+        iso_text = str(iso).replace("Z", "+00:00")
+        then = dt.datetime.fromisoformat(iso_text)
     except ValueError:
         return None
     return (now - then).total_seconds() / 86400
@@ -149,7 +151,7 @@ def build(
     now: dt.datetime | None = None,
 ) -> tuple[list[tuple[str, dict[str, str], float]], dict[str, list[dict[str, Any]]]]:
     """`stack_detail` is the optional T2 payload; without it the user-recency half is skipped."""
-    now = now or dt.datetime.now(dt.timezone.utc)
+    now = now or dt.datetime.now(dt.UTC)
     stack_detail = stack_detail or {}
     metrics: list[tuple[str, dict[str, str], float]] = []
     rows: list[dict[str, Any]] = []
@@ -235,7 +237,7 @@ def build(
 
     catalogue_rows = []
     catalogue_by = {}
-    for name in adoption:
+    for name, measured_stacks in adoption.items():
         classifications = [
             _catalogue_record(stack_detail, str(s["slug"]), name)
             for s in stacks
@@ -251,7 +253,7 @@ def build(
         row = {
             " Plugin": name,
             "Enterprise (current catalogue)": enterprise,
-            "Stacks (measured)": adoption[name],
+            "Stacks (measured)": measured_stacks,
             "Configured instances (measured)": instances[name],
             "Catalogue stacks measured": len(measured),
             "Inventory stacks measured": inventory_measured,

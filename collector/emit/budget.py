@@ -5,7 +5,7 @@ multipliers (a `{stack,kind}` metric costs the stack baseline times the enum siz
 pillar adds a label.
 A table in a markdown file also cannot fail a build when a pillar quietly adds a label. This module is
 the single source of the number, `tests/test_budget.py` asserts the pillars match what is declared here,
-and `BUDGET.md` is generated from it (`python3 -m collector.emit.budget`).
+and `BUDGET.md` is generated from it (`uv run --locked python -m collector.emit.budget`).
 
 **The denominator matters more than the total.** Every series lands on ONE configured write stack. Any
 measured footprint must therefore be compared with that stack's own series at the same time, never with
@@ -22,9 +22,10 @@ rather than leaving a future session to rediscover it.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import itertools
-from typing import Iterable, Literal, Mapping
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from typing import Literal
 
 from collector import identity, technology_registry
 from collector.emit.guard import ALLOWED_LABELS
@@ -1345,8 +1346,6 @@ def runtime_domains() -> dict[tuple[str, str], RuntimeDomain]:
     checked against producer source/output. Open upstream text remains UNKNOWN.
     """
     from collector import label_cardinality, observability_score
-    from collector.sources import assistant
-    from scan import SCAN_FAILURE_REASONS
     from collector.emit import hydrate
     from collector.pillars import (
         ai,
@@ -1361,6 +1360,8 @@ def runtime_domains() -> dict[tuple[str, str], RuntimeDomain]:
         usage,
         value,
     )
+    from collector.sources import assistant
+    from scan import SCAN_FAILURE_REASONS
 
     domains: dict[tuple[str, str], RuntimeDomain] = {}
     tier_values = {
@@ -1816,11 +1817,14 @@ def check_runtime_metrics(metrics, *, inventory=None) -> set[tuple[str, str]]:
             )
         for key, value in labels.items():
             domain = domains[(name, key)]
-            if domain.kind == "unknown" or (domain.kind == "discovered" and discovered is None):
+            if domain.kind == "fixed":
+                allowed = domain.values
+            elif domain.kind == "discovered" and discovered is not None:
+                allowed = discovered[key]
+            else:
                 unresolved.add((name, key))
-            elif not isinstance(value, str) or value not in (
-                domain.values if domain.kind == "fixed" else discovered[key]
-            ):
+                continue
+            if not isinstance(value, str) or value not in allowed:
                 raise RuntimeDomainError(f"{name}: unsupported {key}={value!r}")
         if name in relations and tuple(sorted(labels.items())) not in relations[name]:
             raise RuntimeDomainError(f"{name}: unsupported runtime relation {labels}")
@@ -1883,7 +1887,7 @@ def check_budget(specs: Iterable[MetricSpec] = CATALOGUE) -> int:
 
 
 def render_table() -> str:
-    """Generate BUDGET.md. Regenerate with `python3 -m collector.emit.budget`."""
+    """Generate BUDGET.md. Regenerate with `uv run --locked python -m collector.emit.budget`."""
     mimir = [s for s in CATALOGUE if s.store == "mimir"]
     views = [s for s in CATALOGUE if s.store != "mimir"]
     n = total()
@@ -1891,7 +1895,7 @@ def render_table() -> str:
         "# Series budget",
         "",
         "**Generated from `collector/emit/budget.py`  -  do not hand-edit.**",
-        "Regenerate: `python3 -m collector.emit.budget > BUDGET.md`",
+        "Regenerate: `uv run --locked python -m collector.emit.budget > BUDGET.md`",
         "",
         "## Declared capacity",
         "",
@@ -1901,14 +1905,18 @@ def render_table() -> str:
         f"| Phase 1 only | {total(phase=1):,} |",
         f"| Runaway ceiling | {CEILING:,} |",
         "",
-        "Everything lands on the configured write stack alone. Compare the measured platform footprint "
-        "with that stack's own series over the same range; the org total is never the denominator. The 100,000 "
-        "ceiling is a runaway backstop, not a target and not a licence for unbounded labels.",
+        (
+            "Everything lands on the configured write stack alone. Compare the measured platform footprint "
+            "with that stack's own series over the same range; the org total is never the denominator. The 100,000 "
+            "ceiling is a runaway backstop, not a target and not a licence for unbounded labels."
+        ),
         "",
-        "**This table is declared capacity, not the measured footprint  -  do not quote it as live use.** "
-        "Declared capacity reserves every bounded enum at its ceiling and therefore exceeds the series "
-        "present at a particular instant. Re-measure with a range query and a matching denominator before "
-        "reporting footprint; never copy a measured count into this generated document.",
+        (
+            "**This table is declared capacity, not the measured footprint  -  do not quote it as live use.** "
+            "Declared capacity reserves every bounded enum at its ceiling and therefore exceeds the series "
+            "present at a particular instant. Re-measure with a range query and a matching denominator before "
+            "reporting footprint; never copy a measured count into this generated document."
+        ),
         "",
         "## By pillar",
         "",
@@ -1934,8 +1942,10 @@ def render_table() -> str:
         "",
         "## Deliberately views, not metrics",
         "",
-        "Each row is a decision: the data is per-stack detail a table panel renders from `views/`, and "
-        "emitting it would cost the series in the third column for a trend nobody asked for.",
+        (
+            "Each row is a decision: the data is per-stack detail a table panel renders from `views/`, and "
+            "emitting it would cost the series in the third column for a trend nobody asked for."
+        ),
         "",
         "| View | Pillar | Series if emitted | Phase | Why a view |",
         "|---|---|---|---|---|",
@@ -1949,13 +1959,15 @@ def render_table() -> str:
         "",
         "## Runtime label contracts",
         "",
-        "Runtime vocabularies below come from producer/source contracts, not capacity integers or "
-        "fixture observations. Stack and region remain fresh-inventory discovery domains. Spare "
-        "capacity has no extra supported value; current versions are not numerical capacities. "
-        "These offline coverage/conformance helpers are NOT publisher enforcement. The Assistant "
-        "category/surface and scan-failure reason projections are separately enforced in producers "
-        "and scan's common publication boundary. Their fixed output contracts do not make upstream "
-        "strings or runtime exception classes exhaustive enums.",
+        (
+            "Runtime vocabularies below come from producer/source contracts, not capacity integers or "
+            "fixture observations. Stack and region remain fresh-inventory discovery domains. Spare "
+            "capacity has no extra supported value; current versions are not numerical capacities. "
+            "These offline coverage/conformance helpers are NOT publisher enforcement. The Assistant "
+            "category/surface and scan-failure reason projections are separately enforced in producers "
+            "and scan's common publication boundary. Their fixed output contracts do not make upstream "
+            "strings or runtime exception classes exhaustive enums."
+        ),
         "",
         "| Metric | Label | Class | Runtime values | Capacity | Spare capacity / limitation | Witness |",
         "|---|---|---|---|---|---|---|",
@@ -1975,26 +1987,32 @@ def render_table() -> str:
         "",
         "### Open upstream inputs and residual uncertainty",
         "",
-        "Assistant category/surface names and scan-failure exception-class names remain open. "
-        "The five documented Assistant categories are Investigate, Observe, Dashboard, Learn and Other; "
-        "Errors and the retained named surfaces reflect existing collector observations, not an "
-        "exhaustive upstream contract. Unseen inputs project to lowercase other. Capitalized Other "
-        "retains its existing category meaning; unknown retains the missing-surface fallback. "
-        "Projected collisions are summed, preserving message/failure counts and existing selectors. "
-        "The raw combination-count gauge and existing Assistant view remain unprojected.",
+        (
+            "Assistant category/surface names and scan-failure exception-class names remain open. "
+            "The five documented Assistant categories are Investigate, Observe, Dashboard, Learn and Other; "
+            "Errors and the retained named surfaces reflect existing collector observations, not an "
+            "exhaustive upstream contract. Unseen inputs project to lowercase other. Capitalized Other "
+            "retains its existing category meaning; unknown retains the missing-surface fallback. "
+            "Projected collisions are summed, preserving message/failure counts and existing selectors. "
+            "The raw combination-count gauge and existing Assistant view remain unprojected."
+        ),
         "",
-        "Residual upstream taxonomy is UNKNOWN, separate from the fixed publication domains above. "
-        "No future product name or exception family is inferred from an unnamed capacity slot, "
-        "and neither output conformance nor selector coverage proves upstream completeness.",
+        (
+            "Residual upstream taxonomy is UNKNOWN, separate from the fixed publication domains above. "
+            "No future product name or exception family is inferred from an unnamed capacity slot, "
+            "and neither output conformance nor selector coverage proves upstream completeness."
+        ),
         "",
     ]
     lines += [
         "",
         "### Restricted runtime combinations",
         "",
-        "Unscored component/reason and dispatched skip tier/reason relations are exact, "
-        "not their Cartesian capacity rectangles. Skip source witnesses are scan.run_t1, "
-        "sources.gcom.fetch_all_stack_detail and sources.dataplane.probe_all.",
+        (
+            "Unscored component/reason and dispatched skip tier/reason relations are exact, "
+            "not their Cartesian capacity rectangles. Skip source witnesses are scan.run_t1, "
+            "sources.gcom.fetch_all_stack_detail and sources.dataplane.probe_all."
+        ),
         "",
     ]
     for name, combinations in runtime_relations().items():
@@ -2004,9 +2022,11 @@ def render_table() -> str:
         "",
         "## Exact runtime reserves",
         "",
-        "These combinations reserve planning capacity, not runtime populations. Source-backed "
-        "runner and shared-publication output contracts are tested; bounded query absence "
-        "alone cannot establish a reserve.",
+        (
+            "These combinations reserve planning capacity, not runtime populations. Source-backed "
+            "runner and shared-publication output contracts are tested; bounded query absence "
+            "alone cannot establish a reserve."
+        ),
         "",
         "| Metric | Labels | Contract |",
         "|---|---|---|",
@@ -2021,12 +2041,18 @@ def render_table() -> str:
         "",
         "## Rules this table enforces",
         "",
-        f"- A per-stack metric carries **at most one** other label, and its enum is **≤ "
-        f"{MAX_PER_STACK_FANOUT}**. `stack` x `kind`(10) is 2,710 series  -  that is a table.",
-        "- A per-stack time series must carry a bounded, actionable trend. Identity-bearing or wide "
-        "cross-product detail belongs in a view, even under the relaxed total ceiling.",
-        "- Label keys must be in `collector/emit/guard.py`'s allow-list. The guard is the runtime gate; "
-        "this is the design-time one.",
+        (
+            f"- A per-stack metric carries **at most one** other label, and its enum is **≤ "
+            f"{MAX_PER_STACK_FANOUT}**. `stack` x `kind`(10) is 2,710 series  -  that is a table."
+        ),
+        (
+            "- A per-stack time series must carry a bounded, actionable trend. Identity-bearing or wide "
+            "cross-product detail belongs in a view, even under the relaxed total ceiling."
+        ),
+        (
+            "- Label keys must be in `collector/emit/guard.py`'s allow-list. The guard is the runtime gate; "
+            "this is the design-time one."
+        ),
         "",
     ]
     return identity.replace_metric_text("\n".join(lines))

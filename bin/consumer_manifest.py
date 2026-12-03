@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --locked python
 """Validate and upgrade an immutable Grafana Cloud Org Insights consumer manifest."""
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from typing import Any
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from collector import identity, provision  # noqa: E402
+from collector import identity, provision
 
 SCHEMA_PATH = ROOT / "consumer" / "manifest.schema.json"
 MODULE_ROOT = ROOT / "terraform"
@@ -142,7 +142,7 @@ def validate_json_runtime_types(runtime: dict[str, Any]) -> None:
     for env in (retention_env, weights_env):
         try:
             value = json.loads(scan[env], parse_float=Decimal, parse_constant=Decimal)
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             raise ManifestError(f"runtime.scan.{env} must contain valid JSON") from None
         if env == retention_env:
             if not isinstance(value, list) or any(
@@ -414,12 +414,16 @@ def regenerate(
     product_env = "GCINSIGHT_READER_PRODUCT_READS"
     scan = updated["runtime"].get("scan")
     provisioner = updated["runtime"].get("provisioner")
-    if isinstance(scan, dict) and product_env not in scan and isinstance(provisioner, dict):
-        if product_env in provisioner:
-            # Copy only the added seam. Regenerate is explicit; check never rewrites legacy input.
-            updated["runtime"] = dict(
-                updated["runtime"], scan=dict(scan, **{product_env: provisioner[product_env]})
-            )
+    if (
+        isinstance(scan, dict)
+        and product_env not in scan
+        and isinstance(provisioner, dict)
+        and product_env in provisioner
+    ):
+        # Copy only the added seam. Regenerate is explicit; check never rewrites legacy input.
+        updated["runtime"] = dict(
+            updated["runtime"], scan=dict(scan, **{product_env: provisioner[product_env]})
+        )
     scan = updated["runtime"].get("scan")
     if isinstance(scan, dict) and not any(
         name in scan for name in identity.LABEL_INVENTORY_DEFAULTS
@@ -555,8 +559,7 @@ def run_git(root: pathlib.Path, *args: str) -> str:
         ["git", "-C", str(root), *args],
         check=False,
         text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
     )
     if result.returncode:
         raise ManifestError(result.stderr.strip() or f"git {' '.join(args)} failed")
@@ -570,8 +573,7 @@ def verify_remote_commit(root: pathlib.Path, repository: str, revision: str) -> 
             ["git", "-C", str(root), "fetch", "--dry-run", "--no-tags", repository, revision],
             check=False,
             text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             timeout=120,
         )
     except subprocess.TimeoutExpired as exc:
@@ -588,8 +590,7 @@ def verify_identifier_gate(generic_source: pathlib.Path) -> None:
         [str(ROOT / "bin" / "check-customer-identifiers"), str(generic_source)],
         check=False,
         text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
     )
     if result.returncode:
         raise ManifestError(result.stderr.strip() or "customer-identifier gate failed")
@@ -663,7 +664,7 @@ def verify_deployment_files(
 # reads the module's own env list and the consumer's module block and fails before either happens.
 
 _MODULE_ENV = re.compile(
-    r'\{\s*name\s*=\s*"(GCINSIGHT_[A-Z0-9_]+)",\s*value\s*=\s*(.+?)\s*\},?\s*$', re.M
+    r'\{\s*name\s*=\s*"(GCINSIGHT_[A-Z0-9_]+)",\s*value\s*=\s*(.+?)\s*\},?\s*$', re.MULTILINE
 )
 _MODULE_ENV_FILES = {"scan": "ecs.tf", "provisioner": "provisioner.tf"}
 # Wired by the module from the manifest's own digest block, not from a runtime value.
@@ -704,10 +705,10 @@ def module_env_inputs(module_root: pathlib.Path) -> dict[str, dict[str, tuple[st
 def module_default_render(module_root: pathlib.Path, variable: str, expr: str) -> str | None:
     """What the module renders for `expr` when `variable` is left at its default, or None if unknown."""
     text = "\n".join(p.read_text() for p in sorted(module_root.glob("*.tf")))
-    block = re.search(rf'variable\s+"{re.escape(variable)}"\s*\{{(.*?)\n\}}', text, re.S)
+    block = re.search(rf'variable\s+"{re.escape(variable)}"\s*\{{(.*?)\n\}}', text, re.DOTALL)
     if not block:
         return None
-    default = re.search(r"^\s*default\s*=\s*(.+?)\s*$", block.group(1), re.M)
+    default = re.search(r"^\s*default\s*=\s*(.+?)\s*$", block.group(1), re.MULTILINE)
     if not default:
         return None
     raw = default.group(1)
@@ -716,7 +717,7 @@ def module_default_render(module_root: pathlib.Path, variable: str, expr: str) -
         body = block.group(1)[default.end() :]
         body = body[: body.index("}")] if "}" in body else ""
         mapping: dict[str, Any] = {}
-        for key, value in re.findall(r"^\s*([A-Za-z_][\w]*)\s*=\s*(.+?)\s*$", body, re.M):
+        for key, value in re.findall(r"^\s*([A-Za-z_][\w]*)\s*=\s*(.+?)\s*$", body, re.MULTILINE):
             try:
                 mapping[key] = json.loads(value)
             except ValueError:
@@ -728,7 +729,7 @@ def module_default_render(module_root: pathlib.Path, variable: str, expr: str) -
             if expr.strip() == f"jsonencode(jsondecode(var.{variable}))":
                 value = json.loads(value)
             return identity.canonical_json_text(json.dumps(value))
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return None
     if expr.strip() == f"tostring(var.{variable})" and re.fullmatch(r"[0-9]+", raw):
         return raw
@@ -794,7 +795,7 @@ class ManifestInterface:
 
 
 def _local_block(text: str, name: str) -> str | None:
-    match = re.search(rf"^\s*{re.escape(name)}\s*=\s*([{{\[])", text, re.M)
+    match = re.search(rf"^\s*{re.escape(name)}\s*=\s*([{{\[])", text, re.MULTILINE)
     if not match:
         return None
     opening = match.group(1)
@@ -847,8 +848,8 @@ def module_manifest_interface(module_root: pathlib.Path | None = None) -> Manife
         for section in ("scan", "provisioner", "aws")
     }
     tier_block = _local_block(text, "default_tier_schedules") or ""
-    tier_schedules = dict(re.findall(r'^\s*(t[0-9]+)\s*=\s*"([^"]*)"', tier_block, re.M))
-    tags = re.search(r"^\s*manifest_tags\s*=.*?\n\s*\}", text, re.M | re.S)
+    tier_schedules = dict(re.findall(r'^\s*(t[0-9]+)\s*=\s*"([^"]*)"', tier_block, re.MULTILINE))
+    tags = re.search(r"^\s*manifest_tags\s*=.*?\n\s*\}", text, re.MULTILINE | re.DOTALL)
     interface = ManifestInterface(
         inputs,
         frozenset(rendered),
@@ -862,7 +863,7 @@ def module_manifest_interface(module_root: pathlib.Path | None = None) -> Manife
         re.findall(
             r"^\s*([A-Za-z]+)\s*=\s*tostring\(local\.manifest\.aws\.([a-z_]+)\)",
             tags.group(0) if tags else "",
-            re.M,
+            re.MULTILINE,
         )
     )
     return interface
@@ -871,8 +872,10 @@ def module_manifest_interface(module_root: pathlib.Path | None = None) -> Manife
 def _variable_default(module_root: pathlib.Path, variable: str) -> tuple[bool, Any]:
     """(True, value) for a variable whose default is a JSON-literal scalar, else (False, None)."""
     text = "\n".join(p.read_text() for p in sorted(module_root.glob("*.tf")))
-    block = re.search(rf'variable\s+"{re.escape(variable)}"\s*\{{(.*?)\n\}}', text, re.S)
-    default = re.search(r"^\s*default\s*=\s*(.+?)\s*$", block.group(1), re.M) if block else None
+    block = re.search(rf'variable\s+"{re.escape(variable)}"\s*\{{(.*?)\n\}}', text, re.DOTALL)
+    default = (
+        re.search(r"^\s*default\s*=\s*(.+?)\s*$", block.group(1), re.MULTILINE) if block else None
+    )
     if not default:
         return False, None
     try:
@@ -891,7 +894,7 @@ def _derived_name_default(module_root: pathlib.Path, variable: str) -> str | Non
         rf'^\s*{variable}\s*=\s*local\.inputs\.{variable}\s*!=\s*""\s*\?\s*local\.inputs\.{variable}\s*:'
         r'\s*"\$\{local\.inputs\.name_prefix\}([^"$]*)"\s*$',
         text,
-        re.M,
+        re.MULTILINE,
     )
     return None if match is None else "{name_prefix}" + match.group(1)
 
@@ -1140,7 +1143,9 @@ def _module_block(text: str) -> str:
     if not match:
         raise ManifestError("expected exactly one immutable generic Terraform module source")
     headers = [
-        m for m in re.finditer(r'^\s*module\s+"[^"]+"\s*\{', text, re.M) if m.end() <= match.start()
+        m
+        for m in re.finditer(r'^\s*module\s+"[^"]+"\s*\{', text, re.MULTILINE)
+        if m.end() <= match.start()
     ]
     if not headers:
         raise ManifestError("generic Terraform module source is not inside a module block")
@@ -1315,16 +1320,16 @@ def static_projection_schema(source: str) -> dict[str, frozenset[str]]:
                     declaration_targets[target.id] = target
         projections = assignments.get("PROJECTION_ENVS")
         if not isinstance(projections, ast.Dict):
-            raise ValueError("projection mapping must be a static dictionary")
+            raise ValueError("projection mapping must be a static dictionary")  # noqa: TRY004 - This is an invalid projection document, handled as ValueError by the CLI.
         result: dict[str, frozenset[str]] = {}
         for key, value in zip(projections.keys, projections.values):
             if not isinstance(key, ast.Constant) or not isinstance(key.value, str):
-                raise ValueError("projection kind must be a literal string")
+                raise ValueError("projection kind must be a literal string")  # noqa: TRY004 - This is an invalid projection document, handled as ValueError by the CLI.
             if key.value in result or not isinstance(value, ast.Name):
                 raise ValueError("projection must refer to one literal environment tuple")
             names_node = assignments.get(value.id)
             if not isinstance(names_node, (ast.Tuple, ast.List)):
-                raise ValueError("environment names must be literal")
+                raise ValueError("environment names must be literal")  # noqa: TRY004 - This is an invalid projection document, handled as ValueError by the CLI.
             names = ast.literal_eval(names_node)
             if (
                 not names

@@ -6,7 +6,6 @@ import ast
 import pathlib
 import unittest
 
-
 TESTS = pathlib.Path(__file__).resolve().parent
 COMBINATORIAL_CALLS = {
     "combinations",

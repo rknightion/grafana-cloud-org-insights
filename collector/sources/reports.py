@@ -1,8 +1,8 @@
 """Fixed configured-report GET; all object details remain transient."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable
+from typing import Any
 
 from collector.httpclient import ReadOnlyClient
 from collector.sources.resource_schema import UnsafeSchema, guard_resource
@@ -13,8 +13,8 @@ MAX_REPORTS = 100_000
 
 
 def fetch_reports(client: ReadOnlyClient, stack: Mapping[str, Any], reader: str) -> dict[str, Any]:
-    base, error = validated_base_url(stack)
-    if error:
+    base, _ = validated_base_url(stack)
+    if base is None:
         return {"available": False, "reason": "invalid_url"}
     if not reader:
         return {"available": False, "reason": "no_credential"}

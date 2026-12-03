@@ -537,7 +537,7 @@ Teardown and repair use recorded ids, never a name pattern.
 Create local views from the synthetic fixture:
 
 ```bash
-python3 bin/make_local_views.py --out /tmp/gcinsight-views
+uv run --locked python bin/make_local_views.py --out /tmp/gcinsight-views
 export GCINSIGHT_VIEWS_DIR=/tmp/gcinsight-views
 ```
 
@@ -595,14 +595,14 @@ active-series and total-DPM inputs.
 Build rules with:
 
 ```bash
-python3 bin/alerts.py --list
-python3 bin/alerts.py --publish
+uv run --locked python bin/alerts.py --list
+uv run --locked python bin/alerts.py --publish
 ```
 
 New rules publish paused and unrouted. Activate only after every scheduled tier has landed:
 
 ```bash
-python3 bin/alerts.py --activate --receiver <contact-point-name>
+uv run --locked python bin/alerts.py --activate --receiver <contact-point-name>
 ```
 
 Activation refuses an omitted receiver because an unpaused rule without notification settings inherits
@@ -816,7 +816,7 @@ writes or delete an unreadable object to make the observer green.
 Local operator proof uses fixture mode without AWS:
 
 ```bash
-python3 -m collector.observer --fixture /absolute/path/events.json --output-dir /absolute/path/new-output
+uv run --locked python -m collector.observer --fixture /absolute/path/events.json --output-dir /absolute/path/new-output
 ```
 
 The output directory must be new. Fixture mode cannot be combined with production arguments and

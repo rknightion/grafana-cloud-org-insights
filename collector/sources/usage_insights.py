@@ -38,8 +38,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from collector.netbound import bounded_call
 from collector.sources.loki_read import LOKI_READ_HEADERS
@@ -490,7 +491,11 @@ def _query(
         response = client.get(url, bearer=token, headers=LOKI_READ_HEADERS)
         if not response.ok:
             raise urllib.error.HTTPError(
-                url, response.status, f"HTTP {response.status}", None, None
+                url,
+                response.status,
+                f"HTTP {response.status}",
+                None,  # ty: ignore[invalid-argument-type] - HTTPError accepts absent headers at runtime.
+                None,
             )
         return response.json()
     req = urllib.request.Request(
@@ -583,6 +588,11 @@ def _series(body: Any, labels: Sequence[str]) -> list[dict[str, Any]]:
     return sorted(out, key=lambda r: -r["count"])
 
 
+class SurfaceCount(TypedDict):
+    surface: str
+    count: float
+
+
 def _normalize_surface_breakdowns(record: dict[str, Any]) -> None:
     """Collapse bounded raw-source queries to surface rows without retaining source in metrics."""
     requests_by_surface: dict[str, float] = {}
@@ -600,14 +610,13 @@ def _normalize_surface_breakdowns(record: dict[str, Any]) -> None:
         raise InsightsError("surface request rows exceed the complete data-request count")
     if other_requests > 0:
         requests_by_surface["other"] = requests_by_surface.get("other", 0.0) + other_requests
-    record["surface_requests"] = sorted(
-        (
-            {"surface": surface, "count": count}
-            for surface, count in requests_by_surface.items()
-            if count > 0
-        ),
-        key=lambda row: -row["count"],
-    )
+    surface_requests: list[SurfaceCount] = [
+        {"surface": surface, "count": count}
+        for surface, count in requests_by_surface.items()
+        if count > 0
+    ]
+    surface_requests.sort(key=lambda row: -row["count"])
+    record["surface_requests"] = surface_requests
 
     surface_user_id_requests: dict[str, float] = {}
     for item in record.pop("surface_user_id_requests"):
@@ -640,13 +649,13 @@ def _normalize_surface_breakdowns(record: dict[str, Any]) -> None:
             raise InsightsError(f"surface fallback users returned an invalid surface {surface!r}")
         if surface_users_available.get(surface, False):
             users_by_surface[surface] = float(item["count"])
-    for item in record["surface_requests"]:
+    for item in surface_requests:
         if surface_users_available.get(item["surface"], False):
             users_by_surface.setdefault(item["surface"], 0.0)
-    record["surface_users"] = sorted(
-        ({"surface": surface, "count": count} for surface, count in users_by_surface.items()),
-        key=lambda row: -row["count"],
-    )
+    surface_users: list[SurfaceCount] = [
+        {"surface": surface, "count": count} for surface, count in users_by_surface.items()
+    ]
+    record["surface_users"] = sorted(surface_users, key=lambda row: -row["count"])
 
 
 def _probe_query_mix(

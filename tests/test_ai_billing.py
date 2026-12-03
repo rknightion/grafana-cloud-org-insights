@@ -13,7 +13,7 @@ from collector.httpclient import ReadOnlyClient, Response
 from collector.pillars import ai_cost
 from collector.sources import ai_billing
 
-NOW = dt.datetime(2026, 10, 14, 12, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 10, 14, 12, tzinfo=dt.UTC)
 MONTH = ai_billing.month_start(NOW)
 STACKS = [
     {"id": 1, "slug": "hub", "regionSlug": "r1", "url": "https://hub.example.test"},
@@ -206,12 +206,9 @@ def test_month_to_date_excludes_series_still_carrying_last_month():
     Stack-level native gauges are small integers that can equal last month's value, so they
     follow their stack's current-month native tokens instead of their own change.
     """
-    start = int(dt.datetime(2026, 10, 1, tzinfo=dt.timezone.utc).timestamp())
+    start = int(dt.datetime(2026, 10, 1, tzinfo=dt.UTC).timestamp())
     assert MONTH == start
-    assert (
-        ai_billing.month_start(dt.datetime(2026, 10, 31, 23, 59, 59, tzinfo=dt.timezone.utc))
-        == start
-    )
+    assert ai_billing.month_start(dt.datetime(2026, 10, 31, 23, 59, 59, tzinfo=dt.UTC)) == start
     expressions = ai_billing.queries(40_000_000, month_start=MONTH)
     assert expressions == ai_billing.queries(
         40_000_000, month_start=ai_billing.month_start(NOW.replace(day=30))

@@ -10,7 +10,7 @@ Choose a reviewed full generic commit, fetch it locally, and update the deployme
 Terraform ref together:
 
 ```bash
-python3 bin/consumer_manifest.py upgrade <40-character-generic-sha> \
+uv run --locked python bin/consumer_manifest.py upgrade <40-character-generic-sha> \
   --manifest /path/to/deployment/consumer.json \
   --terraform /path/to/deployment/consumer.tf \
   --generic-source /path/to/grafana-cloud-org-insights
@@ -19,7 +19,7 @@ python3 bin/consumer_manifest.py upgrade <40-character-generic-sha> \
 Check out the selected commit in a clean generic worktree, then prove the one-way relationship:
 
 ```bash
-python3 bin/consumer_manifest.py check \
+uv run --locked python bin/consumer_manifest.py check \
   --manifest /path/to/deployment/consumer.json \
   --generic-source /path/to/grafana-cloud-org-insights \
   --deployment-root /path/to/deployment \
@@ -83,7 +83,7 @@ valid journal before retrying; it refuses recovery if either file was independen
    `aws.manage_adopted_bucket_config` (optional, absent means false) is the manifest key for that input.
    The block shape is in
    [terraform/README.md](../terraform/README.md#manifest-mode-for-consumer-deployments).
-3. Optionally prune: `python3 bin/consumer_manifest.py regenerate --manifest <m> --prune-defaults`
+3. Optionally prune: `uv run --locked python bin/consumer_manifest.py regenerate --manifest <m> --prune-defaults`
    from the clean v0.10.0 checkout. Every projection and overlay digest is unchanged, so an image built
    for the unpruned manifest still matches. Keys without a module default, and the names of an adopted
    bucket or secret, always stay.
@@ -129,7 +129,7 @@ command explicitly:
 
 ```bash
 just consumer-exec /path/to/deployment/consumer.json /path/to/deployment \
-  /path/to/deployment/consumer.tf dashboards python3 bin/dashboards.py \
+  /path/to/deployment/consumer.tf dashboards python bin/dashboards.py \
   --out /tmp/dashboards --ds-uid <infinity-datasource-uid>
 ```
 

@@ -9,6 +9,7 @@ pipeline from a live one.
 from __future__ import annotations
 
 import unittest
+from typing import ClassVar
 
 from collector.sources import fleet
 
@@ -69,7 +70,7 @@ class IsInactiveTest(unittest.TestCase):
 
 
 class AttributeBreakdownTest(unittest.TestCase):
-    FLEET = [
+    FLEET: ClassVar = [
         collector(
             **{"collector.version": "v1.12.2", "collector.os": "linux", "platform": "kubernetes"}
         ),
@@ -123,7 +124,7 @@ class AttributeBreakdownTest(unittest.TestCase):
 
 
 class PipelineRecordTest(unittest.TestCase):
-    LIVE = {
+    LIVE: ClassVar = {
         "name": "self_monitoring_metrics",
         "enabled": True,
         "matchers": ['collector.os=~".*"'],
@@ -152,7 +153,11 @@ class PipelineRecordTest(unittest.TestCase):
 
 
 class ProbeStackTest(unittest.TestCase):
-    STACK = {"slug": "alpha", "id": 123, "agentManagementInstanceUrl": "https://fm.example"}
+    STACK: ClassVar = {
+        "slug": "alpha",
+        "id": 123,
+        "agentManagementInstanceUrl": "https://fm.example",
+    }
 
     def _probe(self, collectors, pipelines):
         calls: list[str] = []
@@ -213,9 +218,9 @@ class ProbeStackTest(unittest.TestCase):
             id="d",
             updated="2026-08-19T18:00:00Z",
             marked="2026-08-19T22:00:00Z",
-            **{"platform": "kubernetes"},
+            platform="kubernetes",
         )
-        alive = collector(id="a", **{"platform": "kubernetes"})
+        alive = collector(id="a", platform="kubernetes")
         out, _ = self._probe(
             [dead, alive], [{"name": "k8s", "enabled": True, "matchers": ['platform="kubernetes"']}]
         )

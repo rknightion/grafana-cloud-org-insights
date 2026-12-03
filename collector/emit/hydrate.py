@@ -58,7 +58,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-from typing import Any, Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
+from typing import Any
 
 from collector import awsio
 from collector.emit import s3 as s3emit
@@ -343,10 +344,10 @@ def _age(generated_at: Any, now: dt.datetime) -> dt.timedelta | None:
     """
     try:
         stamp = dt.datetime.fromisoformat(str(generated_at))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if stamp.tzinfo is None:
-        stamp = stamp.replace(tzinfo=dt.timezone.utc)
+        stamp = stamp.replace(tzinfo=dt.UTC)
     return now - stamp
 
 
@@ -380,7 +381,7 @@ def hydrate(
     available for hydration: its rejected owner envelope still withholds labelling on other tiers.
     The owning tier never revives its previous accepted label input to hide the current failure.
     """
-    now = now or dt.datetime.now(dt.timezone.utc)
+    now = now or dt.datetime.now(dt.UTC)
     inputs: dict[str, Any] = {}
     prov = Provenance()
     unavailable = unavailable or {}
@@ -482,7 +483,7 @@ def hydrate(
             def _count(value: Any) -> int:
                 try:
                     return int(value or 0)
-                except (TypeError, ValueError):
+                except TypeError, ValueError:
                     return 0
 
             measured = _count(source_health.get("available"))
@@ -533,7 +534,7 @@ def hydrate(
                 "age_seconds": None if age is None else age.total_seconds(),
                 "stale": True,
                 "reason": (
-                    f"unparseable generated_at"
+                    "unparseable generated_at"
                     if age is None
                     else f"{age.total_seconds() / 3600:.1f}h old, cap is "
                     f"{max_age.total_seconds() / 3600:.0f}h"
@@ -573,16 +574,16 @@ def hydrate(
     return inputs, prov
 
 
-def filter_views(
-    views: dict[str, list[Any]], prov: Provenance
-) -> tuple[dict[str, list[Any]], dict[str, str]]:
+def filter_views[Rows](
+    views: Mapping[str, Rows], prov: Provenance
+) -> tuple[dict[str, Rows], dict[str, str]]:
     """Split composed views into the ones safe to publish and the ones to withhold.
 
     Withholding leaves the previous copy on the bucket. That is the point: an older `generated_at` on a
     correct table beats a current one on a table of zeros, and the freshness panels make the age
     visible. A view absent from `VIEW_INPUTS` needs inventory only and always publishes.
     """
-    keep: dict[str, list[Any]] = {}
+    keep: dict[str, Rows] = {}
     withheld: dict[str, str] = {}
     for name, rows in views.items():
         missing = sorted(

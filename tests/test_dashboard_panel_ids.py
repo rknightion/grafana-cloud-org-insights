@@ -55,9 +55,11 @@ class DashboardPanelIdTest(unittest.TestCase):
         self.assertEqual(first_ids, second_ids)
 
     def test_a_hash_collision_fails_the_build(self):
-        with mock.patch.object(build, "_panel_id", return_value=7):
-            with self.assertRaisesRegex(build.PanelIdCollision, "flat.*row_a"):
-                _dashboard(_elements())
+        with (
+            mock.patch.object(build, "_panel_id", return_value=7),
+            self.assertRaisesRegex(build.PanelIdCollision, "flat.*row_a"),
+        ):
+            _dashboard(_elements())
 
 
 if __name__ == "__main__":

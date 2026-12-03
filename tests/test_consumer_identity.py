@@ -25,9 +25,11 @@ class MetricIdentityTest(unittest.TestCase):
         self.assertEqual(got, [("customer_insight_estate_stacks", labels, 1.0)])
 
     def test_alternate_prefix_refuses_foreign_core_metric(self):
-        with mock.patch.dict(os.environ, {"GCINSIGHT_METRIC_PREFIX": "customer_insight"}):
-            with self.assertRaises(identity.InvalidIdentity):
-                identity.external_metric_name("some_other_product_total")
+        with (
+            mock.patch.dict(os.environ, {"GCINSIGHT_METRIC_PREFIX": "customer_insight"}),
+            self.assertRaises(identity.InvalidIdentity),
+        ):
+            identity.external_metric_name("some_other_product_total")
 
     def test_carry_state_name_normalises_to_canonical(self):
         with mock.patch.dict(os.environ, {"GCINSIGHT_METRIC_PREFIX": "customer_insight"}):
@@ -145,11 +147,14 @@ class CrossLayerIdentityTest(unittest.TestCase):
             "input": "i",
             "credential_gap": "g",
         }
-        with mock.patch.dict(
-            os.environ, {"GCINSIGHT_ALERT_RULE_UIDS_JSON": json.dumps({**default, "extra": "x"})}
+        with (
+            mock.patch.dict(
+                os.environ,
+                {"GCINSIGHT_ALERT_RULE_UIDS_JSON": json.dumps({**default, "extra": "x"})},
+            ),
+            self.assertRaises(identity.InvalidIdentity),
         ):
-            with self.assertRaises(identity.InvalidIdentity):
-                identity.json_mapping("GCINSIGHT_ALERT_RULE_UIDS_JSON", default)
+            identity.json_mapping("GCINSIGHT_ALERT_RULE_UIDS_JSON", default)
 
 
 if __name__ == "__main__":

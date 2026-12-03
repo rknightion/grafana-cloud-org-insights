@@ -10,10 +10,10 @@ from unittest import mock
 import pytest
 
 from collector.httpclient import (
-    DeadlineExceeded,
     MAX_GUARDED_BYTES,
     MAX_SYNTHETIC_BYTES,
     MAX_SYNTHETIC_READS,
+    DeadlineExceeded,
     MethodNotAllowed,
     ReadOnlyClient,
     Response,
@@ -95,6 +95,24 @@ class ReadOnlyTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             client.get("https://example.test/x")
         self.assertEqual(client.attempts.requests, 2)
+
+    def test_unexpected_transport_error_retries_and_reports_the_last_failure(self):
+        failures = iter(
+            (ValueError("first synthetic failure"), ValueError("last synthetic failure"))
+        )
+
+        def boom(req, timeout):
+            raise next(failures)
+
+        client = ReadOnlyClient(
+            transport=boom, max_attempts=2, backoff_base=0, sleep=lambda _: None
+        )
+        with self.assertRaisesRegex(
+            RuntimeError, "failed after 2 attempts: last synthetic failure"
+        ):
+            client.get("https://example.test/x")
+        self.assertEqual(client.attempts.requests, 2)
+        self.assertEqual(client.attempts.retries, 1)
 
     # -- deadline ------------------------------------------------------------------
 

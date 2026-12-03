@@ -27,7 +27,8 @@ import json
 import os
 import socket
 import time
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from collector import awsio
 
@@ -201,7 +202,7 @@ class ScanLock:
         try:
             parsed = json.loads(body)
             return float(parsed["expires_at"]), str(parsed.get("holder", "unknown"))
-        except (ValueError, KeyError, TypeError):
+        except ValueError, KeyError, TypeError:
             # Truncated, hand-edited or written by an older version. Treat as stale rather than
             # letting a malformed object deadlock the tier.
             return None, "unparseable"
@@ -214,7 +215,7 @@ class ScanLock:
         self.backend.delete_if_match(self.key, self._etag)
         self.held = False
 
-    def __enter__(self) -> "ScanLock":
+    def __enter__(self) -> ScanLock:  # noqa: PYI034 - Keep the existing return type without Python 3.11 typing.Self.
         self.acquire()
         return self
 

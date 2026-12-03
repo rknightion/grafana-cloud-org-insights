@@ -64,6 +64,7 @@ class UnknownAdaptiveRulesTest(unittest.TestCase):
     def test_empty_partial_coverage_survives_compose_to_s3(self):
         """An empty measured subset must not erase unknown live stacks or imply a zero gauge."""
         from unittest import mock
+
         from collector.emit import s3
         from collector.pillars import compose, findings
 
@@ -169,6 +170,7 @@ class UnknownAdaptiveRulesTest(unittest.TestCase):
         import shutil
         import tempfile
         from unittest import mock
+
         from bin import dashboards
         from collector.dashboards import build
         from collector.emit import s3
@@ -238,9 +240,10 @@ class UnknownAdaptiveRulesTest(unittest.TestCase):
         """An older complete total must not be re-stamped as current over a newly partial estate."""
         import datetime as dt
         from unittest import mock
+
         import scan
-        from tests.test_scan import FakeClient, cfg_for
         from collector.emit import hydrate
+        from tests.test_scan import FakeClient, cfg_for
 
         stacks = [
             {"slug": slug, "status": "active", "hmInstancePromUrl": "https://prom.example"}
@@ -269,7 +272,7 @@ class UnknownAdaptiveRulesTest(unittest.TestCase):
             "gcinsight_value_savings_unused_currency",
         ]
         state = {
-            "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "generated_at": dt.datetime.now(dt.UTC).isoformat(),
             "tier": "t3",
             "metrics": [[name, {}, 100.0] for name in old_totals]
             + [
@@ -306,8 +309,8 @@ class UnknownAdaptiveRulesTest(unittest.TestCase):
         )
 
     def test_mixed_estate_excludes_unknown_rules_from_sums_and_adoption(self):
-        from collector.pillars.compose import build_all
         from collector.pillars import findings
+        from collector.pillars.compose import build_all
 
         stacks = [
             {
@@ -637,7 +640,7 @@ class CostMathsTest(unittest.TestCase):
         self.assertLess(rows["metrics"]["Stacks above floor (current)"], above_zero)
 
     def test_savings_in_currency_says_it_is_unavailable_rather_than_rendering_blank(self):
-        row = [r for r in self.views["cost_summary"] if r[" Metric"] == "Savings in currency"][0]
+        row = next(r for r in self.views["cost_summary"] if r[" Metric"] == "Savings in currency")
         self.assertIn("not available", str(row["Value"]))
 
     def test_summary_leads_with_the_denominator(self):

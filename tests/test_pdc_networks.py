@@ -2,13 +2,14 @@
 
 import json
 from contextlib import ExitStack
-from types import SimpleNamespace
-from pathlib import Path
 from copy import deepcopy
+from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+
 import scan
 from collector.httpclient import ReadOnlyClient, Response
 
@@ -54,8 +55,8 @@ def client_for(body=BODY, status=200, calls=None):
     [(BODY, 200, True), ({"items": []}, 200, False), ({"error": PRIVATE}, 403, False)],
 )
 def test_selected_full_t2_public_boundary(body, status, measured, capsys, caplog, tmp_path):
-    from tests.test_scan import cfg_for
     from collector.emit import hydrate, s3
+    from tests.test_scan import cfg_for
 
     def detail(_client, _cfg, selected, coverage, *, on_error):
         coverage.record_ok("obs-hub")
@@ -246,9 +247,10 @@ def test_default_off_exact_grants_and_retirement():
 
 
 def test_regions_attribution_empty_new_departed_and_limited():
-    from collector.sources import pdc_networks as source, gcom
-    from collector.pillars import compose
     from collector.coverage import Coverage
+    from collector.pillars import compose
+    from collector.sources import gcom
+    from collector.sources import pdc_networks as source
 
     calls = []
     estate = [STACK, {**STACK, "slug": "added", "regionSlug": "newer-region"}]
@@ -301,8 +303,8 @@ def test_regions_attribution_empty_new_departed_and_limited():
     ],
 )
 def test_malformed_identity_realm_scope_and_credentials_absent(change, capsys, caplog):
-    from collector.sources import pdc_networks as source
     from collector.pillars import pdc_networks as pillar
+    from collector.sources import pdc_networks as source
 
     body = deepcopy(BODY)
     body["items"][0].update(change)
@@ -342,8 +344,8 @@ def test_unknown_partial_and_status_absent(body, status):
 
 
 def test_complete_pages_rebuilt_deduplicated_and_late_region_failure():
-    from collector.sources import pdc_networks as source
     from collector.config import GCOM
+    from collector.sources import pdc_networks as source
 
     calls = []
 
@@ -408,7 +410,8 @@ def test_unsafe_unsupported_continuation_never_requested(link):
 
 
 def test_loop_bounds_transport_store_and_structural_guard():
-    from collector.sources import pdc_networks as source, resource_schema
+    from collector.sources import pdc_networks as source
+    from collector.sources import resource_schema
 
     body = deepcopy(BODY)
     body["metadata"]["pagination"]["nextPage"] = "v1/accesspolicies?pageCursor=repeat"
@@ -492,7 +495,7 @@ def test_stack_id_rejected_before_credential(stack_id):
 
 def test_real_redirect_never_forwards_reader(monkeypatch):
     from collector.sources import pdc_networks as source
-    from tests.test_slo_inventory import wire, WireBody
+    from tests.test_slo_inventory import WireBody, wire
 
     calls = wire(
         monkeypatch, lambda req: (302, {"Location": "https://attacker.test/capture"}, WireBody(b""))

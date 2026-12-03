@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from collector.httpclient import DeadlineExceeded, ReadOnlyClient, Response
+from collector.httpclient import ReadOnlyClient, Response
 from collector.sources import rule_inventory as source
 
 PATHS = (

@@ -26,14 +26,15 @@ test -n "$MANIFEST" && test -n "$DEPLOYMENT_ROOT" && test -n "$TERRAFORM" || {
   exit 2
 }
 
-python3 "$ROOT/bin/consumer_manifest.py" check \
+python=(uv run --locked --managed-python --project "$ROOT" python)
+"${python[@]}" "$ROOT/bin/consumer_manifest.py" check \
   --manifest "$MANIFEST" --generic-source "$ROOT" \
   --deployment-root "$DEPLOYMENT_ROOT" --terraform "$TERRAFORM" \
   --require-committed-deployment
 
-revision="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["generic_source"]["revision"])' "$MANIFEST")"
-repository="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["generic_source"]["repository"].removesuffix(".git"))' "$MANIFEST")"
-overlay_digest="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["overlay_digest"])' "$MANIFEST")"
+revision="$("${python[@]}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["generic_source"]["revision"])' "$MANIFEST")"
+repository="$("${python[@]}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["generic_source"]["repository"].removesuffix(".git"))' "$MANIFEST")"
+overlay_digest="$("${python[@]}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["overlay_digest"])' "$MANIFEST")"
 consumer_revision="$(git -C "$DEPLOYMENT_ROOT" rev-parse HEAD)"
 
 docker build --platform "$PLATFORM" \
@@ -44,7 +45,7 @@ docker build --platform "$PLATFORM" \
   -t "$TAG" "$ROOT"
 
 labels="$(docker image inspect "$TAG" --format '{{json .Config.Labels}}')"
-python3 - "$labels" "$repository" "$revision" "$overlay_digest" "$consumer_revision" <<'PY'
+"${python[@]}" - "$labels" "$repository" "$revision" "$overlay_digest" "$consumer_revision" <<'PY'
 import json, sys
 labels = json.loads(sys.argv[1])
 assert labels["org.opencontainers.image.source"] == sys.argv[2]
@@ -63,10 +64,11 @@ if docker run --rm --platform "$PLATFORM" --entrypoint aws "$TAG" --version >/de
 fi
 
 for kind in scan provisioner dashboards alerts; do
+  projection="$("${python[@]}" "$ROOT/bin/consumer_manifest.py" env --manifest "$MANIFEST" "$kind")"
   docker_env=()
   while IFS= read -r pair; do
-    docker_env+=(--env "$pair")
-  done < <(python3 "$ROOT/bin/consumer_manifest.py" env --manifest "$MANIFEST" "$kind")
+    [ -z "$pair" ] || docker_env+=(--env "$pair")
+  done <<< "$projection"
   docker run --rm --platform "$PLATFORM" "${docker_env[@]}" --entrypoint python3 "$TAG" \
     -c "from collector import identity; print(identity.verify_runtime_projection('$kind'))"
 done

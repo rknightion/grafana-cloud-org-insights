@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --locked python
 """Provision and reconcile the per-stack read-only reader (PLAN 17D).
 
     ./bin/provision.py --dry-run          # what it would do, no writes anywhere
@@ -51,16 +51,19 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from collector import awsio  # noqa: E402
-from collector import identity  # noqa: E402
-from collector import provision as pr  # noqa: E402
-from collector.httpclient import RateLimiter, ReadOnlyClient  # noqa: E402
-from collector.sources.stack_catalog import validated_base_url  # noqa: E402
+from collector import (
+    awsio,
+    identity,
+)
+from collector import provision as pr
+from collector.httpclient import RateLimiter, ReadOnlyClient
+from collector.sources.stack_catalog import validated_base_url
 
 GCOM = "https://grafana.com/api"
 SSM_REGION = os.environ.get("GCINSIGHT_SSM_REGION", "eu-west-1")
@@ -190,11 +193,10 @@ class Stack:
     NOT_INSPECTED = 0
 
     def _call(self, method: str, path: str, body: dict | None = None) -> tuple[int, Any]:
-        if self.dry_run and self._t == "dry-run":
+        if self.dry_run and self._t == "dry-run" and method == "GET":
             # A dry run has no real Admin token, so stack-side state genuinely CANNOT be read. Say so
             # with a distinct status rather than reporting a 401 that looks like a broken credential.
-            if method == "GET":
-                return self.NOT_INSPECTED, None
+            return self.NOT_INSPECTED, None
         if self.dry_run and method != "GET":
             print(f"    DRY-RUN {method} {self.base}{path} {json.dumps(body or {})[:130]}")
             return 200, {"uid": "dry-run", "permissions": [], "message": "dry-run"}
@@ -224,8 +226,8 @@ class Stack:
 
         Keep legacy provisioning writes separate. No foreign response may choose a query grant.
         """
-        base, error = validated_base_url({"url": self._inventory_url})
-        if error:
+        base, _ = validated_base_url({"url": self._inventory_url})
+        if base is None:
             return 400, None
         if self.dry_run and self._t == "dry-run":
             return self.NOT_INSPECTED, None
@@ -234,11 +236,11 @@ class Stack:
         )
         return response.status, response.json() if response.status == 200 else None
 
-    get = lambda self, path: self._call("GET", path)  # noqa: E731
-    post = lambda self, path, body: self._call("POST", path, body)  # noqa: E731
-    put = lambda self, path, body: self._call("PUT", path, body)  # noqa: E731
-    patch = lambda self, path, body: self._call("PATCH", path, body)  # noqa: E731
-    delete = lambda self, path: self._call("DELETE", path)  # noqa: E731
+    get = lambda self, path: self._call("GET", path)
+    post = lambda self, path, body: self._call("POST", path, body)
+    put = lambda self, path, body: self._call("PUT", path, body)
+    patch = lambda self, path, body: self._call("PATCH", path, body)
+    delete = lambda self, path: self._call("DELETE", path)
 
 
 def ssm_load_all() -> dict[str, dict[str, Any]]:
@@ -432,7 +434,7 @@ def discover_synthetic(
                 if status == 200
                 else (None, "not_inspected" if status == Stack.NOT_INSPECTED else "unreadable")
             )
-        except Exception:  # raw exception content may contain datasource configuration
+        except Exception:  # noqa: BLE001 - Report a closed discovery failure, never datasource configuration or exception text.
             state = "transport_error"
     return uid, state
 
@@ -763,7 +765,7 @@ def _verify_reader_once(
         ):
             return False, "reader identity or explicit basic-None role not verified"
     verified = probe(slug, stack_url, sas, {slug: {"token": token}})
-    permissions, removable, sm_state = reader_policy(
+    permissions, removable, _sm_state = reader_policy(
         Stack(stack_url, token, dry_run=False),
         verified.role_actions,
         write_stack=write_stack,
@@ -964,7 +966,7 @@ def repair(
                     "token_id": minted_id,
                     "role_uid": role_uid,
                     "token": reader_token,
-                    "provisioned_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                    "provisioned_at": dt.datetime.now(dt.UTC).isoformat(),
                 }
                 store_error = ""
                 try:

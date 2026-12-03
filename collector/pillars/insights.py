@@ -22,7 +22,8 @@ other figure on this pillar, and a percentage without it is meaningless.
 from __future__ import annotations
 
 import math
-from typing import Any, Mapping, Sequence
+from collections.abc import Mapping
+from typing import Any
 
 from collector.coverage import Coverage
 from collector.sources.usage_insights import SURFACE_VALUES, TOP_QUERY_MIX, WINDOW
@@ -171,7 +172,7 @@ def _query_mix_rows(
         value = str(item.get(dimension) or "(unknown)")
         try:
             count = float(item.get("count") or 0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return None
         if not math.isfinite(count) or count < 0:
             return None
@@ -183,7 +184,7 @@ def _query_mix_rows(
         total = float(rec.get(requests_field) or 0)
         all_requests = float(rec.get("requests") or 0)
         distinct = int(float(rec.get(distinct_field) or 0))
-    except (TypeError, ValueError, OverflowError):
+    except TypeError, ValueError, OverflowError:
         return None
     if (
         not math.isfinite(total)
@@ -231,7 +232,7 @@ def _query_mix_rows(
             "Dimension": dimension,
             "Value": value,
             "Row type": "value",
-            "Data requests": int(round(count)),
+            "Data requests": round(count),
             "Distinct values seen": None,
         }
         for value, count in top
@@ -242,7 +243,7 @@ def _query_mix_rows(
             "Dimension": dimension,
             "Value": "other",
             "Row type": "remainder",
-            "Data requests": int(round(max(0.0, remainder))),
+            "Data requests": round(max(0.0, remainder)),
             "Distinct values seen": distinct,
         }
     )

@@ -12,10 +12,9 @@ import math
 import queue
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import Future
-from typing import Callable, TypeVar
 
-T = TypeVar("T")
 MAX_WORKERS = 32
 
 
@@ -33,7 +32,7 @@ class _Workers:
                 if future.set_running_or_notify_cancel():
                     try:
                         future.set_result(operation())
-                    except BaseException as exc:
+                    except BaseException as exc:  # noqa: BLE001 - Deliver any worker failure through the future and release its slot.
                         # Do not lose a worker/slot when an injected edge raises.
                         future.set_exception(exc)
             finally:
@@ -42,7 +41,7 @@ class _Workers:
                 # Do not retain credentials, response bytes or tracebacks while idle.
                 del operation, future
 
-    def run(self, operation: Callable[[], T], timeout: float) -> T:
+    def run[T](self, operation: Callable[[], T], timeout: float) -> T:
         if not math.isfinite(timeout) or timeout <= 0:
             raise TimeoutError("HTTP wall-time deadline")
         end = time.monotonic() + timeout
@@ -84,6 +83,6 @@ class _Workers:
 _WORKERS = _Workers()
 
 
-def bounded_call(operation: Callable[[], T], timeout: float) -> T:
+def bounded_call[T](operation: Callable[[], T], timeout: float) -> T:
     """Wait at most timeout seconds, including admission, for a read operation."""
     return _WORKERS.run(operation, timeout)

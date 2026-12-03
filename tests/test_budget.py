@@ -9,12 +9,12 @@ import datetime as dt
 import io
 import json
 import os
+import pathlib
 import socket
 import subprocess
-import pathlib
 import unittest
-from unittest import mock
 from types import SimpleNamespace
+from unittest import mock
 
 from collector.coverage import Coverage
 from collector.emit import budget
@@ -175,9 +175,7 @@ class CatalogueMatchesEmissionTest(unittest.TestCase):
                 coverage.record_skipped(str(s["slug"]), "paused")
             else:
                 coverage.record_ok(str(s["slug"]))
-        cls.metrics, _ = estate.build(
-            stacks, coverage, now=dt.datetime(2026, 8, 17, tzinfo=dt.timezone.utc)
-        )
+        cls.metrics, _ = estate.build(stacks, coverage, now=dt.datetime(2026, 8, 17, tzinfo=dt.UTC))
         cls.declared = {
             (s.name, tuple(sorted(s.labels))): s for s in CATALOGUE if s.store == "mimir"
         }
@@ -243,7 +241,7 @@ class EveryPillarsEmissionIsDeclaredTest(unittest.TestCase):
             dashboard_inventory=data.get("dashboard_inventory"),
             alert_routing=data.get("alert_routing"),
             signal_inventory=data.get("signal_inventory"),
-            now=dt.datetime(2026, 8, 20, tzinfo=dt.timezone.utc),
+            now=dt.datetime(2026, 8, 20, tzinfo=dt.UTC),
         )
         cls.declared = {
             (s.name, tuple(sorted(s.labels))): s for s in CATALOGUE if s.store == "mimir"
@@ -329,7 +327,7 @@ class RuntimeReserveTest(unittest.TestCase):
     def exercise(self, tier, baseline=True, seed=None, shared_seed=False):
         import scan
         from collector.emit import hydrate
-        from tests.test_scan import cfg_for, LabelInventoryProcessEdgeTest
+        from tests.test_scan import LabelInventoryProcessEdgeTest, cfg_for
 
         with contextlib.ExitStack() as patches:
             patches.enter_context(
@@ -355,7 +353,7 @@ class RuntimeReserveTest(unittest.TestCase):
             fixture = json.loads(
                 (TESTDATA.parent / "tests/fixtures/compose_inputs.json").read_text()
             )
-            now = dt.datetime.now(dt.timezone.utc)
+            now = dt.datetime.now(dt.UTC)
             snapshot = {
                 "meta": {
                     "generated_at": now.isoformat(),
@@ -504,11 +502,13 @@ class RuntimeReserveTest(unittest.TestCase):
         metrics = self.exercise("t3")
         for name, labels in budget.RUNTIME_RESERVES:
             for extra in ({}, {"region": "synthetic"}):
-                with self.subTest(name=name, labels=labels, extra=extra):
-                    with self.assertRaisesRegex(AssertionError, name):
-                        assert_runtime_reserves_absent(
-                            [*metrics, (name, {**dict(labels), **extra}, 1.0)]
-                        )
+                with (
+                    self.subTest(name=name, labels=labels, extra=extra),
+                    self.assertRaisesRegex(AssertionError, name),
+                ):
+                    assert_runtime_reserves_absent(
+                        [*metrics, (name, {**dict(labels), **extra}, 1.0)]
+                    )
 
 
 class RuntimeDomainTest(unittest.TestCase):
@@ -529,9 +529,11 @@ class RuntimeDomainTest(unittest.TestCase):
             ("gcinsight_dashboards_views", {"stack": "live", "version": "1"}),
             ("gcinsight_cost_usage_by_signal", {"signal": "alerts"}),
         ):
-            with self.subTest(name=name, labels=labels):
-                with self.assertRaisesRegex(budget.RuntimeDomainError, name):
-                    budget.check_runtime_metrics([(name, labels, 0)], inventory=[{"slug": "live"}])
+            with (
+                self.subTest(name=name, labels=labels),
+                self.assertRaisesRegex(budget.RuntimeDomainError, name),
+            ):
+                budget.check_runtime_metrics([(name, labels, 0)], inventory=[{"slug": "live"}])
 
     def test_publication_projections_are_fixed_but_upstream_taxonomy_remains_unknown(self):
         import scan
@@ -607,9 +609,11 @@ class RuntimeDomainTest(unittest.TestCase):
             ):
                 if seed == labels:
                     continue
-                with self.subTest(metric=spec.name, shape=seed):
-                    with self.assertRaisesRegex(budget.RuntimeDomainError, spec.name):
-                        budget.check_runtime_metrics([(spec.name, seed, 1)], inventory=inventory)
+                with (
+                    self.subTest(metric=spec.name, shape=seed),
+                    self.assertRaisesRegex(budget.RuntimeDomainError, spec.name),
+                ):
+                    budget.check_runtime_metrics([(spec.name, seed, 1)], inventory=inventory)
         with self.assertRaisesRegex(budget.RuntimeDomainError, "undeclared_metric"):
             budget.check_runtime_metrics([("undeclared_metric", {}, 1)])
 
@@ -621,15 +625,19 @@ class RuntimeDomainTest(unittest.TestCase):
             rectangular, _unknown = budget.runtime_requirements()
         for name, labels in rectangular:
             if name in relations and labels not in relations[name]:
-                with self.subTest(metric=name, labels=labels):
-                    with self.assertRaisesRegex(
+                with (
+                    self.subTest(metric=name, labels=labels),
+                    self.assertRaisesRegex(
                         budget.RuntimeDomainError, "unsupported runtime relation"
-                    ):
-                        budget.check_runtime_metrics([(name, dict(labels), 1)])
-        for name, labels in budget.RUNTIME_RESERVES:
-            with self.subTest(metric=name, reserved=labels):
-                with self.assertRaisesRegex(budget.RuntimeDomainError, name):
+                    ),
+                ):
                     budget.check_runtime_metrics([(name, dict(labels), 1)])
+        for name, labels in budget.RUNTIME_RESERVES:
+            with (
+                self.subTest(metric=name, reserved=labels),
+                self.assertRaisesRegex(budget.RuntimeDomainError, name),
+            ):
+                budget.check_runtime_metrics([(name, dict(labels), 1)])
 
     def test_capacity_inflation_does_not_invent_vocabularies_or_obligations(self):
         import dataclasses
@@ -667,9 +675,11 @@ class RuntimeDomainTest(unittest.TestCase):
                 len(new_sample), 1, "observe the real emission loop, not a constructed sample"
             )
             self.assertEqual(budget.check_runtime_metrics(new_sample), set())
-            with mock.patch.object(budget, "runtime_domains", return_value=old_domains):
-                with self.assertRaisesRegex(budget.RuntimeDomainError, "new_signal"):
-                    budget.check_runtime_metrics(new_sample)
+            with (
+                mock.patch.object(budget, "runtime_domains", return_value=old_domains),
+                self.assertRaisesRegex(budget.RuntimeDomainError, "new_signal"),
+            ):
+                budget.check_runtime_metrics(new_sample)
 
     def test_live_identity_domains_follow_inventory_changes_not_capacity_rosters(self):
         from collector.pillars import estate
@@ -803,7 +813,7 @@ class ProducerDomainWitnessTest(unittest.TestCase):
 
     def test_skip_sources_and_tier_dispatch_witnesses(self):
         import scan
-        from collector.sources import gcom, dataplane
+        from collector.sources import gcom
         from tests.test_scan import cfg_for
 
         reasons = {}

@@ -511,10 +511,10 @@ partitioning. Verify link macros with Grafana's actual template service, not a r
 ## Container runtime
 
 The collector image uses a digest-pinned Chainguard Python glibc runtime. boto3, with botocore and
-its transitive pins, is the only third-party runtime dependency; `requirements.txt` is the one
-dependency file and every line is hash-pinned. A builder stage installs it with
-`pip install --require-hashes --no-deps` into `/app/vendor`; the final runtime has no shell,
-package manager, pip, ensurepip or AWS CLI. Every S3, SSM and CloudWatch Logs call goes through
+its transitive pins, is the only third-party runtime dependency. The builder exports only the
+runtime graph from `uv.lock` and installs its pinned wheels into `/app/vendor` with
+`uv pip install --require-hashes --no-deps --only-binary=:all:`. The final runtime has no shell,
+package manager, uv, pip, ensurepip or AWS CLI. Every S3, SSM and CloudWatch Logs call goes through
 `collector/awsio.py`, the one boto3 boundary, and no runtime module builds an `aws` argv. Python and
 the boto3 import are proved on both amd64 and arm64; that is not a live AWS-service, full-estate
 workload, vendor-support or memory-bound witness. Keep package metadata visible to Trivy and
@@ -522,6 +522,11 @@ preserve the gate on fixable HIGH/CRITICAL findings and the ignore policy. Findi
 fix do not block publication (`trivy-ignore-unfixed`).
 
 ## Task interface
+
+Use Python 3.15 through `uv run --locked` for project scripts. Run direct Python entry points
+from the project directory, or pass `--project` to `uv run` from another checkout. The consumer
+wrappers select this project and require uv-managed Python. The vended privacy sweep is a
+standalone hub-owned program and stays outside the project environment.
 
 `just check` is the gate and is exactly what CI enforces. The suite runs with no AWS credentials, no
 network and no live estate, so run and rerun it freely.

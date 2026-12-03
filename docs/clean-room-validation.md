@@ -7,12 +7,11 @@ new deployment.
 
 ## Prerequisites and repository boundary
 
-Use Git, Python 3.15 with venv support (the repository's CI and container version), `just`, OpenTofu
+Use Git, Python 3.15 (the CI and container version), `uv`, `just`, OpenTofu
 >= 1.6 and a running Docker daemon with BuildKit and support for the chosen task architecture.
-Before setup and consumer commands, run `python3 --version` and `command -v python3`; make sure
-`python3` on PATH resolves to the intended interpreter. Record the exact version used; a gate
-passing on another Python minor version is not a support guarantee. `just setup` installs the pinned test runner; OpenTofu init downloads the AWS v6 provider. Those downloads and a Docker base-image pull require network
-access even though the product tests require neither AWS nor Grafana credentials.
+Record the exact interpreter version used. `just setup` installs the locked runtime and toolchain;
+OpenTofu init downloads the AWS v6 provider. Those downloads and a Docker base-image pull require
+network access even though the product tests require neither AWS nor Grafana credentials.
 
 You need two repositories: the public product and a deployment-owned repository. The latter may be
 private. Its URL, access grant, backend, lock file and deployment values belong to its owner; there
@@ -32,14 +31,13 @@ git clone <deployment-repository-url> deployment
 cd product
 git checkout --detach <reviewed-full-product-commit>
 git rev-parse HEAD
-python3 --version
-command -v python3
+uv python install 3.15
 just setup
+uv run --locked --managed-python python --version
 ```
 
-Keep the same supported `python3` first on PATH when invoking `just`: its setup and consumer wrappers
-resolve `python3` from PATH, not from the test venv. Creating `.venv` alone does not switch those
-wrappers to its interpreter. Do not reuse a venv created by another interpreter as parity evidence.
+The consumer wrappers use uv-managed Python from the locked product project, not ambient Python
+from either repository.
 
 Record both full Git revisions. Confirm that `.terraform` directories and `terraform.tfstate` are
 absent in each Terraform root before initialization. Do not delete an existing state or cache to
@@ -85,7 +83,7 @@ checked-out commit. For initial construction only, use 64 zeroes as placeholders
 and the four `runtime_projection_digests`, then calculate them with the selected product tooling:
 
 ```bash
-python3 bin/consumer_manifest.py regenerate \
+uv run --locked python bin/consumer_manifest.py regenerate \
   --manifest /path/to/clean-room/deployment/consumer.json
 ```
 

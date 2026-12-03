@@ -12,8 +12,9 @@ import ast
 import json
 import re
 import time
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any
 
 from collector.httpclient import ReadOnlyClient
 from collector.sources.loki_read import LOKI_READ_HEADERS
@@ -307,7 +308,7 @@ def labelling_limits(response: Any) -> dict[str, Any]:
     except json.JSONDecodeError:
         body = _yaml_limits(response.body, labelling=True)
     if not isinstance(body, dict):
-        raise ValueError("limits is not a mapping")
+        raise ValueError("limits is not a mapping")  # noqa: TRY004 - The limits parser reports invalid payloads through its ValueError path.
     selected = {key: body[key] for key in LABELLING_FIELDS if key in body}
 
     def names(value):
@@ -360,10 +361,10 @@ def labelling_limits(response: Any) -> dict[str, Any]:
 def _limits_body(response: Any) -> Mapping[str, Any]:
     try:
         body = response.json()
-    except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+    except json.JSONDecodeError, UnicodeDecodeError, ValueError:
         body = _yaml_limits(response.body)
     if not isinstance(body, Mapping):
-        raise ValueError(f"expected object, got {type(body).__name__}")
+        raise ValueError(f"expected object, got {type(body).__name__}")  # noqa: TRY004 - The limits parser reports invalid payloads through its ValueError path.
     return body
 
 

@@ -1,0 +1,14 @@
+id: no-runtime-aws-cli
+language: Python
+severity: error
+message: Use collector.awsio for AWS calls; the collector image has no AWS CLI.
+files:
+  - collector/**/*.py
+  - bin/provision.py
+  - scan.py
+rule:
+  any:
+    - pattern: '["aws"]'
+    - pattern: "['aws']"
+    - pattern: '["aws", $$$ARGS]'
+    - pattern: "['aws', $$$ARGS]"

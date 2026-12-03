@@ -4,82 +4,46 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 default:
     @just --list
 
-# create a repo-local virtualenv and install the pinned runtime and test dependencies (idempotent)
+# install the locked runtime and test dependencies into a repo-local environment (idempotent)
 setup:
-    python3 -m venv .venv
-    .venv/bin/pip install --disable-pip-version-check --quiet pytest==9.1.1
-    .venv/bin/pip install --disable-pip-version-check --quiet --require-hashes -r requirements.txt
+    uv sync --locked --managed-python
 
-# format the justfile itself (this repo has no Python formatter - it ships zero third-party deps)
+# format Python sources and the justfile itself
 [group('check')]
 fmt:
+    uv run --locked --no-sync ruff format
     just --fmt
 
-# verify the justfile is formatted
 [group('check')]
 fmt-check:
+    uv run --locked --no-sync ruff format --check
     just --fmt --check
 
-# refuse a second Python dependency file, and refuse any runtime pin without a hash
+# refuse a second Python dependency source; the image exports only the lock's runtime graph
 [group('check')]
 [script('bash')]
 lint:
-    for f in requirements-dev.txt Pipfile poetry.lock setup.py setup.cfg; do
+    set -euo pipefail
+    for f in requirements*.txt Pipfile poetry.lock setup.py setup.cfg; do
       if [ -e "$f" ]; then
-        echo "error: $f exists - the collector has one dependency file, requirements.txt." >&2
-        echo "error: adding a package means a reviewed, hash-pinned line there and an image rebuild." >&2
+        echo "error: $f exists - declare dependencies in pyproject.toml and run uv lock." >&2
         exit 1
       fi
     done
-    for f in requirements*.txt; do
-      [ -e "$f" ] || continue
-      if [ "$f" != "requirements.txt" ]; then
-        echo "error: $f exists - only requirements.txt is allowed." >&2
-        exit 1
-      fi
-    done
-    if [ ! -f requirements.txt ]; then
-      echo "error: requirements.txt is missing - the collector image installs boto3 from it." >&2
-      exit 1
-    fi
-    python3 - <<'PY'
-    import pathlib
-    import re
-    import sys
+    uv lock --check
+    uv run --locked --no-sync ruff check
+    uv run --locked --no-sync ast-grep scan
 
-    entries = 0
-    current_has_hash = False
-    for raw in pathlib.Path("requirements.txt").read_text().splitlines():
-        if raw.lstrip().startswith("#"):
-            continue
-        line = raw.strip().rstrip("\\").strip()
-        if not line:
-            continue
-        if line.startswith("--hash="):
-            if entries == 0:
-                sys.exit("error: requirements.txt has a hash with no requirement above it")
-            if not re.fullmatch(r"--hash=sha256:[0-9a-f]{64}", line):
-                sys.exit(f"error: requirements.txt has a malformed hash: {line}")
-            current_has_hash = True
-            continue
-        if entries and not current_has_hash:
-            sys.exit("error: every requirements.txt pin needs at least one --hash=sha256 line")
-        if not re.fullmatch(r"[A-Za-z0-9_.\-\[\]]+==[^\s;]+", line):
-            sys.exit(f"error: requirements.txt pin is not exact (==): {line}")
-        entries += 1
-        current_has_hash = False
-    if not entries:
-        sys.exit("error: requirements.txt has no pinned requirements")
-    if not current_has_hash:
-        sys.exit("error: the last requirements.txt pin has no hash")
-    print(f"requirements.txt: {entries} pins, every one hash-pinned")
-    PY
+[group('check')]
+typecheck:
+    uv run --locked --no-sync ty check
 
 # run pytest offline, terminating its process tree above 2 GiB RSS or 9 minutes
 [group('check')]
 [no-exit-message]
 test filter="":
-    .venv/bin/python3 -m tests.guarded_pytest tests -q {{ if filter == "" { "" } else { "-k " + quote(filter) } }}
+    uv run --locked --no-sync ast-grep test
+    UV_OFFLINE=1 UV_PYTHON_DOWNLOADS=never uv run --locked --no-sync python -m tests.guarded_pytest tests -q {{ if filter == "" { "" } else { "-k " + quote(filter) } }}
 
 # validate and test the reusable terraform module, validate the standalone example, check formatting
 [group('infra')]
@@ -113,7 +77,11 @@ no-em-dashes:
 
 # THE GATE - exactly what CI enforces
 [group('check')]
-check: fmt-check lint test tf-validate check-identifiers no-em-dashes
+check: check-python tf-validate check-identifiers no-em-dashes
+
+# CI runs the same recipes, with infra and privacy checks in separate required jobs.
+[group('check')]
+check-python: fmt-check lint typecheck test
 
 # audit (or, with --fix, repair) the one Cost Explorer allocation tag on a live deployment
 # needs NAME_PREFIX and GCINSIGHT_S3_BUCKET in the environment - see bin/check-tags.sh header
@@ -148,7 +116,7 @@ consumer-exec manifest deployment_root terraform kind *args:
 [script('bash')]
 verify-labelling-stability evidence:
     ulimit -t 60
-    PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 - {{ quote(evidence) }} <<'PY'
+    PYTHONDONTWRITEBYTECODE=1 uv run --locked --no-sync python - {{ quote(evidence) }} <<'PY'
     import base64
     import datetime as dt
     import hashlib

@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import unittest
+from typing import ClassVar
 
 from collector.coverage import Coverage
 from collector.pillars import retention
-
 
 STACKS = [{"slug": "alpha", "status": "active"}, {"slug": "beta", "status": "active"}]
 
@@ -696,7 +696,7 @@ class RetentionPillarTest(unittest.TestCase):
 class RetentionPolicyStreamPresenceTest(unittest.TestCase):
     """Below the minimum, observed streams separate a real gap from a selector with nothing to keep."""
 
-    POLICY = [{"selector": '{kind="auditing"}', "minimum_period": "120d"}]
+    POLICY: ClassVar = [{"selector": '{kind="auditing"}', "minimum_period": "120d"}]
 
     @staticmethod
     def record(presence):

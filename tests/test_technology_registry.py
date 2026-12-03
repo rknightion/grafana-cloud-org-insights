@@ -9,7 +9,6 @@ import unittest
 
 from collector import technology_registry
 
-
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REGISTRY_PATH = ROOT / "collector" / "technology-registry.json"
 FIXTURE_PATH = ROOT / "testdata" / "technology-metric-names.json"

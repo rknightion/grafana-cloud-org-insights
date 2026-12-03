@@ -9,8 +9,8 @@ severity coverage floor. Maturity and existing cardinality findings are unchange
 
 from __future__ import annotations
 
-from itertools import combinations
 import json
+from itertools import combinations
 from typing import Any
 
 from collector import label_rules
@@ -144,7 +144,7 @@ def _severity_counts(
         ew = sum(r["weight"] for r in applicable if r["result"] in ("pass", "fail"))
         coverage = ew / aw if aw else None
         count = sum(r["result"] == "fail" and r["severity"] == severity for r in results)
-        out[severity] = (count if aw and coverage >= floor else None, coverage)
+        out[severity] = (count if coverage is not None and coverage >= floor else None, coverage)
     return out
 
 
@@ -231,7 +231,7 @@ def build(
             "Coverage": summary["coverage"],
             "Score": summary.get("score"),
             "Worst severity": max(
-                (r["severity"] for r in failures), key=label_rules.WEIGHTS.get, default=None
+                (r["severity"] for r in failures), key=label_rules.WEIGHTS.__getitem__, default=None
             ),
             "Catalogue version": version,
         }

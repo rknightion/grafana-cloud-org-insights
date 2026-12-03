@@ -16,10 +16,10 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
 
 import pytest
+
 import scan
 from collector.coverage import Coverage
 from collector.emit import budget, hydrate, loki, s3
@@ -27,7 +27,7 @@ from collector.httpclient import ReadOnlyClient, Response
 from collector.sources import gcom
 from tests.test_scan import cfg_for
 
-NOW = dt.datetime(2026, 10, 13, 9, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 10, 13, 9, tzinfo=dt.UTC)
 PRIVATE = "private-body-error-canary@example.test"
 X = {"id": 5000001, "slug": "synthetic-x", "orgId": 1, "status": "active"}
 Y = {"id": 5000002, "slug": "synthetic-y", "orgId": 1, "status": "paused"}
@@ -197,7 +197,10 @@ def test_retained_last_good_survives_rejected_and_future_hydration(tmp_path):
                 "expected": 1,
             }
         _, prov = hydrate.hydrate(
-            "t1", {}, now=NOW, loader=lambda tier, bucket: owner if tier == "t3" else None
+            "t1",
+            {},
+            now=NOW,
+            loader=lambda tier, bucket, *, owner=owner: owner if tier == "t3" else None,
         )
         views, withheld = hydrate.filter_views({"cost": [], "estate": [Y]}, prov)
         assert "cost" in withheld and "cost" not in views
@@ -260,7 +263,10 @@ def test_original_optional_evidence_survives_accepted_hydration_only(tmp_path):
         legacy = json.loads(json.dumps(original))
         legacy["meta"]["evidence"] = optional
         _, old_prov = hydrate.hydrate(
-            "t1", {}, now=NOW, loader=lambda tier, bucket: legacy if tier == "t3" else None
+            "t1",
+            {},
+            now=NOW,
+            loader=lambda tier, bucket, *, legacy=legacy: legacy if tier == "t3" else None,
         )
         assert old_prov.satisfied("dataplane")
         assert old_prov["dataplane"]["age_seconds"] == 7200
@@ -512,6 +518,7 @@ def test_section7_real_objects_through_public_dashboard_cli(state, tmp_path):
             "--ds-uid",
             "synthetic-infinity",
         ],
+        check=False,
         cwd=root,
         env=env,
         capture_output=True,

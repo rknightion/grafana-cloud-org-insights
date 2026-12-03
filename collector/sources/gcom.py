@@ -6,8 +6,9 @@ import datetime as dt
 import hashlib
 import json
 import urllib.parse
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any
 
 from collector.config import GCOM, Config
 from collector.coverage import Coverage
@@ -114,9 +115,9 @@ def fetch_inventory(client: ReadOnlyClient, cfg: Config) -> list[dict[str, Any]]
     response completeness or an identity binding. Explicit inconsistent controls/identities fail
     closed. Even a witnessed single complete response does not prove whole-org token visibility.
     """
-    started = dt.datetime.now(dt.timezone.utc).isoformat()
+    started = dt.datetime.now(dt.UTC).isoformat()
     resp = client.get(f"{GCOM}/instances", params={"orgId": cfg.org_id}, bearer=cfg.cap)
-    completed = dt.datetime.now(dt.timezone.utc).isoformat()
+    completed = dt.datetime.now(dt.UTC).isoformat()
     if resp.status != 200:
         raise RuntimeError(f"inventory failed: HTTP {resp.status}")
     try:
@@ -124,7 +125,7 @@ def fetch_inventory(client: ReadOnlyClient, cfg: Config) -> list[dict[str, Any]]
     except (ValueError, TypeError) as exc:
         raise RuntimeError("inventory failed: invalid JSON") from exc
     if not isinstance(body, Mapping) or not isinstance(body.get("items"), list):
-        raise RuntimeError("inventory failed: invalid items")
+        raise RuntimeError("inventory failed: invalid items")  # noqa: TRY004 - Malformed inventory and member responses use the existing RuntimeError path.
     items = body["items"]
     if any(not isinstance(item, Mapping) for item in items):
         raise RuntimeError("inventory failed: invalid item")
@@ -209,11 +210,11 @@ def fetch_org_members(client: ReadOnlyClient, cfg: Config) -> dict[str, Any]:
         raise RuntimeError(f"org members failed: HTTP {resp.status}")
     body = resp.json()
     if not isinstance(body, Mapping) or not isinstance(body.get("items"), list):
-        raise RuntimeError("org members response is missing items")
+        raise RuntimeError("org members response is missing items")  # noqa: TRY004 - Malformed inventory and member responses use the existing RuntimeError path.
     members = []
     for member in body["items"]:
         if not isinstance(member, Mapping):
-            raise RuntimeError("org member is not an object")
+            raise RuntimeError("org member is not an object")  # noqa: TRY004 - Malformed inventory and member responses use the existing RuntimeError path.
         if member.get("id") is None:
             raise RuntimeError("org member is missing id")
         if not member.get("role"):

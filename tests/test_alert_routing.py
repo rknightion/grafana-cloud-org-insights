@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from typing import ClassVar
 
 from collector.httpclient import Response
 from collector.sources import alert_routing as ar
@@ -325,7 +326,7 @@ class FailureStateTest(unittest.TestCase):
 
 
 class ProbeAllTest(unittest.TestCase):
-    STACKS = [
+    STACKS: ClassVar = [
         {"slug": "alpha", "url": "https://odd.example", "status": "active"},
         {"slug": "beta", "url": "https://beta.example", "status": "active"},
         {"slug": "paused", "url": "https://paused.example", "status": "paused"},

@@ -1,7 +1,7 @@
 # Series budget
 
 **Generated from `collector/emit/budget.py`  -  do not hand-edit.**
-Regenerate: `python3 -m collector.emit.budget > BUDGET.md`
+Regenerate: `uv run --locked python -m collector.emit.budget > BUDGET.md`
 
 ## Declared capacity
 

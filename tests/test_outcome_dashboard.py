@@ -6,8 +6,8 @@ import os
 import subprocess
 import sys
 import tempfile
-from pathlib import Path
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from collector.dashboards import build
@@ -70,6 +70,7 @@ class OutcomeDashboardTest(unittest.TestCase):
                     "synthetic",
                     "--outcome-observer",
                 ],
+                check=False,
                 cwd=ROOT,
                 env=env,
                 capture_output=True,

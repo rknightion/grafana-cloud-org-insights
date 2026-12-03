@@ -1,8 +1,8 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --locked python
 """What this platform costs to run, computed from measured volumes (SPEC §11.5).
 
-    python3 bin/cost_model.py            # uses the committed evidence fixtures
-    python3 bin/cost_model.py --scan /tmp/t3.json
+    uv run --locked python bin/cost_model.py            # uses the committed evidence fixtures
+    uv run --locked python bin/cost_model.py --scan /tmp/t3.json
 
 **The headline: the T3 read sweep costs nothing.** It does not, for three separate
 reasons, each verified rather than assumed:
@@ -34,7 +34,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from collector.coverage import Coverage
-from collector.emit import carry, loki, mimir
+from collector.emit import carry, loki
 from collector.pillars import compose
 from collector.sources.gcom import user_record
 
@@ -49,7 +49,7 @@ LOGS_RETAIN_PER_GB = 0.100  # $/GB retained
 # Tier cadences from SPEC §5.2.
 RUNS_PER_MONTH = {"t1": 730.0, "t2": 30.4, "t3": 121.7, "t4": 30.4}
 
-NOW = dt.datetime(2026, 8, 17, 20, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 8, 17, 20, 0, tzinfo=dt.UTC)
 
 
 def _coverage(stacks, tier):

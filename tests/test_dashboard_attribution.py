@@ -6,13 +6,12 @@ volumes and baselines. Test the display contract, not a ban on legitimate counts
 
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -87,6 +86,7 @@ class AttributionPresentationTest(unittest.TestCase):
                 "--ds-uid",
                 "infinity-uid",
             ],
+            check=False,
             cwd=ROOT,
             env=env,
             capture_output=True,

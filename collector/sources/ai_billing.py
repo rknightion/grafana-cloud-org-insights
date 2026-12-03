@@ -33,11 +33,7 @@ def _selector(metric: str, user_type: str | None = None, *, monetary: bool = Fal
 
 def month_start(now: dt.datetime) -> int:
     """Unix second of the UTC calendar month containing `now`."""
-    now = (
-        now.replace(tzinfo=dt.timezone.utc)
-        if now.tzinfo is None
-        else now.astimezone(dt.timezone.utc)
-    )
+    now = now.replace(tzinfo=dt.UTC) if now.tzinfo is None else now.astimezone(dt.UTC)
     return int(now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp())
 
 
@@ -159,7 +155,7 @@ def _number(value: Any, *, integer: bool) -> int | float:
         raise InvalidAggregate
     try:
         result = float(value)
-    except (ValueError, TypeError, OverflowError):
+    except ValueError, TypeError, OverflowError:
         raise InvalidAggregate from None
     if (
         not math.isfinite(result)
@@ -239,14 +235,10 @@ def probe(
     token = (credentials.get(write_stack) or {}).get("token")
     if not isinstance(token, str) or not token:
         return unavailable("no_credential")
-    now = now or dt.datetime.now(dt.timezone.utc)
-    now = (
-        now.replace(tzinfo=dt.timezone.utc)
-        if now.tzinfo is None
-        else now.astimezone(dt.timezone.utc)
-    )
+    now = now or dt.datetime.now(dt.UTC)
+    now = now.replace(tzinfo=dt.UTC) if now.tzinfo is None else now.astimezone(dt.UTC)
     instant = int(now.timestamp())
-    now = dt.datetime.fromtimestamp(instant, dt.timezone.utc)
+    now = dt.datetime.fromtimestamp(instant, dt.UTC)
     try:
         expressions = queries(personal_allowance, month_start=month_start(now))
     except ValueError:
@@ -283,7 +275,7 @@ def probe(
                 values[name] = {}
                 continue
             return unavailable("transport_error")
-        except (ValueError, TypeError, OverflowError):
+        except ValueError, TypeError, OverflowError:
             # Malformed billing comparisons cannot introduce identity data either.
             if comparison:
                 values[name] = {}

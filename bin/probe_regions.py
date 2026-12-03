@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --locked python
 """PLAN 0.2 - determine the usage-insights credential map empirically.
 
 Mints a SHORT-LIVED service account on one stack per cluster, reads that stack's real usage-insights
@@ -60,7 +60,7 @@ def call(method: str, url: str, token: str, body: dict | None = None) -> tuple[i
             return call(method, url, token, body)
         try:
             return exc.code, json.loads(raw)
-        except Exception:
+        except Exception:  # noqa: BLE001 - Preserve bounded status/body reporting even when HTTP error JSON decoding fails.
             return exc.code, raw[:200].decode(errors="replace")
 
 
@@ -167,7 +167,8 @@ def main() -> int:
         print("error: GCINSIGHT_READ_TOKEN not set", file=sys.stderr)
         return 2
 
-    targets: dict[str, str] = json.load(open(args.targets))
+    with open(args.targets) as handle:
+        targets: dict[str, str] = json.load(handle)
 
     if args.cleanup_only:
         for cluster, slug in targets.items():
@@ -210,7 +211,8 @@ def main() -> int:
     print(f"wrote {args.out}", file=sys.stderr)
 
     # Which stacks does each insight tenant actually cover?
-    inv = json.load(open("testdata/gcom-instances-2026-08-17.json"))["items"]
+    with open("testdata/gcom-instances-2026-08-17.json") as handle:
+        inv = json.load(handle)["items"]
     lut: dict[str, dict[str, str]] = {}
     for s in inv:
         for f in (

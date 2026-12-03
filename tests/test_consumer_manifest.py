@@ -384,11 +384,11 @@ class TerraformVariableTypeParityTest(unittest.TestCase):
                 )
                 result = subprocess.run(
                     ["tofu", "console", "-no-color"],
+                    check=False,
                     cwd=temp,
                     input=expression + "\n",
                     text=True,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
+                    capture_output=True,
                     timeout=30,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -400,17 +400,17 @@ class TerraformVariableTypeParityTest(unittest.TestCase):
 
 
 CONSUMER_TF = """
-module "insights" {
-  source = "git::https://github.com/rknightion/grafana-cloud-org-insights.git//terraform?ref=%s"
+module "insights" {{
+  source = "git::https://github.com/rknightion/grafana-cloud-org-insights.git//terraform?ref={}"
 
   grafana_org_id            = local.scan.GCINSIGHT_ORG_ID
   fleet_default_scrape_interval = local.scan.GCINSIGHT_FLEET_DEFAULT_SCRAPE_INTERVAL
   coverage_score_weights = jsondecode(
     local.scan.GCINSIGHT_COVERAGE_SCORE_WEIGHTS
   )
-  %s
-}
-""" % ("a" * 40, "%s")
+  {}
+}}
+""".format("a" * 40, "%s")
 
 
 class TerraformWiringPreflightTest(unittest.TestCase):
@@ -750,7 +750,7 @@ class ManifestModeInterfaceTest(unittest.TestCase):
     def test_the_plan_time_refusal_table_reads_each_variable_and_covers_every_refused_input(self):
         text = (self.MODULE / "consumer_manifest.tf").read_text()
         block = consumer_manifest._local_block(text, "input_arguments")
-        entries = re.findall(r"^\s*([a-z0-9_]+)\s*=\s*var\.([a-z0-9_]+)\s*$", block, re.M)
+        entries = re.findall(r"^\s*([a-z0-9_]+)\s*=\s*var\.([a-z0-9_]+)\s*$", block, re.MULTILINE)
         self.assertEqual(len(entries), len([line for line in block.splitlines() if line.strip()]))
         for name, variable in entries:
             self.assertEqual(name, variable)
@@ -764,7 +764,9 @@ class ManifestModeInterfaceTest(unittest.TestCase):
         block = block[: block.index("\n}\n")]
         declared = dict(
             re.findall(
-                r'^\s*(t\d)\s*=\s*\{[^}]*?schedule_expression\s*=\s*"([^"]*)"', block, re.M | re.S
+                r'^\s*(t\d)\s*=\s*\{[^}]*?schedule_expression\s*=\s*"([^"]*)"',
+                block,
+                re.MULTILINE | re.DOTALL,
             )
         )
         self.assertEqual(set(declared), {"t1", "t2", "t3", "t4"})
@@ -900,15 +902,17 @@ class ManifestModeCheckTest(unittest.TestCase):
 
 class UpgradeTest(unittest.TestCase):
     def test_remote_resolution_timeout_is_a_manifest_error(self):
-        with mock.patch.object(
-            consumer_manifest.subprocess,
-            "run",
-            side_effect=subprocess.TimeoutExpired(["git", "fetch"], 120),
+        with (
+            mock.patch.object(
+                consumer_manifest.subprocess,
+                "run",
+                side_effect=subprocess.TimeoutExpired(["git", "fetch"], 120),
+            ),
+            self.assertRaisesRegex(consumer_manifest.ManifestError, "timed out"),
         ):
-            with self.assertRaisesRegex(consumer_manifest.ManifestError, "timed out"):
-                consumer_manifest.verify_remote_commit(
-                    ROOT, "https://github.com/example/repo", "a" * 40
-                )
+            consumer_manifest.verify_remote_commit(
+                ROOT, "https://github.com/example/repo", "a" * 40
+            )
 
     def test_upgrade_updates_exactly_the_manifest_pin_and_module_ref(self):
         previous = "a" * 40
@@ -1090,8 +1094,7 @@ class ConsumerShellTest(unittest.TestCase):
             env=env,
             check=True,
             text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
         )
 
     def git_repository(self, root: pathlib.Path) -> str:
@@ -1256,8 +1259,7 @@ class ConsumerShellTest(unittest.TestCase):
                 env=env,
                 check=False,
                 text=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                capture_output=True,
             )
             self.assertEqual(1, result.returncode, result.stdout + result.stderr)
             self.assertIn("still carries an aws CLI", result.stderr)
@@ -1309,8 +1311,7 @@ class ConsumerShellTest(unittest.TestCase):
                 cwd=product,
                 check=False,
                 text=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                capture_output=True,
                 env={
                     **os.environ,
                     "GCINSIGHT_CUSTOMER_IDENTIFIER_PATTERN": "synthetic-private-identifier-[0-9]{20}",
@@ -1432,8 +1433,7 @@ class ConsumerShellTest(unittest.TestCase):
                 cwd=product,
                 check=False,
                 text=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                capture_output=True,
                 env={
                     **os.environ,
                     "GCINSIGHT_CUSTOMER_IDENTIFIER_PATTERN": "synthetic-private-identifier-[0-9]{20}",

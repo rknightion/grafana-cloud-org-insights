@@ -9,6 +9,7 @@ fast pipelines" publishes a clean zero nobody measured.
 from __future__ import annotations
 
 import unittest
+from typing import ClassVar
 
 from collector.coverage import Coverage
 from collector.pillars import risk
@@ -297,7 +298,7 @@ def _fm(pipes, *, parsed=True):
 
 
 class PillarTest(unittest.TestCase):
-    STACKS = [
+    STACKS: ClassVar = [
         {"slug": "a", "regionSlug": "r"},
         {"slug": "b", "regionSlug": "r"},
         {"slug": "c", "regionSlug": "r"},

@@ -35,7 +35,8 @@ Fleet Management, which this platform cannot read.
 from __future__ import annotations
 
 import re
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 # Alloy's prometheus.scrape and the OTel prometheus receiver both default to one minute.
 IMPLICIT_DEFAULT_SECONDS = 60.0
@@ -247,7 +248,7 @@ def alloy_intervals(contents: str) -> tuple[list[float], int]:
         end = doc.string_at.get(pos)
         reference = None if end else _ARGUMENT_REF.match(masked, pos)
         declared = doc.declare_at(m.start()) if reference else None
-        if declared:
+        if reference is not None and declared:
             found, missing = doc.resolve_argument(declared, reference.group(1))
             intervals.extend(found)
             unparsed += missing
@@ -392,7 +393,7 @@ def _interval(value: Any) -> float | None | bool:
 def _otel_doc(contents: str) -> dict[str, Any] | None:
     try:
         doc = parse_yaml(contents)
-    except (IndexError, ValueError, RecursionError):
+    except IndexError, ValueError, RecursionError:
         return None
     return doc if isinstance(doc, dict) else None
 
@@ -438,8 +439,8 @@ def otel_intervals(contents: str) -> tuple[list[float], int]:
             continue
         config = (receiver or {}).get("config") if isinstance(receiver, dict) else None
         config = config if isinstance(config, dict) else {}
-        glob = config.get("global") if isinstance(config.get("global"), dict) else {}
-        default = _interval(glob.get("scrape_interval"))
+        glob = config.get("global")
+        default = _interval(glob.get("scrape_interval") if isinstance(glob, dict) else None)
         if default is False:
             unparsed += 1
             default = None

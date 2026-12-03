@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import urllib.parse
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any
 
 from collector.httpclient import ReadOnlyClient
 
@@ -49,7 +50,7 @@ def _reason(status: int) -> str:
     return {401: UNAUTHORISED, 403: FORBIDDEN}.get(status, HTTP_ERROR)
 
 
-def validated_base_url(stack: Mapping[str, Any]) -> tuple[str | None, dict[str, Any] | None]:
+def validated_base_url(stack: Mapping[str, Any]) -> tuple[str, None] | tuple[None, dict[str, Any]]:
     slug = str(stack.get("slug") or "")
     raw = stack.get("url")
     if not isinstance(raw, str) or not raw.strip():
@@ -387,6 +388,7 @@ def probe_dashboards_stack(
         return error
     if not token:
         return unavailable(slug, NO_CREDENTIAL, "no stored per-stack reader token")
+    assert base is not None  # The validator returned no error.
     expected = stack.get("dashboardCnt")
     if isinstance(expected, bool) or not isinstance(expected, int) or expected < 0:
         return unavailable(

@@ -50,7 +50,7 @@ def _jwt(value: str) -> bool:
         return all(isinstance(obj, dict) for obj in objects) and isinstance(
             objects[0].get("alg"), str
         )
-    except (ValueError, UnicodeError, RecursionError):
+    except ValueError, UnicodeError, RecursionError:
         return False
 
 

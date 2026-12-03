@@ -14,6 +14,7 @@ from __future__ import annotations
 import unittest
 import urllib.error
 import urllib.parse
+from typing import ClassVar
 from unittest import mock
 
 from collector.coverage import Coverage
@@ -672,12 +673,12 @@ class ProbeTest(unittest.TestCase):
 
 
 class PillarTest(unittest.TestCase):
-    STACKS = [
+    STACKS: ClassVar = [
         {"slug": "busy", "url": "https://busy.grafana.net", "dashboardCnt": 100},
         {"slug": "quiet", "url": "https://quiet.grafana.net", "dashboardCnt": 10},
         {"slug": "nocred", "url": "https://nocred.grafana.net", "dashboardCnt": 5},
     ]
-    PAYLOAD = {
+    PAYLOAD: ClassVar = {
         "busy": {
             "slug": "busy",
             "available": True,

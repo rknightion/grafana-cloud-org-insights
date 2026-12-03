@@ -426,13 +426,15 @@ class DimensionContractTest(unittest.TestCase):
         )
 
         for reduction in (float("nan"), float("inf")):
-            with self.subTest(reduction=reduction):
-                with self.assertRaisesRegex(ValueError, "reduction"):
-                    card.metrics_savings(
-                        active_series=200_000,
-                        total_dpm=100_000,
-                        reduction=reduction,
-                    )
+            with (
+                self.subTest(reduction=reduction),
+                self.assertRaisesRegex(ValueError, "reduction"),
+            ):
+                card.metrics_savings(
+                    active_series=200_000,
+                    total_dpm=100_000,
+                    reduction=reduction,
+                )
 
     def test_dpm_aware_card_refuses_two_input_savings_without_total_dpm(self):
         card = ratecard.loads(

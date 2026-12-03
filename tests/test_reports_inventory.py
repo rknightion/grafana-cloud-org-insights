@@ -2,17 +2,18 @@
 
 import json
 from contextlib import ExitStack
-from types import SimpleNamespace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import pytest
+
 import scan
 from collector.coverage import Coverage
 from collector.emit import hydrate, s3
 from collector.httpclient import ReadOnlyClient, Response
 from collector.pillars import compose
-from collector.provision import desired_permissions, product_read_pairs, parse_product_reads
+from collector.provision import desired_permissions, parse_product_reads, product_read_pairs
 
 STACK = {"slug": "obs-hub", "url": "https://inventory.example.test"}
 PRIVATE = "private-report-canary"

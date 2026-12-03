@@ -1,12 +1,13 @@
 """Projected IRM counts across the real GET, scan, compose and publication boundaries."""
 
 import json
-from pathlib import Path
 from contextlib import ExitStack
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 import pytest
+
 import scan
 from collector.coverage import Coverage
 from collector.emit import hydrate, s3
@@ -307,6 +308,7 @@ def test_usage_assembly_does_not_hide_irm_read_failures(error):
 )
 def test_view_source_classifies_only_missing_object_as_absent(failure, expected):
     from botocore.exceptions import EndpointConnectionError
+
     from collector.dashboards import build
     from tests import aws_stub
 

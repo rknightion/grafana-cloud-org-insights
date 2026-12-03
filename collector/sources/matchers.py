@@ -25,7 +25,8 @@ and refuses to compute the unmatched total at all.
 from __future__ import annotations
 
 import re
-from typing import Any, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
 
 # Longest operator first: `!=` and `!~` both contain a character the shorter forms use, so trying `=`
 # before `!=` parses `a!="b"` as label `a!`.

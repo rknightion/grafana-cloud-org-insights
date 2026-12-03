@@ -9,7 +9,6 @@ import sys
 import time
 from collections.abc import Sequence
 
-
 DEFAULT_MAX_RSS_MIB = 2048
 DEFAULT_TIMEOUT_SECONDS = 540
 POLL_SECONDS = 0.25

@@ -11,8 +11,7 @@ from collector.emit import hydrate
 from collector.emit.budget import CATALOGUE
 from collector.pillars import compose, risk
 
-
-NOW = dt.datetime(2026, 8, 21, 12, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 8, 21, 12, 0, tzinfo=dt.UTC)
 
 
 def coverage() -> Coverage:

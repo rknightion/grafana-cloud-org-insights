@@ -19,8 +19,9 @@ import json
 import os
 import re
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from collector import awsio, outcome_events
 from collector.emit.carry import MAX_FUTURE_SKEW
@@ -96,10 +97,10 @@ def _interval(value: Any) -> dict[str, str] | None:
             start.tzinfo is None
             or end.tzinfo is None
             or start > end
-            or end > dt.datetime.now(dt.timezone.utc) + MAX_FUTURE_SKEW
+            or end > dt.datetime.now(dt.UTC) + MAX_FUTURE_SKEW
         ):
             return None
-    except (KeyError, ValueError, TypeError, OverflowError):
+    except KeyError, ValueError, TypeError, OverflowError:
         return None
     return {
         "started_at": value["started_at"],
@@ -361,7 +362,7 @@ def view_payload(
 
 
 def write_views(
-    views: dict[str, list[dict[str, Any]] | dict[str, Any]],
+    views: Mapping[str, list[dict[str, Any]] | dict[str, Any]],
     meta: dict[str, Any],
     *,
     bucket: str = BUCKET,
@@ -384,35 +385,35 @@ def write_views(
             path.write_text(json.dumps(payload, default=str))
             recorder = outcome_events.current() if not dry_run else None
             # Exact on-disk bytes, only the reviewed five summaries. Other views continue unchanged.
-            receipt = recorder is not None and name in outcome_events.RECEIPT_VIEWS
+            receipt_recorder = recorder if name in outcome_events.RECEIPT_VIEWS else None
             digest = started = None
-            if receipt:
+            if receipt_recorder is not None:
                 try:
                     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-                    started = recorder.now()
-                except Exception:
+                    started = receipt_recorder.now()
+                except Exception:  # noqa: BLE001, S110 - Keep uploading; the invalid receipt consumes a sequence and cannot reveal data.
                     # Still attempt the typed record with unknown digest/interval: validator
                     # refuses it and consumes its sequence, making the loss visible as a gap.
                     pass
             try:
                 written.append(_put(path, f"views/{name}.json", bucket, dry_run))
             except Exception:
-                if receipt:
-                    recorder.view_write(
+                if receipt_recorder is not None:
+                    receipt_recorder.view_write(
                         name,
                         "failed",
                         digest,
                         request_started_at=started,
-                        request_completed_at=recorder.now(),
+                        request_completed_at=receipt_recorder.now(),
                     )
                 raise
             else:
-                if receipt:
-                    recorder.view_write(
+                if receipt_recorder is not None:
+                    receipt_recorder.view_write(
                         name,
                         "acknowledged",
                         digest,
                         request_started_at=started,
-                        request_completed_at=recorder.now(),
+                        request_completed_at=receipt_recorder.now(),
                     )
     return written

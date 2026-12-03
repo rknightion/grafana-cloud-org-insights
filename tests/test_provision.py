@@ -9,22 +9,23 @@ from __future__ import annotations
 
 import datetime as dt
 import unittest
+from typing import ClassVar
 
 from collector import provision as pr
 
-NOW = dt.datetime(2026, 8, 20, 12, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 8, 20, 12, 0, tzinfo=dt.UTC)
 
 
 def _p(**kw):
-    base = dict(
-        sa_exists=True,
-        secret_exists=True,
-        token_status=200,
-        basic_role="None",
-        role_exists=True,
-        role_actions=pr.DESIRED_ACTIONS,
-        assigned=True,
-    )
+    base = {
+        "sa_exists": True,
+        "secret_exists": True,
+        "token_status": 200,
+        "basic_role": "None",
+        "role_exists": True,
+        "role_actions": pr.DESIRED_ACTIONS,
+        "assigned": True,
+    }
     base.update(kw)
     return pr.Presence(**base)
 
@@ -349,7 +350,7 @@ class RoleDriftTest(unittest.TestCase):
 
     def test_order_is_not_drift(self):
         """Ordered comparison would rewrite 273 roles every run and flood the audit log."""
-        self.assertFalse(pr.role_drift(list(reversed(sorted(pr.DESIRED_ACTIONS)))))
+        self.assertFalse(pr.role_drift(sorted(pr.DESIRED_ACTIONS, reverse=True)))
 
     def test_the_folders_read_grafana_adds_itself_is_not_drift(self):
         """Verified live: the effective set is 12, not the 11 we declare."""
@@ -395,7 +396,7 @@ class PlanActionTest(unittest.TestCase):
                 "x", pr.PROVISIONABLE, pr.UNEXPLAINED_403, first_seen_missing="2026-08-19T12:00:00Z"
             )
         ]
-        m = dict((n, v) for n, _, v in pr.coverage_metrics(outcomes, now=NOW))
+        m = {n: v for n, _, v in pr.coverage_metrics(outcomes, now=NOW)}
         self.assertEqual(m["gcinsight_stacks_missing_credential"], 1.0)
         self.assertEqual(m["gcinsight_stacks_provisioned"], 0.0)
 
@@ -457,11 +458,11 @@ class CoverageReportingTest(unittest.TestCase):
         ]
 
     def test_paused_and_opted_out_stacks_are_not_counted_as_missing(self):
-        m = dict((n, v) for n, _, v in pr.coverage_metrics(self._outcomes(), now=NOW))
+        m = {n: v for n, _, v in pr.coverage_metrics(self._outcomes(), now=NOW)}
         self.assertEqual(m["gcinsight_stacks_missing_credential"], 2.0)
 
     def test_the_age_reported_is_the_OLDEST_gap(self):
-        m = dict((n, v) for n, _, v in pr.coverage_metrics(self._outcomes(), now=NOW))
+        m = {n: v for n, _, v in pr.coverage_metrics(self._outcomes(), now=NOW)}
         self.assertEqual(m["gcinsight_missing_credential_age_seconds"], 3 * 86400.0)
 
     def test_no_age_is_emitted_when_nothing_is_missing(self):
@@ -500,7 +501,7 @@ class FrozenSeamTest(unittest.TestCase):
 
     #: The reviewed surface, action by action. A count alone would let one action be swapped for
     #: another without the test noticing, and every one is a grant on each provisioned stack.
-    REVIEWED = {
+    REVIEWED: ClassVar = {
         "plugins.app:access": "the Assistant, Databases Configuration, Adaptive Logs, Metrics and Traces plugin gateways",
         "grafana-assistant-app.usage:read": "Assistant aggregate usage",
         "grafana-assistant-app.investigations:read": "investigation counts",
@@ -650,9 +651,9 @@ class FrozenSeamTest(unittest.TestCase):
     def test_dashboards_read_is_scoped_to_dashboards_not_folders(self):
         """A dashboard in the General location sits in no folder, so a folder-scoped grant misses it -
         and a dashboard missed by a compliance check reads as compliant."""
-        scope = [
+        scope = next(
             p.get("scope") for p in pr.DESIRED_PERMISSIONS if p["action"] == "dashboards:read"
-        ][0]
+        )
         self.assertEqual(scope, "dashboards:*")
 
     def test_the_refusal_list_is_declared_and_none_of_it_is_granted(self):

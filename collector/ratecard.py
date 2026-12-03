@@ -43,8 +43,8 @@ import csv
 import io
 import math
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping
 
 REQUIRED_COLUMNS = (
     "dimension",
@@ -341,7 +341,7 @@ def loads(text: str) -> RateCard:
         if name in rates:
             raise InvalidRateCard(f"line {lineno}: dimension {name!r} appears twice")
 
-        def num(col: str, default: str = "") -> float:
+        def num(col: str, default: str = "", *, lineno=lineno, name=name, row=row) -> float:
             raw = (row.get(col) or default).strip()
             try:
                 value = float(raw)

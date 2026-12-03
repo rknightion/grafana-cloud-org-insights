@@ -102,9 +102,10 @@ def _read(
     client: ReadOnlyClient, stack: dict[str, Any], cap: str, family: str, index: int
 ) -> dict[str, int]:
     host, tenant, *routes = _ROUTES[family]
-    base = stack.get(host)
+    raw_base = stack.get(host)
+    base = raw_base if isinstance(raw_base, str) else ""
     try:
-        parts = urlsplit(base if isinstance(base, str) else "")
+        parts = urlsplit(base)
         valid = (
             parts.scheme == "https"
             and parts.hostname
@@ -130,15 +131,15 @@ def _read(
             },
             guarded=True,
         )
-    except (DeadlineExceeded, TimeoutError):
+    except DeadlineExceeded, TimeoutError:
         raise _Unavailable("deadline") from None
-    except Exception:
+    except Exception:  # noqa: BLE001 - Keep a failed route isolated from peers and discard potentially private exception detail.
         raise _Unavailable("request_failed") from None
     if response.status != 200:
         raise _Unavailable("http_error")
     try:
         doc = response.json()
-    except (ValueError, UnicodeError):
+    except ValueError, UnicodeError:
         raise _Unavailable("invalid_response") from None
     return _parse(doc, family, index)
 

@@ -16,9 +16,8 @@ using its numbers.
 
 ## Requirements
 
-- Python 3.15 (the CI and container version) or a container runtime. The collector's only
-  third-party runtime dependency is boto3, pinned with hashes in `requirements.txt`; `just setup`
-  installs it.
+- Python 3.15 (the CI and container version) and `uv` for a local checkout, or a container runtime.
+  `just setup` installs the locked dependencies for local use.
 - A Grafana Cloud access policy token with the **org realm** and the read scopes in `collector.config.READER_SCOPES`. [Credentials and permissions](credentials.md) lists them and what each one reaches.
 - Your numeric org id.
 - Even for a dry run: one nominated write stack and its Mimir and Loki endpoints and tenant ids.
@@ -95,7 +94,7 @@ The dashboard builder needs published views, because Infinity's backend parser n
 ./bin/make_local_views.py --out /tmp/gcinsight-views # keep generated views outside tracked files
 export GCINSIGHT_VIEWS_DIR=/tmp/gcinsight-views
 export GCINSIGHT_S3_BUCKET=gcinsight-test-bucket # synthetic URL placeholder only
-python3 bin/dashboards.py --out /tmp/gcinsight-dashboards --ds-uid fixture-infinity
+uv run --locked python bin/dashboards.py --out /tmp/gcinsight-dashboards --ds-uid fixture-infinity
 ```
 
 That local path is also how the test suite runs. It writes JSON offline; it does not render a Grafana

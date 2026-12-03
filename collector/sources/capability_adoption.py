@@ -291,13 +291,13 @@ def probe(
     now: dt.datetime | None = None,
 ) -> dict[str, Any]:
     """Query through the live write stack's existing grant; optional failures stay independent."""
-    now = now or dt.datetime.now(dt.timezone.utc)
+    now = now or dt.datetime.now(dt.UTC)
     if now.tzinfo is None:
-        now = now.replace(tzinfo=dt.timezone.utc)
+        now = now.replace(tzinfo=dt.UTC)
 
     def missing(reason: str, detail: str) -> dict[str, Any]:
         footprint = _footprint_metadata(now)
-        for name, entry in footprint.items():
+        for entry in footprint.values():
             entry.update(available=False, reason=reason)
         return {**unavailable(reason, detail), "footprint": footprint}
 

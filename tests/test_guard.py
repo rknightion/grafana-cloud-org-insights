@@ -76,7 +76,7 @@ class EstatePillarTest(unittest.TestCase):
             else:
                 self.coverage.record_ok(str(s["slug"]))
         self.metrics, self.views = estate.build(
-            self.stacks, self.coverage, now=dt.datetime(2026, 8, 17, tzinfo=dt.timezone.utc)
+            self.stacks, self.coverage, now=dt.datetime(2026, 8, 17, tzinfo=dt.UTC)
         )
 
     def test_every_emitted_metric_passes_the_guard(self):
@@ -102,7 +102,7 @@ class EstatePillarTest(unittest.TestCase):
 
     def test_view_leads_with_a_space_prefixed_column(self):
         """Infinity's backend parser alphabetises columns; a leading space forces stack first."""
-        self.assertEqual(list(self.views["estate"][0])[0], " Stack")
+        self.assertEqual(next(iter(self.views["estate"][0])), " Stack")
 
     def test_leftovers_are_split_by_whether_they_cost_anything(self):
         """The review's F1: conflating free leftovers with billing ones produced a bogus saving."""

@@ -1,10 +1,10 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --locked python
 """Build and publish the v2 dashboards (PLAN 6.5b).
 
-    python3 bin/dashboards.py --list # what would be built
-    python3 bin/dashboards.py --out /tmp/dash --ds-uid <uid> # write JSON, publish nothing
-    python3 bin/dashboards.py --publish estate # publish one
-    python3 bin/dashboards.py --publish all # publish all
+    uv run --locked python bin/dashboards.py --list # what would be built
+    uv run --locked python bin/dashboards.py --out /tmp/dash --ds-uid <uid> # write JSON, publish nothing
+    uv run --locked python bin/dashboards.py --publish estate # publish one
+    uv run --locked python bin/dashboards.py --publish all # publish all
 
 A publish needs a build-time Grafana token in `GCINSIGHT_GRAFANA_TOKEN` (an Admin service account on the
 stack). That is **not** a runtime credential: scheduled scans use the org-realm GCINSIGHT_READ_TOKEN
@@ -32,27 +32,53 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from collector import identity, observability_score
 from collector import ratecard as ratecard_model
 from collector.dashboards import ai_cost as cost_dashboard
-from collector.dashboards import build, layout, view_metadata
+from collector.dashboards import build, layout, outcomes, view_metadata
 from collector.dashboards.retention_panels import DAYS_UNIT, retention_panels
-from collector.dashboards import outcomes
 from collector.pillars import adaptive_traces as adaptive_traces_pillar
-from collector.pillars import library_panels as library_panels_pillar
-from collector.pillars import producer_inventory
-from collector.pillars import slo as slo_pillar, synthetic as synthetic_pillar
 from collector.pillars import (
     ai as ai_pillar,
-    coverage as coverage_pillar,
+)
+from collector.pillars import (
     cost as cost_pillar,
+)
+from collector.pillars import (
+    coverage as coverage_pillar,
+)
+from collector.pillars import (
     estate as estate_pillar,
+)
+from collector.pillars import (
     findings,
+    producer_inventory,
+)
+from collector.pillars import (
     insights as insights_pillar,
+)
+from collector.pillars import (
     insights_inventory as insights_inventory_pillar,
-    producing_signals as producing_signals_pillar,
-    retention as retention_pillar,
-    risk as risk_pillar,
+)
+from collector.pillars import (
     label_risk as label_risk_pillar,
+)
+from collector.pillars import (
     labelling as labelling_pillar,
+)
+from collector.pillars import library_panels as library_panels_pillar
+from collector.pillars import (
     maturity as maturity_pillar,
+)
+from collector.pillars import (
+    producing_signals as producing_signals_pillar,
+)
+from collector.pillars import (
+    retention as retention_pillar,
+)
+from collector.pillars import (
+    risk as risk_pillar,
+)
+from collector.pillars import slo as slo_pillar
+from collector.pillars import synthetic as synthetic_pillar
+from collector.pillars import (
     usage as usage_pillar,
 )
 from collector.sources import assistant as assistant_src
@@ -688,9 +714,11 @@ def d_estate(ds: str):
             "Completion timestamp age by tier (Mimir)",
             [
                 (
-                    "time() - max_over_time("
-                    f'gcinsight_scan_completed_timestamp_seconds{{tier="{tier}"}}'
-                    f"[{build.FRESHNESS_LOOKBACK}])",
+                    (
+                        "time() - max_over_time("
+                        f'gcinsight_scan_completed_timestamp_seconds{{tier="{tier}"}}'
+                        f"[{build.FRESHNESS_LOOKBACK}])"
+                    ),
                     tier,
                 )
                 for tier in ("t1", "t2", "t3", "t4")
@@ -1883,8 +1911,10 @@ def d_cost(ds: str, *, rate_card: ratecard_model.RateCard | None = None):
     return (
         "gcinsight-cost",
         "Grafana Cloud Org Insights - Cost",
-        "Pillar B: cost as diagnosis. The organisation's showback email already gives owners the number; this "
-        "says why it is that size and which lever moves it.",
+        (
+            "Pillar B: cost as diagnosis. The organisation's showback email already gives owners the number; this "
+            "says why it is that size and which lever moves it."
+        ),
         el,
         tabs,
     )
@@ -1946,18 +1976,22 @@ def d_usage(ds: str):
         (
             "loki_volume_top_services",
             "Bounded Loki top producers (24h)",
-            "Default-off service_name selection over 86400 seconds, bounded to top100. Bytes describe "
-            "returned producers, not whole-stack or estate volume. Total bytes and other bytes are unknown "
-            "even below the limit; never sum top100 as an estate total. Complete means a valid bounded "
-            "response, not exhaustive inventory. Service values live only in the private input and S3 view.",
+            (
+                "Default-off service_name selection over 86400 seconds, bounded to top100. Bytes describe "
+                "returned producers, not whole-stack or estate volume. Total bytes and other bytes are unknown "
+                "even below the limit; never sum top100 as an estate total. Complete means a valid bounded "
+                "response, not exhaustive inventory. Service values live only in the private input and S3 view."
+            ),
         ),
         (
             "alerting_rule_inventory",
             "Configured rules and current alert/silence counts",
-            "Default-off point-in-time counts from exact Mimir/Loki rules and Alertmanager GET routes. "
-            "Known peer counts survive individual route failures; unavailable/unqueried fields remain null. "
-            "Not execution history, delivery or routing configuration. Expressions, names, labels, "
-            "annotations, receivers and silence matchers are discarded. No status/config read.",
+            (
+                "Default-off point-in-time counts from exact Mimir/Loki rules and Alertmanager GET routes. "
+                "Known peer counts survive individual route failures; unavailable/unqueried fields remain null. "
+                "Not execution history, delivery or routing configuration. Expressions, names, labels, "
+                "annotations, receivers and silence matchers are discarded. No status/config read."
+            ),
         ),
     ):
         try:
@@ -3451,7 +3485,7 @@ def d_risk(ds: str):
         # in `build.usage_by_slug`, which is why the named panels are bar charts rather than tables.
         # * Aggregate `sum by(stack_id)` before counting, or you count signal instances not stacks.
         # Evidence for every figure quoted in these descriptions: evidence/usage-datasource-signals.json,
-        # regenerated by `python3 bin/probe_usage_signals.py`.
+        # regenerated by `uv run --locked python bin/probe_usage_signals.py`.
         "n_discard": build.stat_panel(
             "Stacks that lost metric samples (24h)",
             DISCARD_STACKS,
@@ -4710,15 +4744,19 @@ def operations_health_panels() -> dict:
             "health_export_status",
             "Cloud Logs Export status source",
             export + "status",
-            "Live schema witnessed; source population and cadence remain unverified. "
-            "Numeric enum mapping is unverified; not export health or enablement.",
+            (
+                "Live schema witnessed; source population and cadence remain unverified. "
+                "Numeric enum mapping is unverified; not export health or enablement."
+            ),
         ),
         (
             "health_export_timestamp",
             "Cloud Logs Export last-synced-file timestamp source",
             export + "last_synced_file_timestamp",
-            "Live schema witnessed; source population and cadence remain unverified. "
-            "Timestamp unit, epoch and sync meaning are unverified; no sync age is calculated.",
+            (
+                "Live schema witnessed; source population and cadence remain unverified. "
+                "Timestamp unit, epoch and sync meaning are unverified; no sync age is calculated."
+            ),
         ),
     ]
     scope = (
@@ -8029,8 +8067,10 @@ def d_labelling(ds: str):
     return (
         "gcinsight-labelling",
         "Grafana Cloud Org Insights - Labelling",
-        "Pillar L: deterministic bounded labelling samples, versioned scores with weighted coverage, "
-        "rule evidence and a private minimized register. No exhaustive completeness or privacy claim.",
+        (
+            "Pillar L: deterministic bounded labelling samples, versioned scores with weighted coverage, "
+            "rule evidence and a private minimized register. No exhaustive completeness or privacy claim."
+        ),
         el,
         tabs,
     )
@@ -8063,7 +8103,7 @@ PILLAR_OF = {
 # not placed on the tab where the counts appear.
 #
 # Views are reused rather than duplicated, so a stack appearing in two lists is the same row in both.
-FINDING_DETAIL: dict[str, tuple[tuple[object, ...], ...]] = {
+FINDING_DETAIL: dict[str, tuple[build.FindingDetail, ...]] = {
     "estate": (
         (
             "_fd_idle",
@@ -8414,7 +8454,7 @@ def _require_persisted_subset(expected: Any, actual: Any, path: str) -> None:
     """Require every authored plugin option to survive read-back, while allowing server defaults."""
     if isinstance(expected, dict):
         if not isinstance(actual, dict):
-            raise ValueError(f"{path} changed from an object while being persisted")
+            raise ValueError(f"{path} changed from an object while being persisted")  # noqa: TRY004 - Saved spec verification reports ValueError for any contract mismatch.
         for key, value in expected.items():
             if key not in actual:
                 raise ValueError(f"{path}.{key} was dropped while being persisted")
@@ -8443,12 +8483,12 @@ def verify_persisted(uid: str, expected: dict, resource: dict) -> None:
     persisted = resource.get("spec")
     wanted = expected.get("spec")
     if not isinstance(persisted, dict) or not isinstance(wanted, dict):
-        raise ValueError("read-back has no dashboard spec")
+        raise ValueError("read-back has no dashboard spec")  # noqa: TRY004 - Saved spec verification reports ValueError for any contract mismatch.
 
     elements = persisted.get("elements")
     expected_elements = wanted.get("elements")
     if not isinstance(elements, dict) or not isinstance(expected_elements, dict):
-        raise ValueError("read-back has no elements mapping")
+        raise ValueError("read-back has no elements mapping")  # noqa: TRY004 - Saved spec verification reports ValueError for any contract mismatch.
     if set(elements) != set(expected_elements):
         raise ValueError(
             f"element keys changed: missing={sorted(set(expected_elements) - set(elements))} "
@@ -8460,14 +8500,14 @@ def verify_persisted(uid: str, expected: dict, resource: dict) -> None:
             raise ValueError(f"element {name!r} is not a Panel envelope")
         panel = element.get("spec")
         if not isinstance(panel, dict):
-            raise ValueError(f"element {name!r} has no panel spec")
+            raise ValueError(f"element {name!r} has no panel spec")  # noqa: TRY004 - Saved spec verification reports ValueError for any contract mismatch.
         expected_panel = (
             (expected_elements.get(name) or {}).get("spec")
             if isinstance(expected_elements.get(name), dict)
             else None
         )
         if not isinstance(expected_panel, dict):
-            raise ValueError(f"expected element {name!r} has no panel spec")
+            raise ValueError(f"expected element {name!r} has no panel spec")  # noqa: TRY004 - Saved spec verification reports ValueError for any contract mismatch.
         if panel.get("id") != expected_panel.get("id"):
             raise ValueError(
                 f"element {name!r} panel id changed from {expected_panel.get('id')!r} "
@@ -8484,7 +8524,7 @@ def verify_persisted(uid: str, expected: dict, resource: dict) -> None:
             raise ValueError(f"element {name!r} has a malformed VizConfig envelope")
         expected_viz = expected_panel.get("vizConfig")
         if not isinstance(expected_viz, dict):
-            raise ValueError(f"expected element {name!r} has no VizConfig envelope")
+            raise ValueError(f"expected element {name!r} has no VizConfig envelope")  # noqa: TRY004 - Saved spec verification reports ValueError for any contract mismatch.
         for field in ("kind", "group", "version"):
             if viz.get(field) != expected_viz.get(field):
                 raise ValueError(
@@ -8519,7 +8559,7 @@ def verify_persisted(uid: str, expected: dict, resource: dict) -> None:
             (((data or {}).get("spec") or {}).get("queries")) if isinstance(data, dict) else None
         )
         if not isinstance(queries, list):
-            raise ValueError(f"element {name!r} has no query list")
+            raise ValueError(f"element {name!r} has no query list")  # noqa: TRY004 - Saved spec verification reports ValueError for any contract mismatch.
         expected_data = expected_panel.get("data")
         expected_queries = (
             ((expected_data or {}).get("spec") or {}).get("queries")
@@ -8527,7 +8567,7 @@ def verify_persisted(uid: str, expected: dict, resource: dict) -> None:
             else None
         )
         if not isinstance(expected_queries, list):
-            raise ValueError(f"expected element {name!r} has no query list")
+            raise ValueError(f"expected element {name!r} has no query list")  # noqa: TRY004 - Saved spec verification reports ValueError for any contract mismatch.
         if len(queries) != len(expected_queries):
             raise ValueError(
                 f"element {name!r} query count changed from {len(expected_queries)} to {len(queries)}"
@@ -8585,7 +8625,7 @@ def verify_persisted(uid: str, expected: dict, resource: dict) -> None:
     links = persisted.get("links")
     expected_links = wanted.get("links")
     if not isinstance(links, list) or not isinstance(expected_links, list):
-        raise ValueError("read-back has no links list")
+        raise ValueError("read-back has no links list")  # noqa: TRY004 - Saved spec verification reports ValueError for any contract mismatch.
     if len(links) != len(expected_links):
         raise ValueError(f"link count changed from {len(expected_links)} to {len(links)}")
     for index, (link, expected_link) in enumerate(zip(links, expected_links)):
@@ -8597,7 +8637,7 @@ def verify_persisted(uid: str, expected: dict, resource: dict) -> None:
         if not link.get("title") or not link.get("url") or link.get("type") != "link":
             raise ValueError(f"link {index} has no usable title/url/type")
         if not isinstance(link.get("tags"), list):
-            raise ValueError(f"link {index} tags is not a list")
+            raise ValueError(f"link {index} tags is not a list")  # noqa: TRY004 - Saved spec verification reports ValueError for any contract mismatch.
         for field in ("title", "url", "type", "includeVars", "keepTime"):
             if link.get(field) != expected_link.get(field):
                 raise ValueError(f"link {index} changed {field!r} while being persisted")

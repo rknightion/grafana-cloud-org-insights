@@ -7,20 +7,22 @@ import io
 import json
 import pathlib
 import unittest
-from unittest import mock
 import urllib.parse
+from typing import ClassVar
+from unittest import mock
 
 from collector import pii
 from collector.coverage import Coverage
 from collector.emit import hydrate, loki
 from collector.httpclient import ReadOnlyClient, Response
-from collector.pillars import compose, findings, label_risk as pillar
+from collector.pillars import compose, findings
+from collector.pillars import label_risk as pillar
 from collector.sources import label_risk as source
 
 FIXTURE = json.loads(
     pathlib.Path(__file__).with_name("fixtures").joinpath("label_risk_contracts.json").read_text()
 )
-NOW = dt.datetime(2026, 9, 30, 12, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 9, 30, 12, tzinfo=dt.UTC)
 STACK = {"slug": "obs-hub", "status": "active"}
 for signal, (host, tenant, _prefix) in source.SIGNALS.items():
     STACK.update({host: f"https://{signal}.example.test", tenant: 123})
@@ -199,13 +201,15 @@ class LabelRiskContracts(unittest.TestCase):
     def test_actual_transport_bounds_read_and_does_not_follow_redirects(self):
         class Body(io.BytesIO):
             status = 200
-            headers = {}
+            headers: ClassVar = {}
 
         opener = mock.Mock()
         opener.open.return_value = Body(b"12345")
-        with mock.patch("urllib.request.build_opener", return_value=opener) as build:
-            with self.assertRaisesRegex(ValueError, "response_byte_cap"):
-                source.bounded_transport(4)(mock.Mock(), 2)
+        with (
+            mock.patch("urllib.request.build_opener", return_value=opener) as build,
+            self.assertRaisesRegex(ValueError, "response_byte_cap"),
+        ):
+            source.bounded_transport(4)(mock.Mock(), 2)
         self.assertIsInstance(build.call_args.args[0], source._NoRedirect)
         self.assertIsNone(
             build.call_args.args[0].redirect_request(None, None, 302, "", {}, "https://evil.test")

@@ -8,7 +8,8 @@ healthy stack therefore costs exactly two GETs: alert rules and contact points. 
 from __future__ import annotations
 
 import urllib.parse
-from typing import Any, Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
 
 from collector.httpclient import ReadOnlyClient
 

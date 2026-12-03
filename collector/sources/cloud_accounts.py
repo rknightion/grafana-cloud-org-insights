@@ -1,9 +1,9 @@
 """Count only the approved AWS accounts GET; backend write isolation is unknown."""
 
-from collections.abc import Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 import re
-from typing import Any, Callable
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 from collector.httpclient import ReadOnlyClient
 from collector.sources.resource_schema import UnsafeSchema, guard_resource
@@ -15,8 +15,8 @@ MAX_ACCOUNTS = 100_000
 def fetch_cloud_accounts(
     client: ReadOnlyClient, stack: Mapping[str, Any], reader: str
 ) -> dict[str, Any]:
-    base, error = validated_base_url(stack)
-    if error:
+    base, _ = validated_base_url(stack)
+    if base is None:
         return {"available": False, "reason": "invalid_url"}
     stack_id = stack.get("id")
     if (

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --locked python
 """Compose every dashboard view from a local scan fixture and write them to a directory.
 
 Point `GCINSIGHT_VIEWS_DIR` at the output and `bin/dashboards.py` will build against it: no AWS
@@ -22,11 +22,11 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from collector.coverage import Coverage  # noqa: E402
-from collector.emit import diff as diffmod  # noqa: E402
-from collector.emit import hydrate  # noqa: E402
-from collector.emit import s3 as s3emit  # noqa: E402
-from collector.pillars import compose  # noqa: E402
+from collector.coverage import Coverage
+from collector.emit import diff as diffmod
+from collector.emit import hydrate
+from collector.emit import s3 as s3emit
+from collector.pillars import compose
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT_IN = ROOT / "tests" / "fixtures" / "compose_inputs.json"
@@ -84,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
 
     stamp = s3emit.view_stamp(
         {
-            "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "generated_at": dt.datetime.now(dt.UTC).isoformat(),
             "tier": args.tier,
             "stacks_total": cov.total,
             "stacks_scannable": cov.scannable,
@@ -106,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     # real movement rather than a wall of zeros. It simulates "two stacks were added since then".
     latest_scan = {"data": src}
     baseline_scan = {"data": dict(src, stacks=stacks[:-2])} if len(stacks) > 2 else latest_scan
-    now = dt.datetime.now(dt.timezone.utc)
+    now = dt.datetime.now(dt.UTC)
     for window in diffmod.WINDOWS:
         report = diffmod.diff(latest_scan, baseline_scan, now, now - window.target, window=window)
         views[window.view] = diffmod.as_view(report)

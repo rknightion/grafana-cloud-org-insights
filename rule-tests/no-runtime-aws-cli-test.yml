@@ -1,0 +1,8 @@
+id: no-runtime-aws-cli
+valid:
+  - 'awsio.get_object(bucket, key)'
+  - 'subprocess.run(["tofu", "show"], check=False)'
+invalid:
+  - 'subprocess.run(["aws", "s3", "ls"], check=False)'
+  - "command = ['aws', 'ssm', 'get-parameter']"
+  - 'subprocess.run(["aws"], check=False)'

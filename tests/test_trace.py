@@ -10,14 +10,13 @@ from __future__ import annotations
 
 import json
 import pathlib
+import sys
 import unittest
 from unittest import mock
 
-import sys
-
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from bin import trace  # noqa: E402
+from bin import trace
 
 TESTDATA = pathlib.Path(__file__).resolve().parent.parent / "testdata"
 

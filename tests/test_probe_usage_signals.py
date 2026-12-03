@@ -3,11 +3,11 @@
 import builtins
 import io
 import os
-from pathlib import Path
 import socket
 import subprocess
 import sys
 import urllib.request
+from pathlib import Path
 
 import pytest
 
@@ -40,14 +40,16 @@ def invoke(monkeypatch, args, *, queries=None, writes=False):
     original_os_open = os.open
 
     def guarded_os_open(path, flags, *args, **kwargs):
-        if flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND):
-            if Path(path) != allowed_output:
-                forbidden()
+        if (
+            flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND)
+            and Path(path) != allowed_output
+        ):
+            forbidden()
         return original_os_open(path, flags, *args, **kwargs)
 
     monkeypatch.setattr(os, "open", guarded_os_open)
     with pytest.raises(SystemExit) as exc:
-        exec(CODE, {"__name__": "__main__", "__file__": str(SCRIPT)})
+        exec(CODE, {"__name__": "__main__", "__file__": str(SCRIPT)})  # noqa: S102 - repository script, run inside the test's write/network guards.
     return exc.value.code
 
 

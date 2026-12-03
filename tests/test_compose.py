@@ -173,7 +173,7 @@ class GapsAreAbsentNotZeroTest(unittest.TestCase):
         import datetime as dt
 
         carried, report = carry.carry_forward(
-            self.t1, state, now=dt.datetime(2026, 8, 17, 20, 30, tzinfo=dt.timezone.utc)
+            self.t1, state, now=dt.datetime(2026, 8, 17, 20, 30, tzinfo=dt.UTC)
         )
         combined = self.t1 + carried
         guard.check_no_duplicates(combined)
@@ -272,7 +272,7 @@ class ViewsAreNeverBlankedByAThinTierTest(unittest.TestCase):
 class ComposeContractTest(unittest.TestCase):
     def test_two_pillars_may_not_produce_a_view_of_the_same_name(self):
         stacks, dataplane, detail = _load()
-        metrics, views, _ = compose.build_all(
+        _metrics, views, _ = compose.build_all(
             stacks, _coverage(stacks), dataplane=dataplane, stack_detail=detail
         )
         self.assertGreater(len(views), 20)
@@ -301,7 +301,7 @@ class ComposeContractTest(unittest.TestCase):
         import datetime as dt
 
         carried, report = carry.carry_forward(
-            t1, state, now=dt.datetime(2026, 8, 17, 20, 30, tzinfo=dt.timezone.utc)
+            t1, state, now=dt.datetime(2026, 8, 17, 20, 30, tzinfo=dt.UTC)
         )
         total = len(t1) + len(carried) + len(carry.report_metrics(report, "t1"))
         self.assertLessEqual(

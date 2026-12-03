@@ -141,7 +141,7 @@ def test_missing_domains_are_gaps_not_zero_and_health_is_not_a_resource_gate():
 def test_hydration_keeps_new_input_freshness_and_never_rehydrates_its_own_failed_input():
     import datetime as dt
 
-    now = dt.datetime(2026, 9, 30, tzinfo=dt.timezone.utc)
+    now = dt.datetime(2026, 9, 30, tzinfo=dt.UTC)
     data = source.probe_all(Proxy(), [STACK], {"obs-hub": {"token": "synthetic"}})
     scan = {
         "meta": {"generated_at": now.isoformat(), "tier": "t2"},
@@ -178,7 +178,8 @@ def test_t2_gatherer_uses_inventory_and_sanitizes_store_errors():
 
 
 def test_credential_schema_defer_preserves_independent_domains():
-    from collector.httpclient import ReadOnlyClient, Response as HTTPResponse
+    from collector.httpclient import ReadOnlyClient
+    from collector.httpclient import Response as HTTPResponse
 
     def transport(req, timeout):
         resource = req.full_url.rsplit("/", 1)[-1]

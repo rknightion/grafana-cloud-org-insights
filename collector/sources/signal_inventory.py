@@ -11,9 +11,9 @@ from __future__ import annotations
 import datetime as dt
 import socket
 import urllib.error
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable
+from typing import Any
 
 from collector import technology_registry
 from collector.httpclient import DeadlineExceeded, ReadOnlyClient, Response
@@ -101,7 +101,7 @@ def _get_list(
         return None, response.status, None
     try:
         body = response.json()
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None, None, "invalid_response"
     if not isinstance(body, Mapping):
         return None, None, "invalid_response"
@@ -137,7 +137,7 @@ def _list_failure(
 def _tempo_values(response: Response) -> list[str] | None:
     try:
         body = response.json()
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if not isinstance(body, Mapping) or not isinstance(body.get("tagValues"), list):
         return None
@@ -181,10 +181,10 @@ def probe_stack(
 ) -> dict[str, Any]:
     """Read one live stack, withholding its row unless every signal answers validly."""
     slug = str(stack.get("slug") or "")
-    end = now or dt.datetime.now(dt.timezone.utc)
+    end = now or dt.datetime.now(dt.UTC)
     if end.tzinfo is None:
-        end = end.replace(tzinfo=dt.timezone.utc)
-    end = end.astimezone(dt.timezone.utc)
+        end = end.replace(tzinfo=dt.UTC)
+    end = end.astimezone(dt.UTC)
     start = end - WINDOW
     start_seconds, end_seconds = int(start.timestamp()), int(end.timestamp())
     current_signal = "metrics"

@@ -267,13 +267,13 @@ They remain optional unless an adopted panel requires one of them.
 ./bin/make_local_views.py --out /tmp/gcinsight-views # compose the committed fixture outside tracked files
 export GCINSIGHT_VIEWS_DIR=/tmp/gcinsight-views
 export GCINSIGHT_S3_BUCKET=gcinsight-test-bucket # synthetic URL placeholder, never publish this build
-python3 bin/dashboards.py --out /tmp/gcinsight-dashboards --ds-uid fixture-infinity
+uv run --locked python bin/dashboards.py --out /tmp/gcinsight-dashboards --ds-uid fixture-infinity
 ```
 
 That local path is how the test suite runs. It builds JSON offline and does not render a Grafana page.
 For an authorised live publication, use real published views and a configured Infinity datasource,
 set `GCINSIGHT_WRITE_STACK_URL`, `GCINSIGHT_WRITE_STACK_ID` and a short-lived
-`GCINSIGHT_GRAFANA_TOKEN`, then run `python3 bin/dashboards.py --publish all`.
+`GCINSIGHT_GRAFANA_TOKEN`, then run `uv run --locked python bin/dashboards.py --publish all`.
 
 ## Deploying it
 
@@ -289,9 +289,9 @@ first-deployment order and explicitly disable schedules until prerequisites have
 ```bash
 just image --repo <ecr-uri> # build the image; ARM64, no Python dependencies
 just publish-image --repo <ecr-uri> # confirm, then push immutable :sha-<commit>
-python3 bin/alerts.py --list # the health alert rules and their routing
-python3 bin/trace.py --live --context <gcx-context> # independently recompute the declared trace figures
-python3 bin/probe_usage_signals.py --context <gcx-context> --out <new-artifact.json> # live read; existing output requires --overwrite
+uv run --locked python bin/alerts.py --list # the health alert rules and their routing
+uv run --locked python bin/trace.py --live --context <gcx-context> # independently recompute the declared trace figures
+uv run --locked python bin/probe_usage_signals.py --context <gcx-context> --out <new-artifact.json> # live read; existing output requires --overwrite
 just check-tags # audit the cost-allocation tag; pass --fix to repair
 ```
 
@@ -328,7 +328,7 @@ New alert rules are published **paused and unrouted**; ordinary publication pres
 and routing state, and going live is a deliberate step that requires
 naming a receiver. The write stack is a real stack whose notification policy may route hundreds of rules
 that are not yours, some to production ticketing; a rule with no `notification_settings` inherits that
-policy. `python3 bin/alerts.py --activate --receiver <contact point>`.
+policy. `uv run --locked python bin/alerts.py --activate --receiver <contact point>`.
 
 ## Tests
 

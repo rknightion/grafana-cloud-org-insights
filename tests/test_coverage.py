@@ -8,9 +8,9 @@ import unittest
 from unittest import mock
 
 from collector import observability_score
-from collector.pillars import coverage
-from collector.emit import budget, guard, hydrate
 from collector.coverage import Coverage, rollup
+from collector.emit import budget, guard, hydrate
+from collector.pillars import coverage
 
 
 class CoverageTest(unittest.TestCase):
@@ -955,6 +955,7 @@ class FootprintComposeTest(unittest.TestCase):
         import pathlib
         import shutil
         import tempfile
+
         from bin import dashboards
         from collector.dashboards import build
         from collector.emit import s3
@@ -1019,8 +1020,9 @@ class RuntimeSourceWitnessTest(unittest.TestCase):
 
     def test_real_sources_prove_open_unknowns_not_complete_vocabulary(self):
         from types import SimpleNamespace
-        from collector.sources import assistant, gcom, dataplane
+
         from collector.pillars import ai
+        from collector.sources import assistant, dataplane, gcom
 
         live = [{"slug": "live", "status": "active"}]
         record = assistant.summarise_stack(
@@ -1068,7 +1070,8 @@ class RuntimeSourceWitnessTest(unittest.TestCase):
 
     def test_t2_http409_and_t3_paused_source_outputs_match_dispatched_relation(self):
         from types import SimpleNamespace
-        from collector.sources import gcom, dataplane
+
+        from collector.sources import dataplane, gcom
 
         paused = {"slug": "paused", "status": "paused"}
         active = {"slug": "not-running", "status": "active"}
@@ -1101,15 +1104,19 @@ class ObservabilityScoreConfigTest(unittest.TestCase):
             '{"unknown": 1}',
             '{"metrics": -1}',
             '{"metrics": "heavy"}',
-            '{"metrics": 0, "logs": 0, "traces": 0, "profiles": 0, '
-            '"dashboard": 0, "alert": 0, "slo": 0}',
+            (
+                '{"metrics": 0, "logs": 0, "traces": 0, "profiles": 0, '
+                '"dashboard": 0, "alert": 0, "slo": 0}'
+            ),
             "[]",
             "{",
         )
         for raw in cases:
-            with self.subTest(raw=raw):
-                with self.assertRaises(observability_score.InvalidWeights):
-                    observability_score.parse_weights(raw)
+            with (
+                self.subTest(raw=raw),
+                self.assertRaises(observability_score.InvalidWeights),
+            ):
+                observability_score.parse_weights(raw)
 
     def test_score_uses_only_applicable_components(self):
         """A product that is not in use must not remain in the score denominator."""

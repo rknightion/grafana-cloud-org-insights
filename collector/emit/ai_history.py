@@ -11,7 +11,8 @@ import datetime as dt
 import json
 import math
 import re
-from typing import Any, Mapping, Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from collector import awsio
 from collector.emit import s3 as s3emit
@@ -61,16 +62,16 @@ class HistoryError(RuntimeError):
 
 
 def _now(now: dt.datetime | None) -> dt.datetime:
-    current = now or dt.datetime.now(dt.timezone.utc)
+    current = now or dt.datetime.now(dt.UTC)
     if not isinstance(current, dt.datetime) or current.tzinfo is None:
         raise HistoryError("invalid_clock")
-    return current.astimezone(dt.timezone.utc)
+    return current.astimezone(dt.UTC)
 
 
 def _encoded(value: Any, reason: str) -> bytes:
     try:
         result = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
-    except (TypeError, ValueError, OverflowError):
+    except TypeError, ValueError, OverflowError:
         raise HistoryError(reason) from None
     if len(result) > MAX_BYTES:
         raise HistoryError(reason)
@@ -81,14 +82,16 @@ def _time(value: Any, current: dt.datetime, reason: str) -> dt.datetime:
     if not isinstance(value, str) or len(value) > 40:
         raise HistoryError(reason)
     try:
-        stamp = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        # Keep the existing grammar: normalise every Z, not just the UTC suffix.
+        iso_text = value.replace("Z", "+00:00")
+        stamp = dt.datetime.fromisoformat(iso_text)
         if (
             stamp.tzinfo is None
             or stamp.utcoffset() != dt.timedelta(0)
             or stamp > current + MAX_FUTURE_SKEW
         ):
             raise ValueError
-    except (ValueError, TypeError, OverflowError):
+    except ValueError, TypeError, OverflowError:
         raise HistoryError(reason) from None
     return stamp
 

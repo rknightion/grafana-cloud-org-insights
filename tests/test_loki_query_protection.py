@@ -42,7 +42,7 @@ def test_label_reads_protect_only_logs(source):
                     source._read(client, STACK, "cap", signal, 1, 2, source.Bounds(), send, key)
     assert len(requests) == 8
     for req in requests:
-        headers = dict((k.lower(), v) for k, v in req.header_items())
+        headers = {k.lower(): v for k, v in req.header_items()}
         assert headers.get(HEADER) == (
             "true" if urlsplit(req.full_url).hostname == "logs.example" else None
         )
@@ -93,7 +93,7 @@ def test_signal_inventory_scopes_header_to_logs():
     assert any(urlsplit(req.full_url).hostname == "logs.example" for req in requests)
     assert any(urlsplit(req.full_url).hostname == "metrics.example" for req in requests)
     for req in requests:
-        assert dict((k.lower(), v) for k, v in req.header_items()).get(HEADER) == (
+        assert {k.lower(): v for k, v in req.header_items()}.get(HEADER) == (
             "true" if urlsplit(req.full_url).hostname == "logs.example" else None
         )
 

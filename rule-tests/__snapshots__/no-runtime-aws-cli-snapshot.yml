@@ -1,0 +1,20 @@
+id: no-runtime-aws-cli
+snapshots:
+  "command = ['aws', 'ssm', 'get-parameter']":
+    labels:
+    - source: "['aws', 'ssm', 'get-parameter']"
+      style: primary
+      start: 10
+      end: 41
+  "subprocess.run([\"aws\", \"s3\", \"ls\"], check=False)":
+    labels:
+    - source: "[\"aws\", \"s3\", \"ls\"]"
+      style: primary
+      start: 15
+      end: 34
+  "subprocess.run([\"aws\"], check=False)":
+    labels:
+    - source: "[\"aws\"]"
+      style: primary
+      start: 15
+      end: 22

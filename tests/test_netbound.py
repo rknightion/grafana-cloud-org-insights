@@ -11,6 +11,7 @@ def run_probe(script, *, timeout=3):
     try:
         result = subprocess.run(
             [sys.executable, "-c", textwrap.dedent(script)],
+            check=False,
             capture_output=True,
             text=True,
             timeout=timeout,

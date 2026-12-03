@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
+
 import scan
 from collector import config, outcome_events
 from collector.httpclient import ReadOnlyClient, Response
@@ -52,16 +53,16 @@ def test_real_inventory_failure_records_closed_failure_and_preserves_refusal():
         mock.patch.object(scan.mimir, "RemoteWriter") as mimir,
         mock.patch.object(scan.loki, "LokiWriter") as loki,
         contextlib.redirect_stderr(stderr),
+        pytest.raises(RuntimeError) as caught,
     ):
-        with pytest.raises(RuntimeError) as caught:
-            scan.run(
-                ReadOnlyClient(
-                    transport=lambda request, timeout: (_ for _ in ()).throw(failure),
-                    max_attempts=1,
-                ),
-                cfg(),
-                SimpleNamespace(out=None),
-            )
+        scan.run(
+            ReadOnlyClient(
+                transport=lambda request, timeout: (_ for _ in ()).throw(failure),
+                max_attempts=1,
+            ),
+            cfg(),
+            SimpleNamespace(out=None),
+        )
     assert str(failure) in str(caught.value)
     assert "outcome" not in str(caught.value)
     events = typed(stderr)
@@ -121,16 +122,16 @@ def test_recorder_failure_does_not_replace_original_scan_exception():
         mock.patch.dict("os.environ", {"GCINSIGHT_OUTCOME_OBSERVER_ENABLED": "1"}),
         mock.patch.object(scan, "_verified_ecs_runtime", return_value=True),
         mock.patch.object(outcome_events.Recorder, "_record", side_effect=OSError("sink failed")),
+        pytest.raises(RuntimeError) as caught,
     ):
-        with pytest.raises(RuntimeError) as caught:
-            scan.run(
-                ReadOnlyClient(
-                    transport=lambda request, timeout: (_ for _ in ()).throw(failure),
-                    max_attempts=1,
-                ),
-                cfg(),
-                SimpleNamespace(out=None),
-            )
+        scan.run(
+            ReadOnlyClient(
+                transport=lambda request, timeout: (_ for _ in ()).throw(failure),
+                max_attempts=1,
+            ),
+            cfg(),
+            SimpleNamespace(out=None),
+        )
     assert str(failure) in str(caught.value)
     assert "outcome" not in str(caught.value)
 

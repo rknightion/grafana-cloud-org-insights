@@ -7,8 +7,8 @@ boolean projection below prevents malformed source JSON from becoming a boolean 
 
 from __future__ import annotations
 
-from copy import deepcopy
 import json
+from copy import deepcopy
 
 from collector import label_rules
 from collector.dashboards import build

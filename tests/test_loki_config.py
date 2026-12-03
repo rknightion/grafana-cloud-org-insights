@@ -266,7 +266,7 @@ class StreamPresenceProbeTest(unittest.TestCase):
     def probe(self, response, selectors=(SELECTOR,)):
         client = Client(
             [
-                Response(200, "retention_period: 744h\n".encode()),
+                Response(200, b"retention_period: 744h\n"),
                 Response(200, {"items": []}),
                 response,
             ]
@@ -336,9 +336,7 @@ class StreamPresenceProbeTest(unittest.TestCase):
                 self.assertNotIn("streams", probe)
 
     def test_no_configured_selector_makes_no_series_call(self):
-        client = Client(
-            [Response(200, "retention_period: 744h\n".encode()), Response(200, {"items": []})]
-        )
+        client = Client([Response(200, b"retention_period: 744h\n"), Response(200, {"items": []})])
         record = loki_config.probe_stack(client, STACK, "cap-token", "reader-token")
         self.assertNotIn("stream_presence", record)
         self.assertEqual(len(client.calls), 2)

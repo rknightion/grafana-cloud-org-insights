@@ -45,10 +45,11 @@ integrations and **zero automations** across the whole estate. `automation` is t
 from __future__ import annotations
 
 import datetime as dt
-from typing import Any, Mapping, Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
-from collector.coverage import Coverage
 from collector import provision as prov
+from collector.coverage import Coverage
 from collector.emit import gapstate
 from collector.sources.assistant import (
     AGENT_ADOPTION_NOT_GATHERED,
@@ -276,7 +277,7 @@ def build(
     now: dt.datetime | None = None,
 ) -> tuple[list[tuple[str, dict[str, str], float]], dict[str, list[dict[str, Any]]]]:
     """Assistant plugin and org usage have independent availability; emit no new usage metrics."""
-    now = now or dt.datetime.now(dt.timezone.utc)
+    now = now or dt.datetime.now(dt.UTC)
     metrics: list[tuple[str, dict[str, str], float]] = []
     views: dict[str, list[dict[str, Any]]] = {}
     footprint = (capability_adoption or {}).get("footprint") or {}

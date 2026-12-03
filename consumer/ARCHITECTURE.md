@@ -57,7 +57,7 @@ For example, building alert JSON locally requires all four positional consumer i
 
 ```bash
 just consumer-exec /path/to/deployment/consumer.json /path/to/deployment \
-  /path/to/deployment/consumer.tf alerts python3 bin/alerts.py --out /tmp/alerts
+  /path/to/deployment/consumer.tf alerts python bin/alerts.py --out /tmp/alerts
 ```
 
 `consumer_manifest.py check` validates locally and `just consumer-build` never pushes. Neither

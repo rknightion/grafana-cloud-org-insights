@@ -1,10 +1,9 @@
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
-
+from pathlib import Path
 
 SCRIPT = Path(__file__).parents[1] / "bin" / "build-and-push.sh"
 
@@ -43,6 +42,7 @@ class BuildAndPushTest(unittest.TestCase):
     def run_script(self, *args):
         return subprocess.run(
             ["bash", "bin/build-and-push.sh", "--repo", "registry.example/insights", *args],
+            check=False,
             cwd=self.repo,
             env=self.env,
             text=True,

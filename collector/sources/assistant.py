@@ -51,8 +51,9 @@ from __future__ import annotations
 
 import datetime as dt
 import time
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any
 
 from collector.httpclient import ReadOnlyClient
 
@@ -156,7 +157,7 @@ def epoch_ms(when: dt.datetime) -> int:
 
 
 def window(now: dt.datetime | None = None, days: int = WINDOW_DAYS) -> tuple[int, int]:
-    now = now or dt.datetime.now(dt.timezone.utc)
+    now = now or dt.datetime.now(dt.UTC)
     return epoch_ms(now - dt.timedelta(days=days)), epoch_ms(now)
 
 

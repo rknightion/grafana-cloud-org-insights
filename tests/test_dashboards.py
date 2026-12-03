@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 import tempfile
 import unittest
+from typing import ClassVar
 from unittest import mock
 
 from collector.dashboards import build
@@ -32,6 +33,7 @@ class LabellingCardinalityLinksTest(unittest.TestCase):
     def _assert_links_resolve(self):
         from pathlib import Path
         from urllib.parse import parse_qs, urlsplit
+
         from bin import dashboards
 
         views = Path(__file__).resolve().parent.parent / "testdata" / "views"
@@ -105,7 +107,7 @@ class CollectorIntegrityTest(unittest.TestCase):
             self.assertIn(text, panel["description"])
 
     def test_failure_bars_use_endpoint_query_and_matching_tier_evidence(self):
-        from bin import dashboards, alerts
+        from bin import alerts, dashboards
 
         panel = dashboards.assemble("estate", "infinity-uid")[1]["spec"]["elements"]["b_failed"][
             "spec"
@@ -522,7 +524,7 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
             self.assertNotIn(old, " ".join(expressions))
 
     # Explicit witnessed names, not derived from the implementation's panel registry.
-    HEALTH_METRICS = {
+    HEALTH_METRICS: ClassVar = {
         "health_generator_saturation": "grafanacloud_traces_instance_metrics_generator_series_limit_percentage_used",
         "health_generator_series_demand": "grafanacloud_traces_instance_metrics_generator_active_series_demand_estimate",
         "health_generator_label_demand": "grafanacloud_traces_instance_metrics_generator_label_cardinality_demand_estimate",
@@ -704,6 +706,7 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
         import io
         import pathlib
         import tokenize
+
         from bin import dashboards
 
         source = pathlib.Path(dashboards.__file__).read_text()
@@ -865,7 +868,7 @@ class LibraryPanelPublicationTest(unittest.TestCase):
             ValueError("malformed"),
         ):
 
-            def read(name):
+            def read(name, *, error=error):
                 if name == "library_panels_inventory":
                     raise error
                 return original(name)
@@ -881,39 +884,39 @@ class LibraryPanelPublicationTest(unittest.TestCase):
 
 class DashboardCliRateCardTest(unittest.TestCase):
     def test_local_out_with_explicit_datasource_is_fully_offline(self):
-        from bin import dashboards
         import scan
+        from bin import dashboards
 
-        with tempfile.TemporaryDirectory() as output:
-            with (
-                mock.patch.object(dashboards, "BASE", ""),
-                mock.patch.object(dashboards, "STACK_ID", ""),
-                mock.patch.object(dashboards, "BUILDERS", {"cost": object()}),
-                mock.patch.object(dashboards, "resolve_ds_uid") as resolve_ds,
-                mock.patch.object(dashboards, "resolve_folder_uid") as resolve_folder,
-                mock.patch.object(dashboards, "assemble", return_value=("uid", {})),
-                mock.patch.object(scan, "load_ratecard") as load_ratecard,
-                mock.patch.dict("os.environ", {}, clear=True),
-                mock.patch(
-                    "sys.argv",
-                    [
-                        "dashboards.py",
-                        "--out",
-                        output,
-                        "--ds-uid",
-                        "prom",
-                    ],
-                ),
-            ):
-                self.assertEqual(dashboards.main(), 0)
+        with (
+            tempfile.TemporaryDirectory() as output,
+            mock.patch.object(dashboards, "BASE", ""),
+            mock.patch.object(dashboards, "STACK_ID", ""),
+            mock.patch.object(dashboards, "BUILDERS", {"cost": object()}),
+            mock.patch.object(dashboards, "resolve_ds_uid") as resolve_ds,
+            mock.patch.object(dashboards, "resolve_folder_uid") as resolve_folder,
+            mock.patch.object(dashboards, "assemble", return_value=("uid", {})),
+            mock.patch.object(scan, "load_ratecard") as load_ratecard,
+            mock.patch.dict("os.environ", {}, clear=True),
+            mock.patch(
+                "sys.argv",
+                [
+                    "dashboards.py",
+                    "--out",
+                    output,
+                    "--ds-uid",
+                    "prom",
+                ],
+            ),
+        ):
+            self.assertEqual(dashboards.main(), 0)
 
         load_ratecard.assert_not_called()
         resolve_ds.assert_not_called()
         resolve_folder.assert_not_called()
 
     def test_publish_reports_an_invalid_rate_card_without_a_traceback(self):
-        from bin import dashboards
         import scan
+        from bin import dashboards
 
         with (
             mock.patch.object(dashboards, "BASE", "https://example.invalid"),
@@ -959,6 +962,7 @@ class LayoutCompletenessTest(unittest.TestCase):
 class ColumnGenerationTest(unittest.TestCase):
     def test_every_finding_detail_declares_its_empty_view_schema(self):
         import pathlib
+
         from bin import dashboards
 
         views = pathlib.Path(__file__).resolve().parent.parent / "testdata" / "views"
@@ -966,7 +970,7 @@ class ColumnGenerationTest(unittest.TestCase):
             for dashboard, entries in dashboards.FINDING_DETAIL.items():
                 for entry in entries:
                     with self.subTest(dashboard=dashboard, view=entry[2]):
-                        self.assertEqual(len(entry), 4)
+                        assert len(entry) == 4
                         self.assertTrue(entry[3])
                         live = build.read_view(entry[2])
                         if live.get("rows"):
@@ -1485,7 +1489,7 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
        outage. That error was made on 2026-08-18 and is pinned here so it cannot come back.
     """
 
-    USAGE_KEYS = {
+    USAGE_KEYS: ClassVar = {
         "risk": (
             "n_discard",
             "n_logdrop",
@@ -2781,7 +2785,7 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
                 [query],
                 build.viz(
                     "table",
-                    {  # noqa: SLF001
+                    {
                         "options": {},
                         "fieldConfig": {"defaults": {}, "overrides": []},
                     },
@@ -2815,6 +2819,7 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
 
     def test_a_persisted_flat_link_losing_its_title_is_refused(self):
         import copy
+
         import bin.dashboards as dash
 
         spec = self._spec(links=build.cross_links("gcinsight-estate"))
@@ -2825,6 +2830,7 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
 
     def test_a_persisted_infinity_query_losing_columns_is_refused(self):
         import copy
+
         import bin.dashboards as dash
 
         spec = self._spec(with_infinity=True)
@@ -2838,6 +2844,7 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
 
     def test_authored_query_fields_cannot_change_on_read_back(self):
         import copy
+
         import bin.dashboards as dash
 
         mutations = {
@@ -2864,6 +2871,7 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
 
     def test_malformed_authored_query_envelope_is_refused(self):
         import copy
+
         import bin.dashboards as dash
 
         spec = self._spec(with_infinity=True)
@@ -2876,6 +2884,7 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
 
     def test_metadata_selector_change_is_refused(self):
         import copy
+
         import bin.dashboards as dash
 
         spec = self._spec(with_metadata=True)
@@ -2888,6 +2897,7 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
 
     def test_missing_blank_or_non_string_selectors_are_refused(self):
         import copy
+
         import bin.dashboards as dash
 
         # Check both boundaries: even an identically persisted invalid authored selector is refused.
@@ -2911,6 +2921,7 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
 
     def test_authored_layout_placement_cannot_disappear_on_read_back(self):
         import copy
+
         import bin.dashboards as dash
 
         spec = self._spec()
@@ -2921,6 +2932,7 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
 
     def test_a_persisted_panel_id_change_is_refused(self):
         import copy
+
         import bin.dashboards as dash
 
         spec = self._spec()
@@ -2931,9 +2943,10 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
 
     def test_business_charts_executable_options_round_trip_exactly(self):
         import copy
+
         import bin.dashboards as dash
 
-        panel = build._panel(  # noqa: SLF001
+        panel = build._panel(
             "chart",
             "",
             [],
@@ -2957,9 +2970,10 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
 
     def test_third_party_nested_options_cannot_be_silently_dropped(self):
         import copy
+
         import bin.dashboards as dash
 
-        panel = build._panel(  # noqa: SLF001
+        panel = build._panel(
             "table",
             "",
             [],
@@ -2985,9 +2999,10 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
             dash.verify_persisted("uid", spec, saved)
 
     def test_publish_reads_back_and_verifies_before_reporting_success(self):
-        from unittest import mock
-        import bin.dashboards as dash
         import copy
+        from unittest import mock
+
+        import bin.dashboards as dash
 
         for contract in ("ordinary", "metadata"):
             with self.subTest(contract=contract):
@@ -2997,7 +3012,7 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
                 calls = []
                 saved = copy.deepcopy(self._resource("uid", spec))
 
-                def fake_api(method, path, token, body=None):
+                def fake_api(method, path, token, body=None, *, calls=calls, saved=saved):
                     calls.append((method, path, body))
                     if method == "GET" and len([c for c in calls if c[0] == "GET"]) == 1:
                         return 404, {}
@@ -3376,14 +3391,15 @@ class RecentDashboardPresentationContractsTest(unittest.TestCase):
                 for child in value:
                     yield from expressions(child)
 
-        expressions = list(expressions(self.maturity))
-        self.assertTrue(expressions)
-        for expression in expressions:
+        observed = list(expressions(self.maturity))
+        self.assertTrue(observed)
+        for expression in observed:
             with self.subTest(expression=expression):
                 self.assertIn(f'version="{RUBRIC_VERSION}"', expression)
 
     def test_fleet_detail_tables_use_fixture_derived_columns_on_the_collectors_tab(self):
         from unittest import mock
+
         from collector.dashboards import build as dashboard_build
 
         real_read_view = dashboard_build.read_view
@@ -3422,6 +3438,7 @@ class RecentDashboardPresentationContractsTest(unittest.TestCase):
     def test_fleet_detail_schemas_match_compose_fixture(self):
         import json
         import pathlib
+
         from collector.coverage import Coverage
         from collector.dashboards import build as dashboard_build
         from collector.emit import hydrate
@@ -3569,7 +3586,7 @@ class RecentDashboardPresentationContractsTest(unittest.TestCase):
 class CoverageOutcomeValueTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        import bin.dashboards as dashboards
+        from bin import dashboards
 
         cls.dash = dashboards
         cls.elements = dashboards.d_coverage("infinity-uid")[3]
@@ -3628,6 +3645,7 @@ def dashboard_coverage_inventory():
     """
     import json
     import pathlib
+
     from bin import dashboards, make_local_views
     from collector.emit import budget, hydrate
 
@@ -3809,7 +3827,7 @@ class EveryPublishedViewIsRenderedSomewhereTest(unittest.TestCase):
     would need updating by the same change that forgets the panel.
     """
 
-    EXEMPT = set()
+    EXEMPT: ClassVar = set()
 
     @classmethod
     def setUpClass(cls):
@@ -3938,7 +3956,7 @@ class EveryEmittedMetricIsRenderedOrAlertedTest(unittest.TestCase):
     """
 
     #: Declared but deliberately never emitted, so there is nothing to render. Each entry needs a reason.
-    NEVER_EMITTED = {
+    NEVER_EMITTED: ClassVar = {
         # Superseded by gcinsight_dashboards_estate_public (Pillar J). Pillar E cannot see
         # publicDashboardUid, and a 0 from it would read as compliant.
         "gcinsight_risk_public_dashboards_total",
@@ -3948,6 +3966,7 @@ class EveryEmittedMetricIsRenderedOrAlertedTest(unittest.TestCase):
     def setUpClass(cls):
         import json
         import pathlib
+
         import bin.dashboards as dash
 
         blobs = [json.dumps(dash.assemble(name, "infinity-uid")[1]) for name in dash.BUILDERS]
@@ -4008,13 +4027,14 @@ class LabellingDashboardTest(unittest.TestCase):
     def test_score_context_is_selected_on_every_score_tab(self):
         import copy
         import json
+
         import bin.dashboards as dash
         from tests.test_dashboard_coverage import consumers
 
         document = dash.assemble("labelling", "infinity-offline")[1]
 
         def assert_context(doc):
-            fields, expressions, tabs = consumers({"labelling": doc})
+            fields, expressions, _tabs = consumers({"labelling": doc})
             score_tabs = {
                 tab for tab, _panel, expr in expressions if "gcinsight_labelling_score" in expr
             }
@@ -4077,7 +4097,7 @@ class EnumDebtDispositionTest(unittest.TestCase):
         from tests.test_dashboard_coverage import consumers
 
         doc = dashboards.assemble("value", "infinity-uid")[1]
-        _fields, expressions, tabs = consumers({"value": doc})
+        _fields, _expressions, tabs = consumers({"value": doc})
         for kind in self.KINDS:
             key = f"t_bench_{kind}"
             with self.subTest(kind=kind):
@@ -4110,7 +4130,7 @@ class EnumDebtDispositionTest(unittest.TestCase):
             self.assertIn(contract, text)
 
     def test_matched_names_and_t4_completion_have_meaningful_placement(self):
-        from bin import dashboards, alerts
+        from bin import alerts, dashboards
         from tests.test_dashboard_coverage import consumers
 
         doc = dashboards.assemble("coverage", "infinity-uid")[1]

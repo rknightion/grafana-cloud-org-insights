@@ -2,7 +2,7 @@
 
 Every S3, SSM and CloudWatch Logs call in the runtime goes through this module, so `import boto3`
 appears exactly once in the tree and the rest of the code sees typed outcomes rather than provider
-prose. The image installs boto3 from the hash-pinned `requirements.txt`; there is no AWS CLI.
+prose. The image installs boto3 with hash verification from `uv.lock`; there is no AWS CLI.
 
 ## Why a boundary at all
 
@@ -38,9 +38,10 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 import boto3
 from botocore.config import Config
@@ -355,7 +356,7 @@ def list_prefix(
             request["ContinuationToken"] = token
         page = _run_bounded(
             "ListObjectsV2",
-            lambda: _invoke("ListObjectsV2", client.list_objects_v2, request),
+            lambda request=request: _invoke("ListObjectsV2", client.list_objects_v2, request),
             deadline,
         )
         for item in page.get("Contents") or []:
@@ -391,7 +392,9 @@ def get_parameters_by_path(
             request["NextToken"] = token
         page = _run_bounded(
             "GetParametersByPath",
-            lambda: _invoke("GetParametersByPath", client.get_parameters_by_path, request),
+            lambda request=request: _invoke(
+                "GetParametersByPath", client.get_parameters_by_path, request
+            ),
             deadline,
         )
         parameters.extend(page.get("Parameters") or [])
