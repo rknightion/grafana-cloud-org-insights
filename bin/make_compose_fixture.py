@@ -44,8 +44,11 @@ def output_path(raw: str) -> pathlib.Path:
 
 def fetch(tier: str) -> dict:
     uri = f"s3://{s3emit.BUCKET}/scans/{tier}/latest.json"
-    proc = subprocess.run(["aws", "s3", "cp", uri, "-", "--region", s3emit.REGION,
-                           "--only-show-errors"], capture_output=True, text=True)
+    proc = subprocess.run(
+        ["aws", "s3", "cp", uri, "-", "--region", s3emit.REGION, "--only-show-errors"],
+        capture_output=True,
+        text=True,
+    )
     if proc.returncode != 0:
         raise SystemExit(f"cannot read {uri}: {proc.stderr.strip()}")
     return json.loads(proc.stdout)
@@ -76,8 +79,11 @@ def add_synthetic_faro() -> int:
     original = COMMITTED_FIXTURE.read_text()
     payload = json.loads(original)
     projection = {
-        str(stack["slug"]): {"available": True, "app_count": index % 3,
-                             "app_types": {"web": index % 3, "mobile": 0, "unknown": 0}}
+        str(stack["slug"]): {
+            "available": True,
+            "app_count": index % 3,
+            "app_types": {"web": index % 3, "mobile": 0, "unknown": 0},
+        }
         for index, stack in enumerate(s for s in payload["stacks"] if s.get("status") != "paused")
     }
     if "faro_apps" in payload:
@@ -215,33 +221,66 @@ def add_synthetic_label_scores() -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--stacks", type=int, default=40)
-    ap.add_argument("--synthetic-reports", action="store_true",
-                    help="add only synthetic minimized report counts, offline")
-    ap.add_argument("--synthetic-pdc", action="store_true",
-                    help="add only synthetic minimized PDC policy counts, offline")
-    ap.add_argument("--synthetic-cloud", action="store_true",
-                    help="add only synthetic minimized AWS account counts, offline")
-    ap.add_argument("--synthetic-ml", action="store_true",
-                    help="add only synthetic minimized ML counts, offline")
-    ap.add_argument("--synthetic-faro", action="store_true",
-                    help="add only synthetic minimized Faro counts, offline")
-    ap.add_argument("--synthetic-irm", action="store_true",
-                    help="add only synthetic minimized IRM counts to the committed fixture, offline")
-    ap.add_argument("--synthetic-label-scores", action="store_true",
-                    help="add only synthetic labelling envelopes with differing scores, offline")
-    ap.add_argument("--output",
-                    help="export path outside the committed synthetic fixture")
+    ap.add_argument(
+        "--synthetic-reports",
+        action="store_true",
+        help="add only synthetic minimized report counts, offline",
+    )
+    ap.add_argument(
+        "--synthetic-pdc",
+        action="store_true",
+        help="add only synthetic minimized PDC policy counts, offline",
+    )
+    ap.add_argument(
+        "--synthetic-cloud",
+        action="store_true",
+        help="add only synthetic minimized AWS account counts, offline",
+    )
+    ap.add_argument(
+        "--synthetic-ml",
+        action="store_true",
+        help="add only synthetic minimized ML counts, offline",
+    )
+    ap.add_argument(
+        "--synthetic-faro",
+        action="store_true",
+        help="add only synthetic minimized Faro counts, offline",
+    )
+    ap.add_argument(
+        "--synthetic-irm",
+        action="store_true",
+        help="add only synthetic minimized IRM counts to the committed fixture, offline",
+    )
+    ap.add_argument(
+        "--synthetic-label-scores",
+        action="store_true",
+        help="add only synthetic labelling envelopes with differing scores, offline",
+    )
+    ap.add_argument("--output", help="export path outside the committed synthetic fixture")
     args = ap.parse_args(argv)
     if args.synthetic_label_scores:
         if args.output:
             ap.error("--synthetic-label-scores cannot be combined with --output")
         return add_synthetic_label_scores()
     if args.synthetic_reports:
-        if args.output or args.synthetic_pdc or args.synthetic_cloud or args.synthetic_ml or args.synthetic_faro or args.synthetic_irm:
+        if (
+            args.output
+            or args.synthetic_pdc
+            or args.synthetic_cloud
+            or args.synthetic_ml
+            or args.synthetic_faro
+            or args.synthetic_irm
+        ):
             ap.error("--synthetic-reports cannot be combined with other export modes")
         return add_synthetic_reports()
     if args.synthetic_pdc:
-        if args.output or args.synthetic_cloud or args.synthetic_ml or args.synthetic_faro or args.synthetic_irm:
+        if (
+            args.output
+            or args.synthetic_cloud
+            or args.synthetic_ml
+            or args.synthetic_faro
+            or args.synthetic_irm
+        ):
             ap.error("--synthetic-pdc cannot be combined with other export modes")
         return add_synthetic_pdc()
     if args.synthetic_cloud:
@@ -294,10 +333,11 @@ def main(argv: list[str] | None = None) -> int:
     # Only stacks present in BOTH optional maps can demonstrate a dependency on either, so the sample
     # comes from the intersection first, topped up with the rest to keep the inventory-only pillars
     # exercised over a mixed population.
-    both = [s for s in t3["data"]["stacks"]
-            if str(s["slug"]) in dataplane and str(s["slug"]) in detail]
+    both = [
+        s for s in t3["data"]["stacks"] if str(s["slug"]) in dataplane and str(s["slug"]) in detail
+    ]
     rest = [s for s in t3["data"]["stacks"] if s not in both]
-    stacks = (both[: args.stacks] + rest[: max(0, args.stacks // 4)])
+    stacks = both[: args.stacks] + rest[: max(0, args.stacks // 4)]
     slugs = {str(s["slug"]) for s in stacks}
 
     payload = {
@@ -309,12 +349,8 @@ def main(argv: list[str] | None = None) -> int:
         "stack_detail": {k: v for k, v in detail.items() if k in slugs},
         "assistant": {k: v for k, v in assistant.items() if k in slugs},
         "insights": {k: v for k, v in insights.items() if k in slugs},
-        "dashboard_inventory": {
-            k: v for k, v in dashboard_inventory.items() if k in slugs
-        },
-        "datasource_query_cost": {
-            k: v for k, v in datasource_query_cost.items() if k in slugs
-        },
+        "dashboard_inventory": {k: v for k, v in dashboard_inventory.items() if k in slugs},
+        "datasource_query_cost": {k: v for k, v in datasource_query_cost.items() if k in slugs},
         "loki_config": {k: v for k, v in loki_config.items() if k in slugs},
         "fleet": {k: v for k, v in fleet.items() if k in slugs},
         "org_members": org_members,
@@ -323,22 +359,32 @@ def main(argv: list[str] | None = None) -> int:
     }
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, indent=1, default=str))
-    print(f"wrote {out}  -  {len(stacks)} stacks, {len(payload['dataplane'])} dataplane, "
-          f"{len(payload['stack_detail'])} detail, {len(payload['assistant'])} assistant, "
-          f"{len(payload['insights'])} insights, "
-          f"{len(payload['dashboard_inventory'])} dashboard inventories, "
-          f"{len(payload['datasource_query_cost'])} datasource-cost records, "
-          f"{len(payload['org_members'].get('members', []))} org members, "
-          f"{len(payload['access_policies'])} policies")
+    print(
+        f"wrote {out}  -  {len(stacks)} stacks, {len(payload['dataplane'])} dataplane, "
+        f"{len(payload['stack_detail'])} detail, {len(payload['assistant'])} assistant, "
+        f"{len(payload['insights'])} insights, "
+        f"{len(payload['dashboard_inventory'])} dashboard inventories, "
+        f"{len(payload['datasource_query_cost'])} datasource-cost records, "
+        f"{len(payload['org_members'].get('members', []))} org members, "
+        f"{len(payload['access_policies'])} policies"
+    )
     if not payload["org_members"]:
-        print("WARNING: no `org_members` payload in scans/t1/latest.json  -  the org-membership "
-              "dependency cannot be re-derived from this fixture", file=sys.stderr)
+        print(
+            "WARNING: no `org_members` payload in scans/t1/latest.json  -  the org-membership "
+            "dependency cannot be re-derived from this fixture",
+            file=sys.stderr,
+        )
     if not payload["insights"]:
-        print("WARNING: no `insights` payload in scans/t2/latest.json  -  the Pillar J dependency in "
-              "VIEW_INPUTS cannot be re-derived from this fixture", file=sys.stderr)
+        print(
+            "WARNING: no `insights` payload in scans/t2/latest.json  -  the Pillar J dependency in "
+            "VIEW_INPUTS cannot be re-derived from this fixture",
+            file=sys.stderr,
+        )
     if not payload["assistant"]:
-        print("WARNING: no `assistant` payload in scans/t2/latest.json  -  the Pillar I dependency in "
-              "hydrate.VIEW_INPUTS will NOT be guarded by the derivation test. Run a full T2 first.")
+        print(
+            "WARNING: no `assistant` payload in scans/t2/latest.json  -  the Pillar I dependency in "
+            "hydrate.VIEW_INPUTS will NOT be guarded by the derivation test. Run a full T2 first."
+        )
     return 0
 
 

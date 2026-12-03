@@ -31,7 +31,9 @@ def fixture(revision: str | None = None) -> dict:
     if revision is None:
         revision = subprocess.run(
             ["git", "-C", str(ROOT), "rev-parse", "HEAD"],
-            check=True, text=True, stdout=subprocess.PIPE,
+            check=True,
+            text=True,
+            stdout=subprocess.PIPE,
         ).stdout.strip()
     runtime = {
         kind: {name: f"value-{kind}-{index}" for index, name in enumerate(names)}
@@ -49,9 +51,9 @@ def fixture(revision: str | None = None) -> dict:
     runtime["scan"].update(identity.ADDITIVE_SCAN_DEFAULTS)
     runtime["scan"]["GCINSIGHT_DASHBOARD_DETAIL_ENABLED"] = "0"
     runtime["scan"]["GCINSIGHT_EXPECTED_RETENTION_POLICY"] = "[]"
-    runtime["scan"]["GCINSIGHT_COVERAGE_SCORE_WEIGHTS"] = json.dumps({
-        key: 1 for key in ("metrics", "logs", "traces", "profiles", "dashboard", "alert", "slo")
-    })
+    runtime["scan"]["GCINSIGHT_COVERAGE_SCORE_WEIGHTS"] = json.dumps(
+        {key: 1 for key in ("metrics", "logs", "traces", "profiles", "dashboard", "alert", "slo")}
+    )
     body = {
         "schema_version": 1,
         "generic_source": {
@@ -117,7 +119,9 @@ class ManifestValidationTest(unittest.TestCase):
         body = fixture()
         for name in identity.LABEL_INVENTORY_DEFAULTS:
             body["runtime"]["scan"].pop(name)
-        body["overlay_digest"], body["runtime_projection_digests"] = consumer_manifest.calculated_digests(body)
+        body["overlay_digest"], body["runtime_projection_digests"] = (
+            consumer_manifest.calculated_digests(body)
+        )
         consumer_manifest.validate(body)
         old = body["runtime_projection_digests"]["scan"]
         upgraded = consumer_manifest.regenerate(body)
@@ -140,9 +144,12 @@ class ManifestValidationTest(unittest.TestCase):
         body["runtime"]["scan"]["GCINSIGHT_LABEL_INVENTORY_TUNABLES"] = '{ "coverage_floor":1 }'
         two = consumer_manifest.regenerate(body)
         self.assertEqual(one["runtime_projection_digests"], two["runtime_projection_digests"])
-        for name, value in (("TUNABLES", '{"coverage_floor":0.7}'),
-                            ("STATIC_NAMES", '["invalid value"]'),
-                            ("BUDGET_SECONDS", "900.0"), ("ENABLED", "true")):
+        for name, value in (
+            ("TUNABLES", '{"coverage_floor":0.7}'),
+            ("STATIC_NAMES", '["invalid value"]'),
+            ("BUDGET_SECONDS", "900.0"),
+            ("ENABLED", "true"),
+        ):
             bad = fixture()
             bad["runtime"]["scan"]["GCINSIGHT_LABEL_INVENTORY_" + name] = value
             with self.assertRaises(consumer_manifest.ManifestError):
@@ -233,7 +240,8 @@ class RenderedEnvironmentParityTest(unittest.TestCase):
     def test_a_retention_policy_in_either_key_order_matches_the_rendered_environment(self):
         body = fixture()
         body["runtime"]["scan"]["GCINSIGHT_EXPECTED_RETENTION_POLICY"] = (
-            '[{"selector": "{kind=\\"auditing\\"}", "minimum_period": "120d"}]')
+            '[{"selector": "{kind=\\"auditing\\"}", "minimum_period": "120d"}]'
+        )
         weights = json.loads(body["runtime"]["scan"]["GCINSIGHT_COVERAGE_SCORE_WEIGHTS"])
         weights.update(metrics=1.0, logs=2)
         body["runtime"]["scan"]["GCINSIGHT_COVERAGE_SCORE_WEIGHTS"] = json.dumps(weights)
@@ -241,29 +249,40 @@ class RenderedEnvironmentParityTest(unittest.TestCase):
         rendered = dict(body["runtime"]["scan"])
         # Exactly what `jsonencode(jsondecode(value))` emits for these two values.
         rendered["GCINSIGHT_EXPECTED_RETENTION_POLICY"] = (
-            '[{"minimum_period":"120d","selector":"{kind=\\"auditing\\"}"}]')
+            '[{"minimum_period":"120d","selector":"{kind=\\"auditing\\"}"}]'
+        )
         rendered["GCINSIGHT_COVERAGE_SCORE_WEIGHTS"] = (
             '{"alert":1,"dashboard":1,"logs":2,"metrics":1,"profiles":1,"slo":1,"traces":1}'
         )
-        self.assertEqual(body["runtime_projection_digests"]["scan"],
-                         identity.projection_digest("scan", rendered))
+        self.assertEqual(
+            body["runtime_projection_digests"]["scan"], identity.projection_digest("scan", rendered)
+        )
 
 
 class TerraformVariableTypeParityTest(unittest.TestCase):
     def test_coerced_or_lossy_json_is_rejected_before_digesting(self):
         weights = json.loads(fixture()["runtime"]["scan"]["GCINSIGHT_COVERAGE_SCORE_WEIGHTS"])
         cases = [
-            ("GCINSIGHT_EXPECTED_RETENTION_POLICY", '[{"selector":"{}","minimum_period":"24h","extra":1}]'),
+            (
+                "GCINSIGHT_EXPECTED_RETENTION_POLICY",
+                '[{"selector":"{}","minimum_period":"24h","extra":1}]',
+            ),
             ("GCINSIGHT_EXPECTED_RETENTION_POLICY", '[{"selector":2,"minimum_period":"24h"}]'),
             ("GCINSIGHT_EXPECTED_RETENTION_POLICY", '[{"selector":"{}"}]'),
-            ("GCINSIGHT_EXPECTED_RETENTION_POLICY", '{}'),
-            ("GCINSIGHT_EXPECTED_RETENTION_POLICY", 'not-json'),
+            ("GCINSIGHT_EXPECTED_RETENTION_POLICY", "{}"),
+            ("GCINSIGHT_EXPECTED_RETENTION_POLICY", "not-json"),
             ("GCINSIGHT_COVERAGE_SCORE_WEIGHTS", json.dumps(dict(weights, metrics="2"))),
             ("GCINSIGHT_COVERAGE_SCORE_WEIGHTS", json.dumps(dict(weights, metrics=True))),
             ("GCINSIGHT_COVERAGE_SCORE_WEIGHTS", json.dumps(dict(weights, extra=1))),
-            ("GCINSIGHT_COVERAGE_SCORE_WEIGHTS", '{}'),
-            ("GCINSIGHT_COVERAGE_SCORE_WEIGHTS", json.dumps(weights).replace('"metrics": 1', '"metrics": 1e100')),
-            ("GCINSIGHT_COVERAGE_SCORE_WEIGHTS", json.dumps(weights).replace('"metrics": 1', '"metrics": 1e-1000')),
+            ("GCINSIGHT_COVERAGE_SCORE_WEIGHTS", "{}"),
+            (
+                "GCINSIGHT_COVERAGE_SCORE_WEIGHTS",
+                json.dumps(weights).replace('"metrics": 1', '"metrics": 1e100'),
+            ),
+            (
+                "GCINSIGHT_COVERAGE_SCORE_WEIGHTS",
+                json.dumps(weights).replace('"metrics": 1', '"metrics": 1e-1000'),
+            ),
             ("GCINSIGHT_COVERAGE_SCORE_WEIGHTS", json.dumps(dict(weights, metrics=float("nan")))),
         ]
         for env, raw in cases:
@@ -288,9 +307,7 @@ class TerraformVariableTypeParityTest(unittest.TestCase):
             original = path.read_bytes()
             for command in ("regenerate", "check"):
                 with contextlib.redirect_stderr(io.StringIO()):
-                    self.assertEqual(consumer_manifest.main([
-                        command, "--manifest", str(path)
-                    ]), 2)
+                    self.assertEqual(consumer_manifest.main([command, "--manifest", str(path)]), 2)
                 self.assertEqual(path.read_bytes(), original)
 
     def test_real_module_types_and_env_expressions_round_trip_offline(self):
@@ -300,10 +317,18 @@ class TerraformVariableTypeParityTest(unittest.TestCase):
         retention = [{"selector": '{kind="auditing"}', "minimum_period": "24h"}]
         cases = [
             ([], dict(weights, metrics=1.0, logs=2), [], dict(weights, metrics=1.0, logs=2)),
-            (retention, dict(weights, metrics=0.125, logs=2),
-             retention, dict(weights, metrics=0.125, logs=2)),
-            ([], dict(weights, metrics=9007199254740993),
-             [], dict(weights, metrics=9007199254740993)),
+            (
+                retention,
+                dict(weights, metrics=0.125, logs=2),
+                retention,
+                dict(weights, metrics=0.125, logs=2),
+            ),
+            (
+                [],
+                dict(weights, metrics=9007199254740993),
+                [],
+                dict(weights, metrics=9007199254740993),
+            ),
             # Coercible input is rejected, but its explicitly corrected manifest hashes exactly as
             # the module renders the original input (extra attributes removed, strings converted).
             (retention, weights, [dict(retention[0], extra="discarded")], weights),
@@ -321,33 +346,57 @@ class TerraformVariableTypeParityTest(unittest.TestCase):
                 body = consumer_manifest.regenerate(body)
                 if (retention, scores) != (tofu_retention, tofu_scores):
                     rejected = fixture()
-                    rejected["runtime"]["scan"].update({
-                        "GCINSIGHT_EXPECTED_RETENTION_POLICY": json.dumps(tofu_retention),
-                        "GCINSIGHT_COVERAGE_SCORE_WEIGHTS": json.dumps(tofu_scores),
-                    })
+                    rejected["runtime"]["scan"].update(
+                        {
+                            "GCINSIGHT_EXPECTED_RETENTION_POLICY": json.dumps(tofu_retention),
+                            "GCINSIGHT_COVERAGE_SCORE_WEIGHTS": json.dumps(tofu_scores),
+                        }
+                    )
                     with self.assertRaises(consumer_manifest.ManifestError):
                         consumer_manifest.regenerate(rejected)
-                (temp / "contract.auto.tfvars.json").write_text(json.dumps({
-                    "name_prefix": "example-insights", "grafana_org_id": "123456",
-                    "write_stack_slug": "example", "mimir_write_url": "https://example.invalid",
-                    "mimir_tenant": "1", "loki_write_url": "https://example.invalid",
-                    "loki_tenant": "1", "subnet_ids": ["subnet-example"],
-                    "expected_retention_policy": tofu_retention, "coverage_score_weights": tofu_scores,
-                }))
-                expressions = {env: inputs[env][1] for env in (
-                    "GCINSIGHT_EXPECTED_RETENTION_POLICY", "GCINSIGHT_COVERAGE_SCORE_WEIGHTS"
-                )}
-                expression = "jsonencode({" + ",".join(
-                    f'{env} = {expr}' for env, expr in expressions.items()
-                ) + "})"
+                (temp / "contract.auto.tfvars.json").write_text(
+                    json.dumps(
+                        {
+                            "name_prefix": "example-insights",
+                            "grafana_org_id": "123456",
+                            "write_stack_slug": "example",
+                            "mimir_write_url": "https://example.invalid",
+                            "mimir_tenant": "1",
+                            "loki_write_url": "https://example.invalid",
+                            "loki_tenant": "1",
+                            "subnet_ids": ["subnet-example"],
+                            "expected_retention_policy": tofu_retention,
+                            "coverage_score_weights": tofu_scores,
+                        }
+                    )
+                )
+                expressions = {
+                    env: inputs[env][1]
+                    for env in (
+                        "GCINSIGHT_EXPECTED_RETENTION_POLICY",
+                        "GCINSIGHT_COVERAGE_SCORE_WEIGHTS",
+                    )
+                }
+                expression = (
+                    "jsonencode({"
+                    + ",".join(f"{env} = {expr}" for env, expr in expressions.items())
+                    + "})"
+                )
                 result = subprocess.run(
-                    ["tofu", "console", "-no-color"], cwd=temp, input=expression + "\n",
-                    text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+                    ["tofu", "console", "-no-color"],
+                    cwd=temp,
+                    input=expression + "\n",
+                    text=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    timeout=30,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 rendered = dict(scan, **json.loads(json.loads(result.stdout)))
-                self.assertEqual(body["runtime_projection_digests"]["scan"],
-                                 identity.projection_digest("scan", rendered))
+                self.assertEqual(
+                    body["runtime_projection_digests"]["scan"],
+                    identity.projection_digest("scan", rendered),
+                )
 
 
 CONSUMER_TF = """
@@ -375,9 +424,13 @@ class TerraformWiringPreflightTest(unittest.TestCase):
         return body
 
     def _gaps(self, body, extra=""):
-        return [gap for gap in consumer_manifest.terraform_wiring_gaps(
-            body, CONSUMER_TF % extra, self.MODULE)
-            if "FLEET_DEFAULT" in gap or "COVERAGE" in gap or "DASHBOARD_DETAIL" in gap]
+        return [
+            gap
+            for gap in consumer_manifest.terraform_wiring_gaps(
+                body, CONSUMER_TF % extra, self.MODULE
+            )
+            if "FLEET_DEFAULT" in gap or "COVERAGE" in gap or "DASHBOARD_DETAIL" in gap
+        ]
 
     def test_an_unwired_non_default_value_is_caught(self):
         body = self._manifest(GCINSIGHT_DASHBOARD_DETAIL_ENABLED="1")
@@ -400,20 +453,28 @@ class TerraformWiringPreflightTest(unittest.TestCase):
         for kind, names in (("scan", identity.SCAN_ENV), ("provisioner", identity.PROVISIONER_ENV)):
             with self.subTest(kind=kind):
                 unchecked = set(names) - set(inputs[kind])
-                self.assertEqual(unchecked, set(consumer_manifest.UNCHECKED_PROJECTED_ENV) & set(names))
+                self.assertEqual(
+                    unchecked, set(consumer_manifest.UNCHECKED_PROJECTED_ENV) & set(names)
+                )
 
     def test_a_comment_or_identifier_mentioning_module_does_not_move_the_block(self):
         body = self._manifest(GCINSIGHT_DASHBOARD_DETAIL_ENABLED="1")
         wired = 'dashboard_detail_enabled = local.scan.GCINSIGHT_DASHBOARD_DETAIL_ENABLED == "1"'
         text = (CONSUMER_TF % wired).replace(
-            "  source =", "  count = var.robknight_module_enabled ? 1 : 0\n  # this module is pinned\n  source =")
-        gaps = [g for g in consumer_manifest.terraform_wiring_gaps(body, text, self.MODULE)
-                if "DASHBOARD_DETAIL" in g or "COVERAGE" in g]
+            "  source =",
+            "  count = var.robknight_module_enabled ? 1 : 0\n  # this module is pinned\n  source =",
+        )
+        gaps = [
+            g
+            for g in consumer_manifest.terraform_wiring_gaps(body, text, self.MODULE)
+            if "DASHBOARD_DETAIL" in g or "COVERAGE" in g
+        ]
         self.assertEqual(gaps, [])
 
     def test_gaps_name_keys_and_never_values(self):
-        body = self._manifest(GCINSIGHT_DASHBOARD_DETAIL_ENABLED="1",
-                              GCINSIGHT_OPT_OUT="customer-stack-secret")
+        body = self._manifest(
+            GCINSIGHT_DASHBOARD_DETAIL_ENABLED="1", GCINSIGHT_OPT_OUT="customer-stack-secret"
+        )
         gaps = consumer_manifest.terraform_wiring_gaps(body, CONSUMER_TF % "", self.MODULE)
         self.assertTrue(any("GCINSIGHT_OPT_OUT" in gap for gap in gaps))
         self.assertNotIn("customer-stack-secret", " ".join(gaps))
@@ -433,17 +494,24 @@ class DefaultOmissionTest(unittest.TestCase):
         # manifest-full.json was written by this tool at 7ba5172, before default omission existed.
         body = committed("full")
         consumer_manifest.validate(body)
-        self.assertEqual(consumer_manifest.calculated_digests(body),
-                         (body["overlay_digest"], body["runtime_projection_digests"]))
+        self.assertEqual(
+            consumer_manifest.calculated_digests(body),
+            (body["overlay_digest"], body["runtime_projection_digests"]),
+        )
         self.assertEqual(consumer_manifest.effective(body), body)
 
     def test_pruning_changes_no_digest_and_renders_the_same_environment(self):
-        for name, body in (("full", committed("full")), ("distinct", committed("distinct")),
-                           ("unit", fixture())):
+        for name, body in (
+            ("full", committed("full")),
+            ("distinct", committed("distinct")),
+            ("unit", fixture()),
+        ):
             with self.subTest(manifest=name):
                 pruned = consumer_manifest.regenerate(body, prune_defaults=True)
                 consumer_manifest.validate(pruned)
-                self.assertEqual(pruned["runtime_projection_digests"], body["runtime_projection_digests"])
+                self.assertEqual(
+                    pruned["runtime_projection_digests"], body["runtime_projection_digests"]
+                )
                 self.assertEqual(pruned["overlay_digest"], body["overlay_digest"])
                 self.assertEqual(consumer_manifest.effective(pruned), body)
                 with tempfile.TemporaryDirectory() as temp:
@@ -453,16 +521,22 @@ class DefaultOmissionTest(unittest.TestCase):
                         consumer_manifest.write_json(path, value)
                         out = io.StringIO()
                         with contextlib.redirect_stdout(out):
-                            consumer_manifest.command_env(argparse.Namespace(manifest=path, kind="scan"))
+                            consumer_manifest.command_env(
+                                argparse.Namespace(manifest=path, kind="scan")
+                            )
                         lines[label] = sorted(out.getvalue().splitlines())
                     self.assertEqual(lines["pruned"], lines["full"])
-        self.assertLess(consumer_manifest._key_count(committed("pruned")),
-                        consumer_manifest._key_count(committed("full")))
+        self.assertLess(
+            consumer_manifest._key_count(committed("pruned")),
+            consumer_manifest._key_count(committed("full")),
+        )
 
     def test_the_committed_pruned_fixture_is_the_pruned_full_fixture(self):
         # The tofu equivalence test renders this file; it must be exactly what the tool produces.
-        self.assertEqual(consumer_manifest.regenerate(committed("full"), prune_defaults=True),
-                         committed("pruned"))
+        self.assertEqual(
+            consumer_manifest.regenerate(committed("full"), prune_defaults=True),
+            committed("pruned"),
+        )
 
     def test_prune_cli_is_idempotent(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -471,14 +545,20 @@ class DefaultOmissionTest(unittest.TestCase):
             outputs = []
             for _ in range(2):
                 with contextlib.redirect_stdout(io.StringIO()):
-                    self.assertEqual(consumer_manifest.main(
-                        ["regenerate", "--manifest", str(path), "--prune-defaults"]), 0)
+                    self.assertEqual(
+                        consumer_manifest.main(
+                            ["regenerate", "--manifest", str(path), "--prune-defaults"]
+                        ),
+                        0,
+                    )
                 outputs.append(path.read_bytes())
             self.assertEqual(outputs[0], outputs[1])
             self.assertNotEqual(outputs[0], consumer_manifest.json_text(committed("full")).encode())
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(consumer_manifest.main(["regenerate", "--manifest", str(path)]), 0)
-            self.assertEqual(path.read_bytes(), outputs[0], "plain regenerate must not refill a pruned manifest")
+            self.assertEqual(
+                path.read_bytes(), outputs[0], "plain regenerate must not refill a pruned manifest"
+            )
 
     def test_what_pruning_must_keep(self):
         pruned = committed("pruned")
@@ -488,30 +568,49 @@ class DefaultOmissionTest(unittest.TestCase):
         body["runtime"]["scan"]["GCINSIGHT_LABEL_INVENTORY_ENABLED"] = "0"
         body = consumer_manifest.regenerate(body)
         label = consumer_manifest.regenerate(body, prune_defaults=True)["runtime"]["scan"]
-        self.assertEqual([name for name in identity.LABEL_INVENTORY_DEFAULTS if name in label],
-                         ["GCINSIGHT_LABEL_INVENTORY_ENABLED"])
+        self.assertEqual(
+            [name for name in identity.LABEL_INVENTORY_DEFAULTS if name in label],
+            ["GCINSIGHT_LABEL_INVENTORY_ENABLED"],
+        )
         # Keys without a module default, and non-default values, always stay.
-        for name in ("GCINSIGHT_ORG_ID", "GCINSIGHT_MIMIR_URL", "GCINSIGHT_S3_BUCKET", "GCINSIGHT_OPT_OUT",
-                     "GCINSIGHT_COVERAGE_SCORE_WEIGHTS"):
+        for name in (
+            "GCINSIGHT_ORG_ID",
+            "GCINSIGHT_MIMIR_URL",
+            "GCINSIGHT_S3_BUCKET",
+            "GCINSIGHT_OPT_OUT",
+            "GCINSIGHT_COVERAGE_SCORE_WEIGHTS",
+        ):
             self.assertIn(name, scan)
         self.assertIn("name_prefix", aws)
         self.assertIn("t2_schedule", aws)
         self.assertNotIn("t1_schedule", aws)
         # An adopted resource keeps its explicit name even when it equals the derived default.
         adopted = committed("full")
-        adopted["aws"].update(create_secret=False, secret_name=adopted["aws"]["name_prefix"] + "/tokens")
+        adopted["aws"].update(
+            create_secret=False, secret_name=adopted["aws"]["name_prefix"] + "/tokens"
+        )
         adopted = consumer_manifest.regenerate(adopted)
-        self.assertIn("secret_name", consumer_manifest.regenerate(adopted, prune_defaults=True)["aws"])
+        self.assertIn(
+            "secret_name", consumer_manifest.regenerate(adopted, prune_defaults=True)["aws"]
+        )
 
     def test_container_insights_policy_preserves_legacy_and_binds_enabled(self):
         for name in ("full", "pruned"):
             old = committed(name)
-            explicit = consumer_manifest.regenerate(dict(old, aws=dict(old["aws"], container_insights_enabled=False)))
+            explicit = consumer_manifest.regenerate(
+                dict(old, aws=dict(old["aws"], container_insights_enabled=False))
+            )
             self.assertEqual(explicit["overlay_digest"], old["overlay_digest"])
-            self.assertEqual(explicit["runtime_projection_digests"], old["runtime_projection_digests"])
-            enabled = consumer_manifest.regenerate(dict(old, aws=dict(old["aws"], container_insights_enabled=True)))
+            self.assertEqual(
+                explicit["runtime_projection_digests"], old["runtime_projection_digests"]
+            )
+            enabled = consumer_manifest.regenerate(
+                dict(old, aws=dict(old["aws"], container_insights_enabled=True))
+            )
             self.assertNotEqual(enabled["overlay_digest"], old["overlay_digest"])
-            self.assertEqual(enabled["runtime_projection_digests"], old["runtime_projection_digests"])
+            self.assertEqual(
+                enabled["runtime_projection_digests"], old["runtime_projection_digests"]
+            )
             bad = dict(old, aws=dict(old["aws"], container_insights_enabled="true"))
             with self.assertRaises(consumer_manifest.ManifestError):
                 consumer_manifest.regenerate(bad)
@@ -519,7 +618,9 @@ class DefaultOmissionTest(unittest.TestCase):
     def test_omitting_a_key_without_a_default_still_fails(self):
         body = committed("pruned")
         body["runtime"]["scan"].pop("GCINSIGHT_MIMIR_TENANT")
-        with self.assertRaisesRegex(consumer_manifest.ManifestError, "missing=.*GCINSIGHT_MIMIR_TENANT"):
+        with self.assertRaisesRegex(
+            consumer_manifest.ManifestError, "missing=.*GCINSIGHT_MIMIR_TENANT"
+        ):
             consumer_manifest.validate(body)
         body = committed("pruned")
         body["aws"].pop("purpose_tag")
@@ -527,22 +628,30 @@ class DefaultOmissionTest(unittest.TestCase):
             consumer_manifest.validate(body)
         body = committed("full")
         body["aws"].pop("secret_name")  # create_secret is false: the secret is adopted
-        with self.assertRaisesRegex(consumer_manifest.ManifestError, "secret_name must be explicit"):
+        with self.assertRaisesRegex(
+            consumer_manifest.ManifestError, "secret_name must be explicit"
+        ):
             consumer_manifest.validate(body)
 
     def test_the_additive_adopted_bucket_switch_is_absent_by_default(self):
         absent = committed("full")
         self.assertNotIn("manage_adopted_bucket_config", absent["aws"])
         explicit_false = consumer_manifest.regenerate(
-            dict(absent, aws=dict(absent["aws"], manage_adopted_bucket_config=False)))
+            dict(absent, aws=dict(absent["aws"], manage_adopted_bucket_config=False))
+        )
         self.assertEqual(explicit_false["overlay_digest"], absent["overlay_digest"])
-        self.assertNotIn("manage_adopted_bucket_config",
-                         consumer_manifest.regenerate(explicit_false, prune_defaults=True)["aws"])
+        self.assertNotIn(
+            "manage_adopted_bucket_config",
+            consumer_manifest.regenerate(explicit_false, prune_defaults=True)["aws"],
+        )
         enabled = consumer_manifest.regenerate(
-            dict(absent, aws=dict(absent["aws"], manage_adopted_bucket_config=True)))
+            dict(absent, aws=dict(absent["aws"], manage_adopted_bucket_config=True))
+        )
         self.assertNotEqual(enabled["overlay_digest"], absent["overlay_digest"])
-        self.assertIn("manage_adopted_bucket_config",
-                      consumer_manifest.regenerate(enabled, prune_defaults=True)["aws"])
+        self.assertIn(
+            "manage_adopted_bucket_config",
+            consumer_manifest.regenerate(enabled, prune_defaults=True)["aws"],
+        )
         bad = dict(absent, aws=dict(absent["aws"], manage_adopted_bucket_config="true"))
         with self.assertRaisesRegex(consumer_manifest.ManifestError, "must be booleans"):
             consumer_manifest.regenerate(bad)
@@ -554,7 +663,9 @@ class DefaultOmissionTest(unittest.TestCase):
                     body = committed("full")
                     body["runtime"]["scan"][env] = value
                     body["runtime"]["provisioner"][env] = value
-                    with self.assertRaisesRegex(consumer_manifest.ManifestError, "canonical comma list"):
+                    with self.assertRaisesRegex(
+                        consumer_manifest.ManifestError, "canonical comma list"
+                    ):
                         consumer_manifest.regenerate(body)
             for value in ("", "slo", "slo,reports"):
                 with self.subTest(env=env, value=value):
@@ -595,24 +706,36 @@ class ManifestModeInterfaceTest(unittest.TestCase):
         represented |= {f"{tier}_schedule" for tier in interface.tier_schedules}
         represented |= set(interface.tag_keys.values())
         self.assertEqual(schema - represented, set())
-        self.assertEqual(interface.tag_keys, {"Purpose": "purpose_tag", "Namespace": "cost_namespace"})
+        self.assertEqual(
+            interface.tag_keys, {"Purpose": "purpose_tag", "Namespace": "cost_namespace"}
+        )
         self.assertEqual(set(interface.kill_switches), {"schedules_enabled", "provisioner_enabled"})
-        self.assertEqual(interface.rendered, {"scan_runtime_config_digest",
-                                              "provisioner_runtime_config_digest",
-                                              "require_explicit_consumer_config"})
+        self.assertEqual(
+            interface.rendered,
+            {
+                "scan_runtime_config_digest",
+                "provisioner_runtime_config_digest",
+                "require_explicit_consumer_config",
+            },
+        )
 
     def test_terraform_required_keys_are_exactly_the_keys_without_a_default(self):
         interface = consumer_manifest.module_manifest_interface(self.MODULE)
         defaults = consumer_manifest.module_default_renders(self.MODULE)
         for section in ("scan", "provisioner"):
             with self.subTest(section=section):
-                without = {env for env in identity.PROJECTION_ENVS[section]
-                           if (section, env) not in defaults}
+                without = {
+                    env
+                    for env in identity.PROJECTION_ENVS[section]
+                    if (section, env) not in defaults
+                }
                 self.assertEqual(set(interface.required[section]), without)
         represented = {key for (section, key) in interface.inputs if section == "aws"}
         represented |= set(interface.tag_keys.values())
-        self.assertEqual(set(interface.required["aws"]),
-                         {key for key in represented if ("aws", key) not in defaults})
+        self.assertEqual(
+            set(interface.required["aws"]),
+            {key for key in represented if ("aws", key) not in defaults},
+        )
 
     def test_each_aws_key_feeds_the_input_of_its_own_name(self):
         # Booleans cannot be pairwise distinct across two fixtures, so a swap between two of them is
@@ -637,24 +760,36 @@ class ManifestModeInterfaceTest(unittest.TestCase):
     def test_default_tier_schedules_repeat_the_tiers_variable_defaults(self):
         interface = consumer_manifest.module_manifest_interface(self.MODULE)
         variables = (self.MODULE / "variables.tf").read_text()
-        block = variables[variables.index('variable "tiers"'):]
-        block = block[:block.index("\n}\n")]
-        declared = dict(re.findall(
-            r'^\s*(t\d)\s*=\s*\{[^}]*?schedule_expression\s*=\s*"([^"]*)"', block, re.M | re.S))
+        block = variables[variables.index('variable "tiers"') :]
+        block = block[: block.index("\n}\n")]
+        declared = dict(
+            re.findall(
+                r'^\s*(t\d)\s*=\s*\{[^}]*?schedule_expression\s*=\s*"([^"]*)"', block, re.M | re.S
+            )
+        )
         self.assertEqual(set(declared), {"t1", "t2", "t3", "t4"})
         self.assertEqual(interface.tier_schedules, declared)
 
     def test_shared_keys_are_exactly_the_keys_both_projections_carry(self):
         interface = consumer_manifest.module_manifest_interface(self.MODULE)
-        self.assertEqual(set(interface.shared), set(identity.SCAN_ENV) & set(identity.PROVISIONER_ENV))
+        self.assertEqual(
+            set(interface.shared), set(identity.SCAN_ENV) & set(identity.PROVISIONER_ENV)
+        )
 
     def test_an_unparseable_inputs_entry_fails_closed(self):
         with tempfile.TemporaryDirectory() as temp:
             root = pathlib.Path(temp)
             for path in self.MODULE.glob("*.tf"):
                 shutil.copyfile(path, root / path.name)
-            text = (root / "consumer_manifest.tf").read_text().replace(
-                "    loki_job ", "    loki_job = try(local.manifest.scan.GCINSIGHT_LOKI_JOB, var.loki_job)\n    unused ", 1)
+            text = (
+                (root / "consumer_manifest.tf")
+                .read_text()
+                .replace(
+                    "    loki_job ",
+                    "    loki_job = try(local.manifest.scan.GCINSIGHT_LOKI_JOB, var.loki_job)\n    unused ",
+                    1,
+                )
+            )
             (root / "consumer_manifest.tf").write_text(text)
             with self.assertRaisesRegex(consumer_manifest.ManifestError, "unsupported shape"):
                 consumer_manifest.module_manifest_interface(root)
@@ -716,9 +851,12 @@ class ManifestModeCheckTest(unittest.TestCase):
             manifest = root / "consumer.overlay.json"
             consumer_manifest.write_json(manifest, committed("pruned"))
             source = (MANIFEST_MODE_TF % ("a" * 40, manifest.name, "")).replace(
-                "deadline_seconds = 900 }", 'deadline_seconds = 900, schedule_expression = "cron(1 * * * ? *)" }')
+                "deadline_seconds = 900 }",
+                'deadline_seconds = 900, schedule_expression = "cron(1 * * * ? *)" }',
+            )
             problems = consumer_manifest.manifest_mode_problems(
-                manifest, root / "consumer.tf", source, self.MODULE)
+                manifest, root / "consumer.tf", source, self.MODULE
+            )
         self.assertEqual(len(problems), 1)
         self.assertIn("schedule_expression", problems[0])
 
@@ -728,8 +866,14 @@ class ManifestModeCheckTest(unittest.TestCase):
         self.assertIn("consumer_manifest must be", problems[0])
 
     def test_explicit_wiring_is_not_manifest_mode(self):
-        self.assertIsNone(consumer_manifest.manifest_mode_problems(
-            pathlib.Path("unused.json"), pathlib.Path("unused.tf"), CONSUMER_TF % "", self.MODULE))
+        self.assertIsNone(
+            consumer_manifest.manifest_mode_problems(
+                pathlib.Path("unused.json"),
+                pathlib.Path("unused.tf"),
+                CONSUMER_TF % "",
+                self.MODULE,
+            )
+        )
 
     def test_a_checkout_at_another_revision_is_reported_before_digest_drift(self):
         body = committed("pruned")  # revision 000..., never this checkout's HEAD
@@ -745,8 +889,11 @@ class ManifestModeCheckTest(unittest.TestCase):
     def test_a_module_revision_without_manifest_mode_is_refused(self):
         with tempfile.TemporaryDirectory() as temp:
             problems = consumer_manifest.manifest_mode_problems(
-                pathlib.Path(temp) / "consumer.overlay.json", pathlib.Path(temp) / "consumer.tf",
-                MANIFEST_MODE_TF % ("a" * 40, "consumer.overlay.json", ""), pathlib.Path(temp))
+                pathlib.Path(temp) / "consumer.overlay.json",
+                pathlib.Path(temp) / "consumer.tf",
+                MANIFEST_MODE_TF % ("a" * 40, "consumer.overlay.json", ""),
+                pathlib.Path(temp),
+            )
         self.assertEqual(len(problems), 1)
         self.assertIn("no consumer_manifest input", problems[0])
 
@@ -754,11 +901,14 @@ class ManifestModeCheckTest(unittest.TestCase):
 class UpgradeTest(unittest.TestCase):
     def test_remote_resolution_timeout_is_a_manifest_error(self):
         with mock.patch.object(
-            consumer_manifest.subprocess, "run",
+            consumer_manifest.subprocess,
+            "run",
             side_effect=subprocess.TimeoutExpired(["git", "fetch"], 120),
         ):
             with self.assertRaisesRegex(consumer_manifest.ManifestError, "timed out"):
-                consumer_manifest.verify_remote_commit(ROOT, "https://github.com/example/repo", "a" * 40)
+                consumer_manifest.verify_remote_commit(
+                    ROOT, "https://github.com/example/repo", "a" * 40
+                )
 
     def test_upgrade_updates_exactly_the_manifest_pin_and_module_ref(self):
         previous = "a" * 40
@@ -773,23 +923,30 @@ class UpgradeTest(unittest.TestCase):
                 'module "insights" {\n'
                 '  source = "git::https://github.com/rknightion/grafana-cloud-org-insights.git//terraform'
                 f'?ref={previous}"\n'
-                '}\n'
+                "}\n"
             )
             args = argparse.Namespace(
-                revision=target, manifest=manifest, terraform=terraform, generic_source=ROOT,
+                revision=target,
+                manifest=manifest,
+                terraform=terraform,
+                generic_source=ROOT,
             )
             with (
                 mock.patch.object(consumer_manifest, "run_git") as git,
                 mock.patch.object(consumer_manifest, "verify_remote_commit") as remote,
             ):
                 git.side_effect = lambda _root, *parts: (
-                    body["generic_source"]["repository"] if parts[:3] == (
-                        "remote", "get-url", "origin"
-                    ) else (ROOT / "collector/identity.py").read_text() if parts[0] == "show" else ""
+                    body["generic_source"]["repository"]
+                    if parts[:3] == ("remote", "get-url", "origin")
+                    else (ROOT / "collector/identity.py").read_text()
+                    if parts[0] == "show"
+                    else ""
                 )
                 consumer_manifest.command_upgrade(args)
             remote.assert_called_once_with(
-                ROOT, body["generic_source"]["repository"], target,
+                ROOT,
+                body["generic_source"]["repository"],
+                target,
             )
             upgraded = json.loads(manifest.read_text())
             self.assertEqual(upgraded["generic_source"]["revision"], target)
@@ -809,12 +966,15 @@ class UpgradeTest(unittest.TestCase):
                 'module "insights" {\n'
                 '  source = "git::https://github.com/rknightion/grafana-cloud-org-insights.git//terraform'
                 f'?ref={previous}"\n'
-                '}\n'
+                "}\n"
             )
             original_manifest = manifest.read_text()
             original_terraform = terraform.read_text()
             args = argparse.Namespace(
-                revision=target, manifest=manifest, terraform=terraform, generic_source=ROOT,
+                revision=target,
+                manifest=manifest,
+                terraform=terraform,
+                generic_source=ROOT,
             )
             real_write = consumer_manifest.atomic_write_text
             write_count = 0
@@ -830,13 +990,17 @@ class UpgradeTest(unittest.TestCase):
                 mock.patch.object(consumer_manifest, "run_git") as git,
                 mock.patch.object(consumer_manifest, "verify_remote_commit"),
                 mock.patch.object(
-                    consumer_manifest, "atomic_write_text", side_effect=fail_second_write,
+                    consumer_manifest,
+                    "atomic_write_text",
+                    side_effect=fail_second_write,
                 ),
             ):
                 git.side_effect = lambda _root, *parts: (
-                    body["generic_source"]["repository"] if parts[:3] == (
-                        "remote", "get-url", "origin"
-                    ) else (ROOT / "collector/identity.py").read_text() if parts[0] == "show" else ""
+                    body["generic_source"]["repository"]
+                    if parts[:3] == ("remote", "get-url", "origin")
+                    else (ROOT / "collector/identity.py").read_text()
+                    if parts[0] == "show"
+                    else ""
                 )
                 with self.assertRaisesRegex(consumer_manifest.ManifestError, "rolled back"):
                     consumer_manifest.command_upgrade(args)
@@ -857,31 +1021,40 @@ class UpgradeTest(unittest.TestCase):
                 'module "insights" {\n'
                 '  source = "git::https://github.com/rknightion/grafana-cloud-org-insights.git//terraform'
                 f'?ref={previous}"\n'
-                '}\n'
+                "}\n"
             )
             upgraded = dict(body)
             upgraded["generic_source"] = dict(body["generic_source"], revision=target)
             upgraded = consumer_manifest.regenerate(upgraded)
             target_manifest = consumer_manifest.json_text(upgraded)
             target_terraform = consumer_manifest.replaced_terraform_revision(
-                original_terraform, target,
+                original_terraform,
+                target,
             )
             manifest.write_text(target_manifest)
             terraform.write_text(original_terraform)
             journal = consumer_manifest.journal_path(manifest)
-            journal.write_text(consumer_manifest.json_text({
-                "schema_version": 1,
-                "manifest_path": str(manifest.resolve()),
-                "terraform_path": str(terraform.resolve()),
-                "original_manifest": original_manifest,
-                "original_terraform": original_terraform,
-                "target_manifest": target_manifest,
-                "target_terraform": target_terraform,
-            }))
-            with self.assertRaisesRegex(consumer_manifest.ManifestError, "incomplete consumer upgrade"):
+            journal.write_text(
+                consumer_manifest.json_text(
+                    {
+                        "schema_version": 1,
+                        "manifest_path": str(manifest.resolve()),
+                        "terraform_path": str(terraform.resolve()),
+                        "original_manifest": original_manifest,
+                        "original_terraform": original_terraform,
+                        "target_manifest": target_manifest,
+                        "target_terraform": target_terraform,
+                    }
+                )
+            )
+            with self.assertRaisesRegex(
+                consumer_manifest.ManifestError, "incomplete consumer upgrade"
+            ):
                 consumer_manifest.reject_incomplete_upgrade(manifest)
             before = manifest.read_text()
-            with self.assertRaisesRegex(consumer_manifest.ManifestError, "incomplete consumer upgrade"):
+            with self.assertRaisesRegex(
+                consumer_manifest.ManifestError, "incomplete consumer upgrade"
+            ):
                 consumer_manifest.command_regenerate(argparse.Namespace(manifest=manifest))
             self.assertEqual(manifest.read_text(), before)
             consumer_manifest.recover_incomplete_upgrade(manifest, terraform)
@@ -891,15 +1064,19 @@ class UpgradeTest(unittest.TestCase):
 
     def test_moving_or_short_revision_is_rejected(self):
         args = argparse.Namespace(
-            revision="main", manifest=pathlib.Path("unused"),
-            terraform=pathlib.Path("unused"), generic_source=ROOT,
+            revision="main",
+            manifest=pathlib.Path("unused"),
+            terraform=pathlib.Path("unused"),
+            generic_source=ROOT,
         )
         with self.assertRaisesRegex(consumer_manifest.ManifestError, "full lowercase"):
             consumer_manifest.command_upgrade(args)
 
 
 class ConsumerShellTest(unittest.TestCase):
-    def run_command(self, *command: str, cwd: pathlib.Path, env=None) -> subprocess.CompletedProcess:
+    def run_command(
+        self, *command: str, cwd: pathlib.Path, env=None
+    ) -> subprocess.CompletedProcess:
         merged_env = os.environ.copy()
         if env is not None:
             merged_env.update(env)
@@ -908,8 +1085,13 @@ class ConsumerShellTest(unittest.TestCase):
             "GCINSIGHT_CUSTOMER_IDENTIFIER_PATTERN", "synthetic-private-identifier-[0-9]{20}"
         )
         return subprocess.run(
-            list(command), cwd=cwd, env=env, check=True, text=True,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            list(command),
+            cwd=cwd,
+            env=env,
+            check=True,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
         )
 
     def git_repository(self, root: pathlib.Path) -> str:
@@ -924,18 +1106,27 @@ class ConsumerShellTest(unittest.TestCase):
     def clean_product_copy(self, parent: pathlib.Path) -> tuple[pathlib.Path, str]:
         product = parent / "product"
         shutil.copytree(
-            ROOT, product,
-            ignore=shutil.ignore_patterns(".git", ".pytest_cache", "__pycache__", ".terraform", "codex"),
+            ROOT,
+            product,
+            ignore=shutil.ignore_patterns(
+                ".git", ".pytest_cache", "__pycache__", ".terraform", "codex"
+            ),
         )
         revision = self.git_repository(product)
         self.run_command(
-            "git", "remote", "add", "origin",
-            "https://github.com/rknightion/grafana-cloud-org-insights.git", cwd=product,
+            "git",
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/rknightion/grafana-cloud-org-insights.git",
+            cwd=product,
         )
         return product, revision
 
     def deployment(
-        self, parent: pathlib.Path, revision: str,
+        self,
+        parent: pathlib.Path,
+        revision: str,
     ) -> tuple[pathlib.Path, pathlib.Path, pathlib.Path, dict]:
         root = parent / "deployment"
         root.mkdir()
@@ -955,7 +1146,7 @@ class ConsumerShellTest(unittest.TestCase):
             '  source = "git::https://github.com/rknightion/grafana-cloud-org-insights.git//terraform'
             f'?ref={revision}"\n'
             f"{wiring}"
-            '}\n'
+            "}\n"
         )
         self.git_repository(root)
         return root, manifest, terraform, body
@@ -967,14 +1158,14 @@ class ConsumerShellTest(unittest.TestCase):
         docker = fake_bin / "docker"
         docker.write_text(
             "#!/bin/sh\n"
-            "printf '%s\\n' \"$*\" >> \"$DOCKER_LOG\"\n"
+            'printf \'%s\\n\' "$*" >> "$DOCKER_LOG"\n'
             "if [ \"$1 $2\" = 'image inspect' ]; then\n"
-            "  case \"$*\" in\n"
-            "    *Config.Labels*) printf '{\"org.opencontainers.image.source\":\"%s\",\"org.opencontainers.image.revision\":\"%s\",\"io.grafana.gcinsight.overlay.digest\":\"sha256:%s\",\"io.grafana.gcinsight.consumer.revision\":\"%s\"}\\n' \"$EXPECTED_SOURCE\" \"$EXPECTED_REVISION\" \"$EXPECTED_OVERLAY\" \"$EXPECTED_CONSUMER\" ;;\n"
+            '  case "$*" in\n'
+            '    *Config.Labels*) printf \'{"org.opencontainers.image.source":"%s","org.opencontainers.image.revision":"%s","io.grafana.gcinsight.overlay.digest":"sha256:%s","io.grafana.gcinsight.consumer.revision":"%s"}\\n\' "$EXPECTED_SOURCE" "$EXPECTED_REVISION" "$EXPECTED_OVERLAY" "$EXPECTED_CONSUMER" ;;\n'
             "    *) echo 'image=sha256:test os=linux arch=arm64 user=collector entrypoint=[python3]' ;;\n"
             "  esac\n"
-            "elif [ \"$1\" = run ]; then\n"
-            "  case \"$*\" in\n"
+            'elif [ "$1" = run ]; then\n'
+            '  case "$*" in\n'
             "    *'--entrypoint aws'*) exit \"${AWS_CLI_STATUS:-127}\" ;;\n"
             "  esac\n"
             "  echo verified\n"
@@ -990,7 +1181,10 @@ class ConsumerShellTest(unittest.TestCase):
             deployment, manifest, terraform, body = self.deployment(temp, revision)
             fake_bin, log = self.fake_docker(temp)
             consumer_revision = self.run_command(
-                "git", "rev-parse", "HEAD", cwd=deployment,
+                "git",
+                "rev-parse",
+                "HEAD",
+                cwd=deployment,
             ).stdout.strip()
             env = {
                 **os.environ,
@@ -1003,11 +1197,16 @@ class ConsumerShellTest(unittest.TestCase):
             }
             result = self.run_command(
                 str(product / "bin" / "consumer-build"),
-                "--manifest", str(manifest),
-                "--deployment-root", str(deployment),
-                "--terraform", str(terraform),
-                "--tag", "local/test:validation",
-                cwd=product, env=env,
+                "--manifest",
+                str(manifest),
+                "--deployment-root",
+                str(deployment),
+                "--terraform",
+                str(terraform),
+                "--tag",
+                "local/test:validation",
+                cwd=product,
+                env=env,
             )
             calls = log.read_text()
             self.assertIn(f"GCINSIGHT_SOURCE_REVISION={revision}", calls)
@@ -1037,17 +1236,28 @@ class ConsumerShellTest(unittest.TestCase):
                 "EXPECTED_REVISION": revision,
                 "EXPECTED_OVERLAY": body["overlay_digest"],
                 "EXPECTED_CONSUMER": self.run_command(
-                    "git", "rev-parse", "HEAD", cwd=deployment).stdout.strip(),
+                    "git", "rev-parse", "HEAD", cwd=deployment
+                ).stdout.strip(),
                 "GCINSIGHT_CUSTOMER_IDENTIFIER_PATTERN": "synthetic-private-identifier-[0-9]{20}",
             }
             result = subprocess.run(
-                [str(product / "bin" / "consumer-build"),
-                 "--manifest", str(manifest),
-                 "--deployment-root", str(deployment),
-                 "--terraform", str(terraform),
-                 "--tag", "local/test:refused"],
-                cwd=product, env=env, check=False, text=True,
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                [
+                    str(product / "bin" / "consumer-build"),
+                    "--manifest",
+                    str(manifest),
+                    "--deployment-root",
+                    str(deployment),
+                    "--terraform",
+                    str(terraform),
+                    "--tag",
+                    "local/test:refused",
+                ],
+                cwd=product,
+                env=env,
+                check=False,
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
             )
             self.assertEqual(1, result.returncode, result.stdout + result.stderr)
             self.assertIn("still carries an aws CLI", result.stderr)
@@ -1063,10 +1273,18 @@ class ConsumerShellTest(unittest.TestCase):
             )
             result = self.run_command(
                 str(product / "bin" / "consumer-exec"),
-                "--manifest", str(manifest),
-                "--deployment-root", str(deployment),
-                "--terraform", str(terraform),
-                "--kind", "scan", "--", "python3", "-c", code,
+                "--manifest",
+                str(manifest),
+                "--deployment-root",
+                str(deployment),
+                "--terraform",
+                str(terraform),
+                "--kind",
+                "scan",
+                "--",
+                "python3",
+                "-c",
+                code,
                 cwd=product,
             )
             self.assertEqual(
@@ -1077,17 +1295,25 @@ class ConsumerShellTest(unittest.TestCase):
             rejected = subprocess.run(
                 [
                     str(product / "bin" / "consumer-exec"),
-                    "--manifest", str(manifest),
-                    "--deployment-root", str(deployment),
-                    "--terraform", str(terraform),
-                    "--kind", "scan", "--", "true",
+                    "--manifest",
+                    str(manifest),
+                    "--deployment-root",
+                    str(deployment),
+                    "--terraform",
+                    str(terraform),
+                    "--kind",
+                    "scan",
+                    "--",
+                    "true",
                 ],
-                cwd=product, check=False, text=True,
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                cwd=product,
+                check=False,
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 env={
                     **os.environ,
-                    "GCINSIGHT_CUSTOMER_IDENTIFIER_PATTERN":
-                        "synthetic-private-identifier-[0-9]{20}",
+                    "GCINSIGHT_CUSTOMER_IDENTIFIER_PATTERN": "synthetic-private-identifier-[0-9]{20}",
                 },
             )
             self.assertEqual(rejected.returncode, 2)
@@ -1102,8 +1328,13 @@ class ConsumerShellTest(unittest.TestCase):
             marker = 'variable "loki_job" {'
             start = text.index(marker)
             end = text.index("\n}\n", start)
-            variables.write_text(text[:start] + text[start:end].replace(
-                'default     = "gcinsight"', 'default     = "gcinsight-next"') + text[end:])
+            variables.write_text(
+                text[:start]
+                + text[start:end].replace(
+                    'default     = "gcinsight"', 'default     = "gcinsight-next"'
+                )
+                + text[end:]
+            )
             self.run_command("git", "commit", "-qam", "change a module default", cwd=product)
             after = self.run_command("git", "rev-parse", "HEAD", cwd=product).stdout.strip()
             body = committed("full")
@@ -1117,11 +1348,18 @@ class ConsumerShellTest(unittest.TestCase):
             original = (manifest.read_bytes(), terraform.read_bytes())
 
             def upgrade(accept):
-                args = argparse.Namespace(revision=after, manifest=manifest, terraform=terraform,
-                                          generic_source=product, accept_default_changes=accept)
+                args = argparse.Namespace(
+                    revision=after,
+                    manifest=manifest,
+                    terraform=terraform,
+                    generic_source=product,
+                    accept_default_changes=accept,
+                )
                 out = io.StringIO()
-                with mock.patch.object(consumer_manifest, "verify_remote_commit"), \
-                        contextlib.redirect_stdout(out):
+                with (
+                    mock.patch.object(consumer_manifest, "verify_remote_commit"),
+                    contextlib.redirect_stdout(out),
+                ):
                     try:
                         consumer_manifest.command_upgrade(args)
                     except consumer_manifest.ManifestError as exc:
@@ -1137,10 +1375,14 @@ class ConsumerShellTest(unittest.TestCase):
             self.assertIsNone(error)
             upgraded = json.loads(manifest.read_text())
             self.assertEqual(upgraded["generic_source"]["revision"], after)
-            self.assertNotEqual(upgraded["runtime_projection_digests"]["scan"],
-                                body["runtime_projection_digests"]["scan"])
-            self.assertEqual(upgraded["runtime_projection_digests"]["provisioner"],
-                             body["runtime_projection_digests"]["provisioner"])
+            self.assertNotEqual(
+                upgraded["runtime_projection_digests"]["scan"],
+                body["runtime_projection_digests"]["scan"],
+            )
+            self.assertEqual(
+                upgraded["runtime_projection_digests"]["provisioner"],
+                body["runtime_projection_digests"]["provisioner"],
+            )
 
     def test_manifest_mode_consumer_runs_pruned_and_refuses_an_explicit_input(self):
         with tempfile.TemporaryDirectory() as name:
@@ -1158,22 +1400,44 @@ class ConsumerShellTest(unittest.TestCase):
             terraform.write_text(MANIFEST_MODE_TF % (revision, manifest.name, ""))
             self.git_repository(root)
             command = [
-                str(product / "bin" / "consumer-exec"), "--manifest", str(manifest),
-                "--deployment-root", str(root), "--terraform", str(terraform), "--kind", "scan", "--",
+                str(product / "bin" / "consumer-exec"),
+                "--manifest",
+                str(manifest),
+                "--deployment-root",
+                str(root),
+                "--terraform",
+                str(terraform),
+                "--kind",
+                "scan",
+                "--",
             ]
-            code = ("import os; print(os.environ['GCINSIGHT_RUNTIME_CONFIG_DIGEST']); "
-                    "print(os.environ['GCINSIGHT_USER_AGENT'])")
+            code = (
+                "import os; print(os.environ['GCINSIGHT_RUNTIME_CONFIG_DIGEST']); "
+                "print(os.environ['GCINSIGHT_USER_AGENT'])"
+            )
             result = self.run_command(*command, "python3", "-c", code, cwd=product)
             # The omitted key reaches the task as the module default, under the unchanged digest.
-            self.assertEqual(result.stdout.splitlines(), [
-                body["runtime_projection_digests"]["scan"], "gcinsight-collector/1 (+grafana-ps)",
-            ])
-            terraform.write_text(MANIFEST_MODE_TF % (revision, manifest.name, 'loki_job = "private-job-value"'))
+            self.assertEqual(
+                result.stdout.splitlines(),
+                [
+                    body["runtime_projection_digests"]["scan"],
+                    "gcinsight-collector/1 (+grafana-ps)",
+                ],
+            )
+            terraform.write_text(
+                MANIFEST_MODE_TF % (revision, manifest.name, 'loki_job = "private-job-value"')
+            )
             rejected = subprocess.run(
-                [*command, "true"], cwd=product, check=False, text=True,
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                env={**os.environ, "GCINSIGHT_CUSTOMER_IDENTIFIER_PATTERN":
-                     "synthetic-private-identifier-[0-9]{20}"},
+                [*command, "true"],
+                cwd=product,
+                check=False,
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env={
+                    **os.environ,
+                    "GCINSIGHT_CUSTOMER_IDENTIFIER_PATTERN": "synthetic-private-identifier-[0-9]{20}",
+                },
             )
             self.assertEqual(rejected.returncode, 2, rejected.stderr)
             self.assertIn("module input loki_job comes from the manifest", rejected.stderr)
@@ -1185,9 +1449,14 @@ class OutcomeManifestCompatibilityTest(unittest.TestCase):
         for name in ("full", "pruned"):
             body = committed(name)
             consumer_manifest.validate(body)
-            self.assertEqual(consumer_manifest.calculated_digests(body),
-                             (body["overlay_digest"], body["runtime_projection_digests"]))
-            self.assertNotIn("GCINSIGHT_OUTCOME_OBSERVER_ENABLED", consumer_manifest.effective(body)["runtime"]["scan"])
+            self.assertEqual(
+                consumer_manifest.calculated_digests(body),
+                (body["overlay_digest"], body["runtime_projection_digests"]),
+            )
+            self.assertNotIn(
+                "GCINSIGHT_OUTCOME_OBSERVER_ENABLED",
+                consumer_manifest.effective(body)["runtime"]["scan"],
+            )
 
     def test_enabled_manifest_requires_new_digest_and_renders_flag(self):
         body = committed("full")
@@ -1196,12 +1465,22 @@ class OutcomeManifestCompatibilityTest(unittest.TestCase):
             consumer_manifest.validate(body)
         updated = consumer_manifest.regenerate(body)
         consumer_manifest.validate(updated)
-        self.assertNotEqual(updated["runtime_projection_digests"]["scan"], body["runtime_projection_digests"]["scan"])
+        self.assertNotEqual(
+            updated["runtime_projection_digests"]["scan"],
+            body["runtime_projection_digests"]["scan"],
+        )
         env = updated["runtime"]["scan"]
         self.assertEqual(env["GCINSIGHT_OUTCOME_OBSERVER_ENABLED"], "1")
-        self.assertEqual(identity.verify_runtime_projection("scan", environ=dict(
-            env, GCINSIGHT_RUNTIME_CONFIG_DIGEST=updated["runtime_projection_digests"]["scan"])),
-            updated["runtime_projection_digests"]["scan"])
+        self.assertEqual(
+            identity.verify_runtime_projection(
+                "scan",
+                environ=dict(
+                    env,
+                    GCINSIGHT_RUNTIME_CONFIG_DIGEST=updated["runtime_projection_digests"]["scan"],
+                ),
+            ),
+            updated["runtime_projection_digests"]["scan"],
+        )
 
 
 if __name__ == "__main__":

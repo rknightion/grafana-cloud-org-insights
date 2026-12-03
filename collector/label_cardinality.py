@@ -106,7 +106,9 @@ def load(path: pathlib.Path = PATTERN_PATH) -> PatternSet:
     possible = _tier(unbounded[CONFIDENCE_POSSIBLE], CONFIDENCE_POSSIBLE)
     overlap = high & possible
     if overlap:
-        raise PatternError(f"label names appear in more than one confidence tier: {sorted(overlap)!r}")
+        raise PatternError(
+            f"label names appear in more than one confidence tier: {sorted(overlap)!r}"
+        )
     return PatternSet(version=version, high=high, possible=possible)
 
 
@@ -168,12 +170,14 @@ def classify_rows(
             raise PatternError(f"duplicate label name in top_labels: {label_name!r}")
         seen.add(label_name)
         class_name, confidence = classification
-        result.append({
-            "label": label_name,
-            "values": _cardinality_count(row.get("values")),
-            "class": class_name,
-            "confidence": confidence,
-        })
+        result.append(
+            {
+                "label": label_name,
+                "values": _cardinality_count(row.get("values")),
+                "class": class_name,
+                "confidence": confidence,
+            }
+        )
     return result
 
 

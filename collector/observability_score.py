@@ -43,11 +43,14 @@ def parse_weights(raw: str) -> dict[str, float]:
 
 
 def calculate(
-    states: Mapping[str, Any], weights: Mapping[str, float],
+    states: Mapping[str, Any],
+    weights: Mapping[str, float],
 ) -> tuple[float, float, float | None] | None:
     """Score applicable components and withhold percentages based on too little evidence."""
-    if any(states.get(component) is not None and not isinstance(states.get(component), bool)
-           for component in COMPONENTS):
+    if any(
+        states.get(component) is not None and not isinstance(states.get(component), bool)
+        for component in COMPONENTS
+    ):
         return None
     applicable = [component for component in COMPONENTS if isinstance(states.get(component), bool)]
     maximum = sum(weights[component] for component in applicable)

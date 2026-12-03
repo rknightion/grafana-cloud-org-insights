@@ -84,9 +84,13 @@ class RateLimiter:
     pacing is cheaper than 245 retries.
     """
 
-    def __init__(self, rate_per_sec: float, burst: float | None = None,
-                 clock: Callable[[], float] = time.monotonic,
-                 sleep: Callable[[float], None] = time.sleep) -> None:
+    def __init__(
+        self,
+        rate_per_sec: float,
+        burst: float | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         if rate_per_sec <= 0:
             raise ValueError("rate_per_sec must be > 0")
         self._rate = rate_per_sec
@@ -185,8 +189,17 @@ class ReadOnlyClient:
         status_only: bool = False,
         synthetic: bool = False,
     ) -> Response:
-        return self.request("GET", url, params=params, headers=headers, bearer=bearer, basic=basic,
-                            guarded=guarded, status_only=status_only, synthetic=synthetic)
+        return self.request(
+            "GET",
+            url,
+            params=params,
+            headers=headers,
+            bearer=bearer,
+            basic=basic,
+            guarded=guarded,
+            status_only=status_only,
+            synthetic=synthetic,
+        )
 
     def request(
         self,
@@ -220,8 +233,9 @@ class ReadOnlyClient:
         if basic:
             req.add_header("Authorization", _basic_auth(*basic))
         if guarded:
-            return self._send_guarded(req, _host_of(full), status_only=status_only,
-                                      synthetic=synthetic)
+            return self._send_guarded(
+                req, _host_of(full), status_only=status_only, synthetic=synthetic
+            )
         return self._send_with_retries(req, _host_of(full))
 
     def remaining(self) -> float:
@@ -251,20 +265,31 @@ class ReadOnlyClient:
                 self._semaphores[host] = sem
             return sem
 
-    def _send_guarded(self, req: urllib.request.Request, host: str, *, status_only: bool,
-                      synthetic: bool) -> Response:
+    def _send_guarded(
+        self, req: urllib.request.Request, host: str, *, status_only: bool, synthetic: bool
+    ) -> Response:
         """One fixed-route attempt; caller wait includes queue, DNS, connect and reads."""
         timeout = min(self._timeout, self.remaining())
         end = self._clock() + timeout
         try:
             return bounded_call(
-                lambda: self._guarded_attempt(req, host, end, status_only=status_only,
-                                              synthetic=synthetic), timeout)
+                lambda: self._guarded_attempt(
+                    req, host, end, status_only=status_only, synthetic=synthetic
+                ),
+                timeout,
+            )
         except TimeoutError:
             raise DeadlineExceeded("guarded GET deadline") from None
 
-    def _guarded_attempt(self, req: urllib.request.Request, host: str, end: float,
-                         *, status_only: bool, synthetic: bool) -> Response:
+    def _guarded_attempt(
+        self,
+        req: urllib.request.Request,
+        host: str,
+        end: float,
+        *,
+        status_only: bool,
+        synthetic: bool,
+    ) -> Response:
         # The worker owns the host slot, including if its caller has timed out.
         # Guarded socket reads additionally clamp to the remaining total budget.
         remaining = lambda: end - self._clock()
@@ -290,8 +315,9 @@ class ReadOnlyClient:
                 raise DeadlineExceeded("guarded GET deadline")
             self.attempts.requests += 1
             if self._transport is _urllib_transport:
-                resp = _guarded_transport(req, remaining, status_only=status_only,
-                                          max_bytes=max_bytes)
+                resp = _guarded_transport(
+                    req, remaining, status_only=status_only, max_bytes=max_bytes
+                )
             else:
                 # Injected network edge is trusted; enforce the output fences as well.
                 resp = self._transport(req, wait)
@@ -346,7 +372,6 @@ class ReadOnlyClient:
             return last
         raise RuntimeError(f"GET {req.full_url} failed after {self._max_attempts} attempts: {last}")
 
-
     def _attempt(self, req: urllib.request.Request, host: str, end: float) -> Response:
         """A worker owns pacing and the host slot until the transport actually exits."""
         limiter = self._limiter(host)
@@ -395,11 +420,20 @@ _SYNTHETIC_READS = threading.BoundedSemaphore(MAX_SYNTHETIC_READS)
 def _validate_synthetic_route(url: str) -> None:
     """The larger body profile grants no sibling route or query-bearing URL."""
     parsed = urllib.parse.urlsplit(url)
-    if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
-            or parsed.password is not None or parsed.query or parsed.fragment
-            or not (parsed.path == "/api/datasources" or re.fullmatch(
-                r"/api/datasources/proxy/uid/[A-Za-z0-9_-]{1,40}/sm/(check|probe)/list",
-                parsed.path))):
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or not (
+            parsed.path == "/api/datasources"
+            or re.fullmatch(
+                r"/api/datasources/proxy/uid/[A-Za-z0-9_-]{1,40}/sm/(check|probe)/list", parsed.path
+            )
+        )
+    ):
         raise ValueError("invalid Synthetic GET route")
 
 
@@ -518,7 +552,11 @@ def _guarded_transport(req, remaining, *, status_only, max_bytes=MAX_GUARDED_BYT
 def _urllib_transport(req: urllib.request.Request, timeout: float) -> Response:
     try:
         with urllib.request.urlopen(req, timeout=timeout) as fh:
-            return Response(status=fh.status, body=fh.read(), url=req.full_url, headers=dict(fh.headers))
+            return Response(
+                status=fh.status, body=fh.read(), url=req.full_url, headers=dict(fh.headers)
+            )
     except urllib.error.HTTPError as exc:
         # An HTTP error status is data, not an exception - retry logic decides what to do with it.
-        return Response(status=exc.code, body=exc.read(), url=req.full_url, headers=dict(exc.headers))
+        return Response(
+            status=exc.code, body=exc.read(), url=req.full_url, headers=dict(exc.headers)
+        )

@@ -176,7 +176,8 @@ DESIRED_PERMISSIONS: tuple[dict[str, str], ...] = (
 )
 
 WRITE_STACK_PERMISSION = {
-    "action": "datasources:query", "scope": f"datasources:uid:{USAGE_DS_UID}",
+    "action": "datasources:query",
+    "scope": f"datasources:uid:{USAGE_DS_UID}",
 }
 WRITE_STACK_PAIR = (WRITE_STACK_PERMISSION["action"], WRITE_STACK_PERMISSION["scope"])
 
@@ -251,7 +252,9 @@ def _selected_product_reads(product_reads: Iterable[str]) -> frozenset[str]:
             f"{PRODUCT_READS_ENV} contains unknown product read token(s): {', '.join(sorted(unknown))}"
         )
     if "synthetic-monitoring-query" in selected and "synthetic-monitoring" not in selected:
-        raise ValueError(f"{PRODUCT_READS_ENV}: synthetic-monitoring-query requires synthetic-monitoring")
+        raise ValueError(
+            f"{PRODUCT_READS_ENV}: synthetic-monitoring-query requires synthetic-monitoring"
+        )
     return selected
 
 
@@ -284,15 +287,19 @@ def synthetic_pairs(uid: str | None) -> frozenset[tuple[str, str]]:
     return frozenset({("datasources:query", f"datasources:uid:{valid}"), SM_PROBES_PAIR})
 
 
-def needs_synthetic_discovery(current, *, write_stack: bool, product_reads: Iterable[str] = ()) -> bool:
+def needs_synthetic_discovery(
+    current, *, write_stack: bool, product_reads: Iterable[str] = ()
+) -> bool:
     selected = _selected_product_reads(product_reads)
     if "synthetic-monitoring-query" in selected:
         return True
     baseline = {("datasources:query", f"datasources:uid:{USAGE_INSIGHTS_DS_UID}")}
     if write_stack:
         baseline.add(WRITE_STACK_PAIR)
-    return any(action == "datasources:query" and (action, scope) not in baseline
-               for action, scope in held_pairs(current))
+    return any(
+        action == "datasources:query" and (action, scope) not in baseline
+        for action, scope in held_pairs(current)
+    )
 
 
 def product_read_pairs(product_reads: Iterable[str]) -> frozenset[tuple[str, str]]:
@@ -306,7 +313,10 @@ def product_read_pairs(product_reads: Iterable[str]) -> frozenset[tuple[str, str
 
 
 def desired_permissions(
-    *, write_stack: bool, product_reads: Iterable[str] = (), synthetic_uid: str | None = None,
+    *,
+    write_stack: bool,
+    product_reads: Iterable[str] = (),
+    synthetic_uid: str | None = None,
 ) -> tuple[dict[str, str], ...]:
     """Build the run's desired role while keeping the manifest's fixed baseline static."""
     selected = _selected_product_reads(product_reads)
@@ -320,14 +330,19 @@ def desired_permissions(
         for action, scope in pairs
     )
     if "synthetic-monitoring-query" in selected:
-        permissions.extend({"action": action, **({"scope": scope} if scope else {})}
-                           for action, scope in sorted(synthetic_pairs(synthetic_uid)))
+        permissions.extend(
+            {"action": action, **({"scope": scope} if scope else {})}
+            for action, scope in sorted(synthetic_pairs(synthetic_uid))
+        )
     # Product families may repeat a standing baseline grant. Serialize each pair once.
     return tuple({(p["action"], p.get("scope", "")): p for p in permissions}.values())
 
 
 def removable_pairs(
-    *, write_stack: bool, product_reads: Iterable[str] = (), synthetic_uid: str | None = None,
+    *,
+    write_stack: bool,
+    product_reads: Iterable[str] = (),
+    synthetic_uid: str | None = None,
     current: Any = (),
 ) -> frozenset[tuple[str, str]]:
     """Pairs previously granted by this provisioner but not selected for the current run."""
@@ -349,6 +364,7 @@ def removable_pairs(
 
 def permission_pairs(permissions: Iterable[Mapping[str, str]]) -> frozenset[tuple[str, str]]:
     return frozenset((p["action"], p.get("scope", "")) for p in permissions)
+
 
 # Never granted, and each for a stated reason. A future "we just need one more read" lands here first.
 REFUSED_ACTIONS: dict[str, str] = {
@@ -384,7 +400,9 @@ DESIRED_PAIRS = frozenset((p["action"], p.get("scope", "")) for p in DESIRED_PER
 RETIRED_PAIRS: frozenset[tuple[str, str]] = frozenset()
 
 
-def held_pairs(permissions: Mapping[str, Iterable[str]] | Iterable[str]) -> frozenset[tuple[str, str]]:
+def held_pairs(
+    permissions: Mapping[str, Iterable[str]] | Iterable[str],
+) -> frozenset[tuple[str, str]]:
     """Normalise `/api/access-control/user/permissions` into (action, scope) pairs.
 
     Accepts a bare iterable of action names too, so a caller that only has names degrades to a
@@ -402,6 +420,7 @@ def held_pairs(permissions: Mapping[str, Iterable[str]] | Iterable[str]) -> froz
 def pairs_are_scoped(permissions: Mapping[str, Iterable[str]] | Iterable[str]) -> bool:
     """Whether the comparison about to happen can actually see scopes."""
     return isinstance(permissions, _MappingABC)
+
 
 # Everything a per-stack token COULD reach and deliberately does not: dashboards, alert rules, folders,
 # teams, org users, annotations, library elements, snapshots, and every datasource other than the two
@@ -444,12 +463,14 @@ def classify(stack: Mapping[str, Any], opted_out: Iterable[str] = ()) -> str:
 
 # --- Coverage and repair ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class Presence:
     """The three independent facts that together mean "this stack is provisioned".
 
     `sa_exists` alone is the trap: it stays true forever after a crash that never stored a token.
     """
+
     sa_exists: bool
     secret_exists: bool
     # None = not probed (because there was no secret to probe with).
@@ -506,7 +527,8 @@ def role_drift(
 
 
 def dangerous_extra_pairs(
-    current, desired: Iterable[tuple[str, str]] = DESIRED_PAIRS,
+    current,
+    desired: Iterable[tuple[str, str]] = DESIRED_PAIRS,
     removable: Iterable[tuple[str, str]] = RETIRED_PAIRS,
 ) -> frozenset[tuple[str, str]]:
     """Unexpected grants that invalidate the standing reader's read-only blast-radius claim.
@@ -536,8 +558,9 @@ def dangerous_extra_pairs(
     return frozenset((action, scope) for action, scope in held if dangerous(action, scope))
 
 
-def missing_pairs(current, desired: Iterable[tuple[str, str]] = DESIRED_PAIRS
-                  ) -> frozenset[tuple[str, str]]:
+def missing_pairs(
+    current, desired: Iterable[tuple[str, str]] = DESIRED_PAIRS
+) -> frozenset[tuple[str, str]]:
     """Exactly which declared pairs the role does not hold. Empty means complete."""
     held = held_pairs(current)
     if not pairs_are_scoped(current):
@@ -638,6 +661,7 @@ def prune_targets(stored: Iterable[str], inventory: Iterable[str]) -> list[str]:
 
 # --- Reporting -------------------------------------------------------------------------------------
 
+
 @dataclass
 class Outcome:
     slug: str
@@ -670,8 +694,11 @@ def coverage_metrics(
         ages.append((now - seen).total_seconds())
     out = [
         ("gcinsight_stacks_missing_credential", {}, float(len(missing))),
-        ("gcinsight_stacks_provisioned", {},
-         float(len([o for o in outcomes if o.state == PROVISIONABLE and o.action == OK]))),
+        (
+            "gcinsight_stacks_provisioned",
+            {},
+            float(len([o for o in outcomes if o.state == PROVISIONABLE and o.action == OK])),
+        ),
     ]
     # Emitted only when something is actually missing. A zero would read as "nothing has been waiting",
     # which is true, but so would a broken run that found nothing at all.

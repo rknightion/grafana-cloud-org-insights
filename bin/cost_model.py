@@ -41,10 +41,10 @@ from collector.sources.gcom import user_record
 TESTDATA = pathlib.Path(__file__).resolve().parent.parent / "testdata"
 
 # Grafana Cloud Pro list price, fetched from grafana.com/pricing on 2026-08-17.
-METRICS_PER_1K_SERIES = 6.50   # $/1k active series/month. Queries NOT billed.
-LOGS_WRITE_PER_GB = 0.400      # $/GB ingested
-LOGS_PROCESS_PER_GB = 0.050    # $/GB
-LOGS_RETAIN_PER_GB = 0.100     # $/GB retained
+METRICS_PER_1K_SERIES = 6.50  # $/1k active series/month. Queries NOT billed.
+LOGS_WRITE_PER_GB = 0.400  # $/GB ingested
+LOGS_PROCESS_PER_GB = 0.050  # $/GB
+LOGS_RETAIN_PER_GB = 0.100  # $/GB retained
 
 # Tier cadences from SPEC §5.2.
 RUNS_PER_MONTH = {"t1": 730.0, "t2": 30.4, "t3": 121.7, "t4": 30.4}
@@ -65,12 +65,15 @@ def _coverage(stacks, tier):
 def line_bytes(entries) -> int:
     """Loki bills UNCOMPRESSED ingested line bytes, not the JSON envelope around them."""
     payload = loki.build_payload(entries, timestamp=NOW)
-    return sum(len(value[1].encode()) for stream in payload["streams"] for value in stream["values"])
+    return sum(
+        len(value[1].encode()) for stream in payload["streams"] for value in stream["values"]
+    )
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--scan", help="a real T3 scan envelope; defaults to the evidence fixtures")
     ap.add_argument(
         "--write-stack",
@@ -93,8 +96,13 @@ def main() -> int:
     sample = {
         "users": [user_record(u) for u in users],
         "service_accounts": [
-            {"name": f"sa{i}", "kind": "custom" if i < 5 else "extsvc", "role": "Viewer",
-             "tokens": 1, "isDisabled": False}
+            {
+                "name": f"sa{i}",
+                "kind": "custom" if i < 5 else "extsvc",
+                "role": "Viewer",
+                "tokens": 1,
+                "isDisabled": False,
+            }
             for i in range(24)
         ],
         "plugins": [{"pluginSlug": "p", "version": "1.0.0", "latestVersion": "1.0.1"}],
@@ -104,8 +112,11 @@ def main() -> int:
     # --- Mimir: active series is the billed unit. Peak = T1 plus everything it carries forward. ---
     t3_metrics, _, _ = compose.build_all(stacks, _coverage(stacks, "t3"), dataplane=dataplane)
     t1_metrics, _, _ = compose.build_all(stacks, _coverage(stacks, "t1"))
-    state = {"generated_at": NOW.isoformat(), "tier": "t3",
-             "metrics": [[n, dict(l), v] for n, l, v in t3_metrics]}
+    state = {
+        "generated_at": NOW.isoformat(),
+        "tier": "t3",
+        "metrics": [[n, dict(l), v] for n, l, v in t3_metrics],
+    }
     extra, report = carry.carry_forward(t1_metrics, state, now=NOW + dt.timedelta(hours=1))
     series = len(t1_metrics) + len(extra) + len(carry.report_metrics(report, "t1"))
 
@@ -113,8 +124,9 @@ def main() -> int:
     per_run = {
         "t1": line_bytes([loki.summary_event("t1", {})] + loki.stack_detail_events("t1", stacks)),
         "t2": line_bytes([loki.summary_event("t2", {})] + loki.stack_identity_events("t2", detail)),
-        "t3": line_bytes([loki.summary_event("t3", {})]
-                         + loki.stack_detail_events("t3", stacks, dataplane)),
+        "t3": line_bytes(
+            [loki.summary_event("t3", {})] + loki.stack_detail_events("t3", stacks, dataplane)
+        ),
         "t4": line_bytes([loki.summary_event("t4", {})]),
     }
     gb_per_month = {t: per_run[t] * RUNS_PER_MONTH[t] / 1e9 for t in per_run}
@@ -137,45 +149,60 @@ def main() -> int:
     print("WRITE SIDE - Mimir")
     print(f"  active series (peak, T1 incl. carry-forward): {series:,}")
     if target_series:
-        print(f"  as a share of {args.write_stack}'s own {target_series:,}:"
-              f"   +{100*series/target_series:.1f}%")
+        print(
+            f"  as a share of {args.write_stack}'s own {target_series:,}:"
+            f"   +{100 * series / target_series:.1f}%"
+        )
     else:
         print("  write-stack share: not computed; pass --write-stack or set GCINSIGHT_WRITE_STACK")
-    print(f"  as a share of the org's {org_series:,}:      +{100*series/org_series:.3f}%")
-    print(f"  at ${METRICS_PER_1K_SERIES}/1k series/month:                  ${metrics_cost:.2f}/month\n")
+    print(f"  as a share of the org's {org_series:,}:      +{100 * series / org_series:.3f}%")
+    print(
+        f"  at ${METRICS_PER_1K_SERIES}/1k series/month:                  ${metrics_cost:.2f}/month\n"
+    )
 
     print("WRITE SIDE - Loki (uncompressed ingest)")
     print(f"  {'tier':6}{'bytes/run':>14}{'runs/mo':>10}{'GB/month':>12}")
     for tier in ("t1", "t2", "t3", "t4"):
-        print(f"  {tier:6}{per_run[tier]:>14,}{RUNS_PER_MONTH[tier]:>10}{gb_per_month[tier]:>12.4f}")
+        print(
+            f"  {tier:6}{per_run[tier]:>14,}{RUNS_PER_MONTH[tier]:>10}{gb_per_month[tier]:>12.4f}"
+        )
     print(f"  {'TOTAL':6}{'':>14}{'':>10}{total_gb:>12.4f} GB/month")
-    print(f"  at ${LOGS_WRITE_PER_GB}+${LOGS_PROCESS_PER_GB}+${LOGS_RETAIN_PER_GB}/GB:"
-          f"                    ${logs_cost:.2f}/month")
-    print(f"  (Pro includes 50 GB/month; this is {100*total_gb/50:.2f}% of that allowance)\n")
+    print(
+        f"  at ${LOGS_WRITE_PER_GB}+${LOGS_PROCESS_PER_GB}+${LOGS_RETAIN_PER_GB}/GB:"
+        f"                    ${logs_cost:.2f}/month"
+    )
+    print(f"  (Pro includes 50 GB/month; this is {100 * total_gb / 50:.2f}% of that allowance)\n")
 
     print(f"TOTAL, Pro LIST price (an upper bound):        ${metrics_cost + logs_cost:.2f}/month")
-    print(f"                                              ${(metrics_cost + logs_cost)*12:.2f}/year")
+    print(
+        f"                                              ${(metrics_cost + logs_cost) * 12:.2f}/year"
+    )
     print("  A committed contract runs at lower, unknown rates. This is a CEILING, not a price.\n")
 
     # --- Proportionality: declared reductions from verbose Adaptive recommendations. ---
-    measured = [
-        (dataplane.get(str(s["slug"])) or {}).get("adaptive_metrics") or {}
-        for s in stacks
-    ]
+    measured = [(dataplane.get(str(s["slug"])) or {}).get("adaptive_metrics") or {} for s in stacks]
     remediable = sum(am.get("remediable_series") or 0 for am in measured if am.get("available"))
     print("PROPORTIONALITY - arithmetic, not a contracted saving")
     print(f"  remediable series declared by verbose Adaptive recommendations:     {remediable:,}")
     if remediable:
-        print(f"  the platform's own footprint as a share of that:                    "
-              f"{100*series/remediable:.4f}%")
-        print(f"  remediable volume at the same list rate:                            "
-              f"${remediable/1000*METRICS_PER_1K_SERIES:,.0f}/month")
-        print(f"  ratio, platform cost : remediable volume:                           "
-              f"1 : {remediable/series:,.0f}")
+        print(
+            f"  the platform's own footprint as a share of that:                    "
+            f"{100 * series / remediable:.4f}%"
+        )
+        print(
+            f"  remediable volume at the same list rate:                            "
+            f"${remediable / 1000 * METRICS_PER_1K_SERIES:,.0f}/month"
+        )
+        print(
+            f"  ratio, platform cost : remediable volume:                           "
+            f"1 : {remediable / series:,.0f}"
+        )
     else:
         print("  no verbose reduction totals in this input; no savings value is inferred")
-    print("  This standalone ceiling uses base-series list pricing; contract currency and DPM-aware "
-          "savings come only from the optional rate card and live dashboard inputs.")
+    print(
+        "  This standalone ceiling uses base-series list pricing; contract currency and DPM-aware "
+        "savings come only from the optional rate card and live dashboard inputs."
+    )
     return 0
 
 

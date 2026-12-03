@@ -66,7 +66,9 @@ def call(method: str, url: str, token: str, body: dict | None = None) -> tuple[i
 
 def create_sa(cap: str, slug: str) -> tuple[int, str] | None:
     status, body = call(
-        "POST", f"{GCOM}/instances/{slug}/api/serviceaccounts", cap,
+        "POST",
+        f"{GCOM}/instances/{slug}/api/serviceaccounts",
+        cap,
         {"name": SA_NAME, "role": "Admin", "isDisabled": False},
     )
     if status != 201 or not isinstance(body, dict):
@@ -74,7 +76,9 @@ def create_sa(cap: str, slug: str) -> tuple[int, str] | None:
         return None
     sa_id = body["id"]
     status, tok = call(
-        "POST", f"{GCOM}/instances/{slug}/api/serviceaccounts/{sa_id}/tokens", cap,
+        "POST",
+        f"{GCOM}/instances/{slug}/api/serviceaccounts/{sa_id}/tokens",
+        cap,
         {"name": "probe", "secondsToLive": TOKEN_TTL},
     )
     if status != 200 or not isinstance(tok, dict):
@@ -115,7 +119,8 @@ def probe_stack(slug: str, token: str) -> dict[str, Any]:
     # Trap 6: the uid is NOT `grafanacloud-usage-insights` on every stack, and the name is
     # slug-prefixed. Resolve at runtime, and exclude the pdcInjected regional variants (Trap 7).
     candidates = [
-        d for d in dss
+        d
+        for d in dss
         if d.get("type") == "loki"
         and "usage-insights" in str(d.get("name", ""))
         and not (d.get("jsonData") or {}).get("pdcInjected")
@@ -142,7 +147,9 @@ def probe_stack(slug: str, token: str) -> dict[str, Any]:
         out["error"] = f"series HTTP {status}"
         return out
 
-    pairs = {(str(d.get("instance_id")), str(d.get("instance_type"))) for d in series.get("data", [])}
+    pairs = {
+        (str(d.get("instance_id")), str(d.get("instance_type"))) for d in series.get("data", [])
+    }
     out["pairs"] = sorted(pairs)
     out["pair_count"] = len(pairs)
     return out
@@ -185,8 +192,10 @@ def main() -> int:
             res = probe_stack(slug, token)
             res["cluster"] = cluster
             results[cluster] = res
-            print(f"  {res.get('insight_host', res.get('error'))} "
-                  f"pairs={res.get('pair_count', 0)}", file=sys.stderr)
+            print(
+                f"  {res.get('insight_host', res.get('error'))} pairs={res.get('pair_count', 0)}",
+                file=sys.stderr,
+            )
     finally:
         print("\n-- teardown --", file=sys.stderr)
         for slug, sa_id in created:
@@ -204,11 +213,21 @@ def main() -> int:
     inv = json.load(open("testdata/gcom-instances-2026-08-17.json"))["items"]
     lut: dict[str, dict[str, str]] = {}
     for s in inv:
-        for f in ("id", "hmInstancePromId", "hmInstanceGraphiteId", "hlInstanceId",
-                  "htInstanceId", "hpInstanceId", "amInstanceId"):
+        for f in (
+            "id",
+            "hmInstancePromId",
+            "hmInstanceGraphiteId",
+            "hlInstanceId",
+            "htInstanceId",
+            "hpInstanceId",
+            "amInstanceId",
+        ):
             if s.get(f):
-                lut[str(s[f])] = {"slug": s["slug"], "cluster": s["clusterSlug"],
-                                  "region": s["regionSlug"]}
+                lut[str(s[f])] = {
+                    "slug": s["slug"],
+                    "cluster": s["clusterSlug"],
+                    "region": s["regionSlug"],
+                }
 
     print(f"\n{'cluster':20s} {'insight host':46s} {'stacks':>6s}  clusters covered")
     for cluster, res in sorted(results.items()):
@@ -222,8 +241,10 @@ def main() -> int:
                 covered[hit["cluster"]].add(hit["slug"])
         allstacks = {s for v in covered.values() for s in v}
         host = (res.get("insight_host") or "").replace("https://", "")
-        print(f"{cluster:20s} {host:46s} {len(allstacks):6d}  "
-              f"{ {c: len(v) for c, v in covered.items()} }")
+        print(
+            f"{cluster:20s} {host:46s} {len(allstacks):6d}  "
+            f"{ {c: len(v) for c, v in covered.items()} }"
+        )
     return 0
 
 

@@ -1,4 +1,5 @@
 """Shared verified ECS runtime publication boundary."""
+
 import json
 import os
 import urllib.parse
@@ -12,8 +13,11 @@ def verified_ecs_runtime() -> bool:
     the boundary protecting customer-facing publication. Fargate injects a link-local URI whose JSON
     names the running ECS container; require both the authoritative host and that live response.
     """
-    uri = (os.environ.get("ECS_CONTAINER_METADATA_URI_V4")
-           or os.environ.get("ECS_CONTAINER_METADATA_URI") or "")
+    uri = (
+        os.environ.get("ECS_CONTAINER_METADATA_URI_V4")
+        or os.environ.get("ECS_CONTAINER_METADATA_URI")
+        or ""
+    )
     try:
         parsed = urllib.parse.urlsplit(uri)
         if (
@@ -35,6 +39,9 @@ def verified_ecs_runtime() -> bool:
         return False
     arn = payload.get("ContainerARN")
     parts = arn.split(":", 5) if isinstance(arn, str) else []
-    return len(parts) == 6 and parts[0] == "arn" and parts[2] == "ecs" \
+    return (
+        len(parts) == 6
+        and parts[0] == "arn"
+        and parts[2] == "ecs"
         and parts[5].startswith("container/")
-
+    )

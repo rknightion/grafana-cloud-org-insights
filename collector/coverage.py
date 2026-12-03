@@ -89,11 +89,19 @@ class Coverage:
         ]
         for reason, count in sorted(self.failures.items()):
             out.append(
-                ("gcinsight_scan_stacks_failed", {"tier": self.tier, "reason": reason}, float(count))
+                (
+                    "gcinsight_scan_stacks_failed",
+                    {"tier": self.tier, "reason": reason},
+                    float(count),
+                )
             )
         for reason, count in sorted(self.skipped.items()):
             out.append(
-                ("gcinsight_scan_stacks_skipped", {"tier": self.tier, "reason": reason}, float(count))
+                (
+                    "gcinsight_scan_stacks_skipped",
+                    {"tier": self.tier, "reason": reason},
+                    float(count),
+                )
             )
         return out
 

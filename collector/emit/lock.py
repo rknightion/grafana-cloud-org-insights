@@ -81,8 +81,14 @@ class S3Backend:
 
     def put_if_absent(self, key: str, body: str) -> str:
         try:
-            etag = awsio.put_object(self.bucket, key, body.encode(), region=self.region,
-                                    content_type="application/json", if_none_match="*")
+            etag = awsio.put_object(
+                self.bucket,
+                key,
+                body.encode(),
+                region=self.region,
+                content_type="application/json",
+                if_none_match="*",
+            )
         except awsio.PreconditionFailed as exc:
             raise PreconditionFailed(key) from exc
         except awsio.AwsError as exc:
@@ -94,8 +100,9 @@ class S3Backend:
     def get(self, key: str) -> tuple[str, str] | None:
         """Return `(body, etag)`, or None if the key is absent."""
         try:
-            fetched = awsio.get_object(self.bucket, key, region=self.region,
-                                       max_bytes=MAX_LOCK_BYTES)
+            fetched = awsio.get_object(
+                self.bucket, key, region=self.region, max_bytes=MAX_LOCK_BYTES
+            )
         except awsio.NotFound:
             return None
         except awsio.AwsError as exc:

@@ -45,8 +45,7 @@ def _put(local: Path, key: str, bucket: str, dry_run: bool) -> str:
     if dry_run:
         return f"DRY-RUN {uri}"
     try:
-        awsio.put_object(bucket, key, local, region=REGION,
-                         content_type="application/json")
+        awsio.put_object(bucket, key, local, region=REGION, content_type="application/json")
     except awsio.AwsError as exc:
         raise S3WriteFailed(f"{uri}: {exc}") from exc
     return uri
@@ -93,13 +92,20 @@ def _interval(value: Any) -> dict[str, str] | None:
     try:
         start = dt.datetime.fromisoformat(value["started_at"])
         end = dt.datetime.fromisoformat(value["completed_at"])
-        if (start.tzinfo is None or end.tzinfo is None or start > end
-                or end > dt.datetime.now(dt.timezone.utc) + MAX_FUTURE_SKEW):
+        if (
+            start.tzinfo is None
+            or end.tzinfo is None
+            or start > end
+            or end > dt.datetime.now(dt.timezone.utc) + MAX_FUTURE_SKEW
+        ):
             return None
     except (KeyError, ValueError, TypeError, OverflowError):
         return None
-    return {"started_at": value["started_at"], "completed_at": value["completed_at"],
-            "clock": "collector_utc"}
+    return {
+        "started_at": value["started_at"],
+        "completed_at": value["completed_at"],
+        "clock": "collector_utc",
+    }
 
 
 def inventory_reference(value: Any) -> dict[str, Any] | None:
@@ -109,8 +115,15 @@ def inventory_reference(value: Any) -> dict[str, Any] | None:
     interval = _interval(value.get("observation"))
     members = value.get("members")
     org = value.get("org_id")
-    if (interval is None or not isinstance(org, str) or not org.isascii() or not org.isdecimal()
-            or len(org) > 32 or not isinstance(members, list) or not 0 < len(members) <= 10000):
+    if (
+        interval is None
+        or not isinstance(org, str)
+        or not org.isascii()
+        or not org.isdecimal()
+        or len(org) > 32
+        or not isinstance(members, list)
+        or not 0 < len(members) <= 10000
+    ):
         return None
     projected = []
     ids, slugs = set(), set()
@@ -118,29 +131,50 @@ def inventory_reference(value: Any) -> dict[str, Any] | None:
         if not isinstance(member, Mapping):
             return None
         identity, slug, status = member.get("id"), member.get("slug"), member.get("status")
-        if (type(identity) is not int or identity <= 0 or identity in ids
-                or not isinstance(slug, str) or not slug.strip() or len(slug.encode()) > 512
-                or slug in slugs or status not in ("active", "paused", "unknown")):
+        if (
+            type(identity) is not int
+            or identity <= 0
+            or identity in ids
+            or not isinstance(slug, str)
+            or not slug.strip()
+            or len(slug.encode()) > 512
+            or slug in slugs
+            or status not in ("active", "paused", "unknown")
+        ):
             return None
         ids.add(identity)
         slugs.add(slug)
         projected.append({"id": identity, "slug": slug, "status": status})
     projected.sort(key=lambda member: member["id"])
-    digest = hashlib.sha256(json.dumps(projected, sort_keys=True,
-                                      separators=(",", ":")).encode()).hexdigest()
+    digest = hashlib.sha256(
+        json.dumps(projected, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
     if digest != value.get("identity_sha256"):
         return None
     response = value.get("response_completeness")
     if response not in ("complete_for_response", "unknown"):
         return None
-    return {"source": "gcom_instances", "org_id": org, "identity_sha256": digest,
-            "members": projected, "observation": interval, "remote_snapshot_at": None,
-            "response_completeness": response, "visibility": "unknown", "authority": "unknown"}
+    return {
+        "source": "gcom_instances",
+        "org_id": org,
+        "identity_sha256": digest,
+        "members": projected,
+        "observation": interval,
+        "remote_snapshot_at": None,
+        "response_completeness": response,
+        "visibility": "unknown",
+        "authority": "unknown",
+    }
 
 
-def input_evidence(name: str, *, tier: str | None = None, available: bool | None = None,
-                   report: Mapping[str, Any] | None = None,
-                   inventory_ref: str | None = None) -> dict[str, Any]:
+def input_evidence(
+    name: str,
+    *,
+    tier: str | None = None,
+    available: bool | None = None,
+    report: Mapping[str, Any] | None = None,
+    inventory_ref: str | None = None,
+) -> dict[str, Any]:
     """No source times are reconstructed from generated_at/age or payload object timestamps.
 
     The owned observation seam is inventory only. Other gatherers have no precise interval transport;
@@ -148,24 +182,31 @@ def input_evidence(name: str, *, tier: str | None = None, available: bool | None
     """
     report = report or {}
     expected, measured = report.get("expected"), report.get("available")
-    valid_counts = (type(expected) is int and type(measured) is int
-                    and 0 <= measured <= expected)
+    valid_counts = type(expected) is int and type(measured) is int and 0 <= measured <= expected
     return {
         "owner_tier": tier if tier in ("t1", "t2", "t3", "t4") else None,
         "available": available if type(available) is bool else None,
         "inventory_ref": inventory_ref,
-        "observation": None, "source_revision": None,
-        "query_window": ({"seconds": 86400, "start": None, "end": None}
-                         if name == "loki_volume" else None),
+        "observation": None,
+        "source_revision": None,
+        "query_window": (
+            {"seconds": 86400, "start": None, "end": None} if name == "loki_volume" else None
+        ),
         "completeness": {
-            "route_response": "unknown", "visibility": "unknown",
+            "route_response": "unknown",
+            "visibility": "unknown",
             "semantic": SOURCE_SEMANTICS.get(name, "unknown"),
-            "population": {"eligible": expected if valid_counts else None,
-                           "measured": measured if valid_counts else None,
-                           "excluded": None,
-                           "unit": (report.get("unit") if report.get("unit") in
-                                    ("stacks", "stack-signals", "org response", "org usage response")
-                                    else "stacks")},
+            "population": {
+                "eligible": expected if valid_counts else None,
+                "measured": measured if valid_counts else None,
+                "excluded": None,
+                "unit": (
+                    report.get("unit")
+                    if report.get("unit")
+                    in ("stacks", "stack-signals", "org response", "org usage response")
+                    else "stacks"
+                ),
+            },
         },
     }
 
@@ -181,22 +222,34 @@ def accepted_input_evidence(name: str, value: Any) -> dict[str, Any] | None:
     tier, available = value.get("owner_tier"), value.get("available")
     ref, revision = value.get("inventory_ref"), value.get("source_revision")
     complete = value.get("completeness")
-    if (tier not in ("t1", "t2", "t3", "t4", None)
-            or (available is not None and type(available) is not bool)
-            or (ref is not None and (not isinstance(ref, str) or not re.fullmatch(r"[0-9a-f]{64}", ref)))
-            or (revision is not None and (not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision)))
-            or not isinstance(complete, Mapping)):
+    if (
+        tier not in ("t1", "t2", "t3", "t4", None)
+        or (available is not None and type(available) is not bool)
+        or (
+            ref is not None and (not isinstance(ref, str) or not re.fullmatch(r"[0-9a-f]{64}", ref))
+        )
+        or (
+            revision is not None
+            and (not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision))
+        )
+        or not isinstance(complete, Mapping)
+    ):
         return None
     population = complete.get("population")
     if not isinstance(population, Mapping):
         return None
     expected, measured = population.get("eligible"), population.get("measured")
-    if ((expected is not None or measured is not None)
-            and not (type(expected) is int and type(measured) is int and 0 <= measured <= expected)):
+    if (expected is not None or measured is not None) and not (
+        type(expected) is int and type(measured) is int and 0 <= measured <= expected
+    ):
         return None
-    result = input_evidence(name, tier=tier, available=available, inventory_ref=ref,
-                            report={"expected": expected, "available": measured,
-                                    "unit": population.get("unit")})
+    result = input_evidence(
+        name,
+        tier=tier,
+        available=available,
+        inventory_ref=ref,
+        report={"expected": expected, "available": measured, "unit": population.get("unit")},
+    )
     # Reject conflicting claimed semantics rather than passing free-form source/error text through.
     if complete != result["completeness"] or value.get("query_window") != result["query_window"]:
         return None
@@ -209,7 +262,9 @@ def accepted_input_evidence(name: str, value: Any) -> dict[str, Any] | None:
     return result
 
 
-def envelope_evidence(meta: dict[str, Any], data: dict[str, Any], inventory: Any = None) -> dict[str, Any]:
+def envelope_evidence(
+    meta: dict[str, Any], data: dict[str, Any], inventory: Any = None
+) -> dict[str, Any]:
     """Accepted native input metadata, separate from the unchanged input payload schemas."""
     from collector.emit.hydrate import INPUT_OWNER
 
@@ -218,10 +273,18 @@ def envelope_evidence(meta: dict[str, Any], data: dict[str, Any], inventory: Any
     inputs = {}
     for name in INPUT_OWNER:
         report = sources.get(name) or {}
-        if data.get(name) and report.get("healthy") is not False and report.get("state") != "disabled":
-            inputs[name] = input_evidence(name, tier=meta.get("tier"), available=True,
-                                          report=report,
-                                          inventory_ref=ref["identity_sha256"] if ref else None)
+        if (
+            data.get(name)
+            and report.get("healthy") is not False
+            and report.get("state") != "disabled"
+        ):
+            inputs[name] = input_evidence(
+                name,
+                tier=meta.get("tier"),
+                available=True,
+                report=report,
+                inventory_ref=ref["identity_sha256"] if ref else None,
+            )
     return {"version": EVIDENCE_VERSION, "inventory_ref": ref, "inputs": inputs}
 
 
@@ -229,15 +292,20 @@ def view_evidence(name: str | None, meta: dict[str, Any]) -> dict[str, Any]:
     from collector.emit.hydrate import INPUT_OWNER, VIEW_INPUTS
 
     original = meta.get("evidence")
-    original = (original if isinstance(original, Mapping)
-                and type(original.get("version")) is int
-                and original["version"] == EVIDENCE_VERSION else {})
+    original = (
+        original
+        if isinstance(original, Mapping)
+        and type(original.get("version")) is int
+        and original["version"] == EVIDENCE_VERSION
+        else {}
+    )
     ref = inventory_reference(original.get("inventory_ref"))
     own = original.get("inputs")
     own = own if isinstance(own, Mapping) else {}
     provenance = meta.get("inputs") or {}
-    dependencies = {"inventory": {"observation": ref["observation"] if ref else None,
-                                  "completeness": "unknown"}}
+    dependencies = {
+        "inventory": {"observation": ref["observation"] if ref else None, "completeness": "unknown"}
+    }
     for dependency in sorted(VIEW_INPUTS.get(name, frozenset())):
         entry = provenance.get(dependency) or {}
         # A disabled/unavailable dependency never acquires an old accepted observation. Legacy
@@ -246,12 +314,17 @@ def view_evidence(name: str | None, meta: dict[str, Any]) -> dict[str, Any]:
         native = own.get(dependency) if entry.get("source") == "own" else entry.get("evidence")
         detail = accepted_input_evidence(dependency, native) if usable else None
         dependencies[dependency] = detail or input_evidence(
-            dependency, tier=INPUT_OWNER[dependency], available=entry.get("available"))
-    return {"version": EVIDENCE_VERSION, "inventory_ref": ref,
-            "composition_at": meta.get("generated_at"), "dependencies": dependencies,
-            "view_scope": {"inventory": "inventory_ref" if ref else None,
-                           "row_selection": "unknown"},
-            "completeness": "unknown", "storage": None}
+            dependency, tier=INPUT_OWNER[dependency], available=entry.get("available")
+        )
+    return {
+        "version": EVIDENCE_VERSION,
+        "inventory_ref": ref,
+        "composition_at": meta.get("generated_at"),
+        "dependencies": dependencies,
+        "view_scope": {"inventory": "inventory_ref" if ref else None, "row_selection": "unknown"},
+        "completeness": "unknown",
+        "storage": None,
+    }
 
 
 def view_stamp(meta: dict[str, Any], *, view: str | None = None) -> dict[str, Any]:
@@ -275,8 +348,9 @@ def view_stamp(meta: dict[str, Any], *, view: str | None = None) -> dict[str, An
     }
 
 
-def view_payload(rows: list[dict[str, Any]] | dict[str, Any],
-                 stamp: dict[str, Any]) -> dict[str, Any]:
+def view_payload(
+    rows: list[dict[str, Any]] | dict[str, Any], stamp: dict[str, Any]
+) -> dict[str, Any]:
     """The published shape of one view.
 
     Exposed so anything generating views OFFLINE writes the same envelope the collector publishes.
@@ -286,9 +360,14 @@ def view_payload(rows: list[dict[str, Any]] | dict[str, Any],
     return {"meta": stamp, "rows": rows}
 
 
-def write_views(views: dict[str, list[dict[str, Any]] | dict[str, Any]], meta: dict[str, Any],
-                *, bucket: str = BUCKET, dry_run: bool = False,
-                view_coverage: dict[str, dict[str, Any]] | None = None) -> list[str]:
+def write_views(
+    views: dict[str, list[dict[str, Any]] | dict[str, Any]],
+    meta: dict[str, Any],
+    *,
+    bucket: str = BUCKET,
+    dry_run: bool = False,
+    view_coverage: dict[str, dict[str, Any]] | None = None,
+) -> list[str]:
     """Write pre-shaped dashboard tables.
 
     Every view carries `generated_at` and the coverage block, so a dashboard can show freshness and
@@ -319,11 +398,21 @@ def write_views(views: dict[str, list[dict[str, Any]] | dict[str, Any]], meta: d
                 written.append(_put(path, f"views/{name}.json", bucket, dry_run))
             except Exception:
                 if receipt:
-                    recorder.view_write(name, "failed", digest, request_started_at=started,
-                                        request_completed_at=recorder.now())
+                    recorder.view_write(
+                        name,
+                        "failed",
+                        digest,
+                        request_started_at=started,
+                        request_completed_at=recorder.now(),
+                    )
                 raise
             else:
                 if receipt:
-                    recorder.view_write(name, "acknowledged", digest, request_started_at=started,
-                                        request_completed_at=recorder.now())
+                    recorder.view_write(
+                        name,
+                        "acknowledged",
+                        digest,
+                        request_started_at=started,
+                        request_completed_at=recorder.now(),
+                    )
     return written

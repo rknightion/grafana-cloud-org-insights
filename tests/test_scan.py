@@ -28,10 +28,20 @@ from collector.emit import hydrate
 
 def cfg_for(tier: str = "t2") -> config.Config:
     return config.Config(
-        cap="read", write_token="write", org_id="1", tier=tier, dry_run=True,
-        limit=None, stack=None, concurrency=1, deadline_seconds=900, write_stack="target",
-        mimir_url="https://mimir.invalid", mimir_tenant="1",
-        loki_url="https://loki.invalid", loki_tenant="2",
+        cap="read",
+        write_token="write",
+        org_id="1",
+        tier=tier,
+        dry_run=True,
+        limit=None,
+        stack=None,
+        concurrency=1,
+        deadline_seconds=900,
+        write_stack="target",
+        mimir_url="https://mimir.invalid",
+        mimir_tenant="1",
+        loki_url="https://loki.invalid",
+        loki_tenant="2",
     )
 
 
@@ -47,22 +57,36 @@ class LabelDomainPublicationTest(unittest.TestCase):
     """Real T3 runner/source accounting/compose and shared publication, with offline I/O."""
 
     def exercise(self, seed=()):
-        from collector.httpclient import DeadlineExceeded, MethodNotAllowed, ReadOnlyClient, Response
+        from collector.httpclient import (
+            DeadlineExceeded,
+            MethodNotAllowed,
+            ReadOnlyClient,
+            Response,
+        )
 
         categories = {
-            "Learn (web)": 2, "Errors (lodestone)": 3,
+            "Learn (web)": 2,
+            "Errors (lodestone)": 3,
             "person-id-canary (tenant-path-canary)": 5,
-            "new-category (new-surface)": 7, "other (other)": 11,
-            "Investigate": 13, "Other (cli)": 17,
+            "new-category (new-surface)": 7,
+            "other (other)": 11,
+            "Investigate": 13,
+            "Other (cli)": 17,
         }
+
         def transport(request, timeout):
             path = request.full_url.split("?")[0]
             if path.endswith("hero-stats"):
                 body = {"data": {"totalUserMessages": sum(categories.values())}}
             elif path.endswith("chat-categories"):
-                body = {"data": {"schema": {"fields": [
-                    {"name": name, "type": "number"} for name in categories]},
-                    "data": {"values": [[count] for count in categories.values()]}}}
+                body = {
+                    "data": {
+                        "schema": {
+                            "fields": [{"name": name, "type": "number"} for name in categories]
+                        },
+                        "data": {"values": [[count] for count in categories.values()]},
+                    }
+                }
             else:
                 body = {"data": {}}
             return Response(200, json.dumps(body).encode(), request.full_url)
@@ -71,12 +95,18 @@ class LabelDomainPublicationTest(unittest.TestCase):
         # Exercise the public source parser: names are open even when a metric domain is fixed.
         assistant = scan.assistant_src.probe_stack(client, "s0", "synthetic")
         inventory = [{"slug": f"s{i}", "status": "active"} for i in range(100)]
-        errors = [type("NovelError_one", (Exception,), {})("synthetic"),
-                  type("NovelError_two", (Exception,), {})("synthetic"),
-                  type("person@example.test", (Exception,), {})("synthetic"),
-                  RuntimeError("synthetic"), ValueError("synthetic"), KeyError("synthetic"),
-                  MethodNotAllowed("synthetic"), DeadlineExceeded("synthetic"),
-                  json.JSONDecodeError("synthetic", "", 0)]
+        errors = [
+            type("NovelError_one", (Exception,), {})("synthetic"),
+            type("NovelError_two", (Exception,), {})("synthetic"),
+            type("person@example.test", (Exception,), {})("synthetic"),
+            RuntimeError("synthetic"),
+            ValueError("synthetic"),
+            KeyError("synthetic"),
+            MethodNotAllowed("synthetic"),
+            DeadlineExceeded("synthetic"),
+            json.JSONDecodeError("synthetic", "", 0),
+        ]
+
         def probe(client, stack, cap):
             index = int(stack["slug"][1:])
             if index < len(errors):
@@ -88,10 +118,12 @@ class LabelDomainPublicationTest(unittest.TestCase):
 
         saved, published, wire = [], [], []
         real_push, real_runner = scan.mimir.RemoteWriter.push, scan.run_t3
+
         def runner(client, cfg):
             result = real_runner(client, cfg)
             result["_emit"]["metrics"].extend(seed)
             return result
+
         def post(request, timeout):
             self.assertEqual(request.full_url, "https://mimir.invalid/api/prom/push")
             self.assertEqual(request.method, "POST")
@@ -99,15 +131,18 @@ class LabelDomainPublicationTest(unittest.TestCase):
             response = mock.MagicMock()
             response.__enter__.return_value.status = 204
             return response
+
         def save(metrics, *args, **kwargs):
             saved.extend(metrics)
             return "offline carry sink"
+
         def push(writer, metrics):
             published.extend(metrics)
             # Real writer validation, externalization, protobuf and snappy; fake only its HTTP sink.
             return real_push(writer, metrics)
 
         from dataclasses import replace
+
         cfg = replace(cfg_for("t3"), dry_run=False)
         with (
             mock.patch.object(scan, "_verified_ecs_runtime", return_value=True),
@@ -130,28 +165,54 @@ class LabelDomainPublicationTest(unittest.TestCase):
         ):
             self.assertEqual(scan.run(client, cfg, SimpleNamespace(out=None)), 0)
         self.assertEqual(len(wire), 1, "exercise actual native remote_write transport")
-        for canary in (b"person-id-canary", b"tenant-path-canary", b"NovelError", b"person@example.test"):
+        for canary in (
+            b"person-id-canary",
+            b"tenant-path-canary",
+            b"NovelError",
+            b"person@example.test",
+        ):
             self.assertNotIn(canary, wire[0])
-        self.assertEqual(assistant["categories"], categories, "projection must not mutate source input")
+        self.assertEqual(
+            assistant["categories"], categories, "projection must not mutate source input"
+        )
         return saved, published, sum(categories.values())
 
     def assert_sinks(self, saved, published, *, other_messages=23, other_failures=3):
         from collector.emit import guard
+
         expected = {
-            ("Learn", "web"): 2, ("Errors", "lodestone"): 3,
-            ("other", "other"): other_messages, ("Investigate", "unknown"): 13, ("Other", "cli"): 17,
+            ("Learn", "web"): 2,
+            ("Errors", "lodestone"): 3,
+            ("other", "other"): other_messages,
+            ("Investigate", "unknown"): 13,
+            ("Other", "cli"): 17,
         }
         for sink in (saved, published):
             self.assertTrue(sink, "both carry and push must actually receive samples")
             guard.check_no_duplicates(sink)
-            ai = {(labels["category"], labels["surface"]): value for name, labels, value in sink
-                  if name == "gcinsight_ai_estate_messages"}
+            ai = {
+                (labels["category"], labels["surface"]): value
+                for name, labels, value in sink
+                if name == "gcinsight_ai_estate_messages"
+            }
             self.assertEqual(ai, expected)
-            failed = {labels["reason"]: value for name, labels, value in sink
-                      if name == "gcinsight_scan_stacks_failed"}
-            self.assertEqual(failed, {"RuntimeError": 1, "ValueError": 1, "KeyError": 1,
-                                      "MethodNotAllowed": 1, "DeadlineExceeded": 1,
-                                      "JSONDecodeError": 1, "other": other_failures})
+            failed = {
+                labels["reason"]: value
+                for name, labels, value in sink
+                if name == "gcinsight_scan_stacks_failed"
+            }
+            self.assertEqual(
+                failed,
+                {
+                    "RuntimeError": 1,
+                    "ValueError": 1,
+                    "KeyError": 1,
+                    "MethodNotAllowed": 1,
+                    "DeadlineExceeded": 1,
+                    "JSONDecodeError": 1,
+                    "other": other_failures,
+                },
+            )
             self.assertEqual(sum(ai.values()), sum(expected.values()))
             self.assertNotIn("person-id-canary", json.dumps([labels for _, labels, _ in sink]))
             self.assertNotIn("NovelError", json.dumps([labels for _, labels, _ in sink]))
@@ -159,29 +220,41 @@ class LabelDomainPublicationTest(unittest.TestCase):
     def test_open_inputs_are_projected_and_collisions_summed_before_every_metric_sink(self):
         saved, published, total = self.exercise()
         self.assert_sinks(saved, published)
-        self.assertEqual(sum(v for n, _, v in published if n == "gcinsight_ai_estate_messages"), total)
+        self.assertEqual(
+            sum(v for n, _, v in published if n == "gcinsight_ai_estate_messages"), total
+        )
 
     def test_gcom_open_exception_names_are_bounded_at_the_common_publication_boundary(self):
         # Use the original public Coverage interface and real gcom exception catcher so this
         # also proves the common boundary, independently of ScanCoverage's early projection.
         from collector.coverage import Coverage
+
         inventory = [{"slug": f"s{i}"} for i in range(30)]
         coverage = Coverage("t2", len(inventory))
-        errors = [type("NovelFailure_one", (Exception,), {}),
-                  type("NovelFailure_two", (Exception,), {})]
+        errors = [
+            type("NovelFailure_one", (Exception,), {}),
+            type("NovelFailure_two", (Exception,), {}),
+        ]
+
         def detail(client, cfg, slug):
             index = int(slug[1:])
             if index < len(errors):
                 raise errors[index]("synthetic")
             return {}
+
         with mock.patch.object(scan.gcom, "fetch_stack_detail", side_effect=detail):
             records = scan.gcom.fetch_all_stack_detail(FakeClient(), cfg_for(), inventory, coverage)
-        result = {"meta": {"tier": "t2", **coverage.as_meta()}, "data": {"stack_detail": records},
-                  "_emit": {"metrics": coverage.as_metrics(), "views": {}, "view_coverage": {}}}
+        result = {
+            "meta": {"tier": "t2", **coverage.as_meta()},
+            "data": {"stack_detail": records},
+            "_emit": {"metrics": coverage.as_metrics(), "views": {}, "view_coverage": {}},
+        }
         published = []
+
         def push(metrics):
             published.extend(metrics)
             return len(metrics)
+
         with (
             mock.patch.object(scan, "run_t2", return_value=result),
             mock.patch.object(scan.s3emit, "write_views", return_value=[]),
@@ -190,18 +263,25 @@ class LabelDomainPublicationTest(unittest.TestCase):
             mock.patch.object(scan.loki.LokiWriter, "push", return_value=0),
             mock.patch("socket.socket.connect", side_effect=AssertionError("no network")),
             mock.patch.object(subprocess, "run", side_effect=AssertionError("no subprocess")),
-            contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
         ):
             self.assertEqual(scan.run(FakeClient(), cfg_for(), SimpleNamespace(out=None)), 0)
-        failed = [(labels, value) for name, labels, value in published
-                  if name == "gcinsight_scan_stacks_failed"]
+        failed = [
+            (labels, value)
+            for name, labels, value in published
+            if name == "gcinsight_scan_stacks_failed"
+        ]
         self.assertEqual(failed, [({"tier": "t2", "reason": "other"}, 2)])
-        self.assertEqual(result["meta"]["failures_by_reason"],
-                         {"NovelFailure_one": 1, "NovelFailure_two": 1},
-                         "raw diagnostics are not the metric domain")
+        self.assertEqual(
+            result["meta"]["failures_by_reason"],
+            {"NovelFailure_one": 1, "NovelFailure_two": 1},
+            "raw diagnostics are not the metric domain",
+        )
 
     def test_unrelated_duplicate_series_are_still_refused_at_publication(self):
         from collector.emit import guard
+
         with self.assertRaises(guard.DuplicateSeries):
             self.exercise([("gcinsight_estate_stacks", {"status": "total"}, 999)])
 
@@ -212,12 +292,20 @@ class LabelDomainPublicationTest(unittest.TestCase):
 
         live = [{"slug": "live", "status": "active"}]
         assistant = scan.assistant_src.summarise_stack(
-            "live", {"totalUserMessages": 7}, {"NovelCategory (NovelSurface)": 7},
-            {}, 1, {}, [])
+            "live", {"totalUserMessages": 7}, {"NovelCategory (NovelSurface)": 7}, {}, 1, {}, []
+        )
         if legacy is None:
-            legacy = {"tier": "t3", "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-                      "metrics": [["gcinsight_ai_estate_messages",
-                                   {"category": "NovelCategory", "surface": "NovelSurface"}, 7]]}
+            legacy = {
+                "tier": "t3",
+                "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "metrics": [
+                    [
+                        "gcinsight_ai_estate_messages",
+                        {"category": "NovelCategory", "surface": "NovelSurface"},
+                        7,
+                    ]
+                ],
+            }
         original = copy.deepcopy(legacy)
         published, wire = [], []
         real_push = scan.mimir.RemoteWriter.push
@@ -237,9 +325,13 @@ class LabelDomainPublicationTest(unittest.TestCase):
             mock.patch.object(scan, "_verified_ecs_runtime", return_value=True),
             mock.patch.object(scan.gcom, "fetch_inventory", return_value=live),
             mock.patch.object(scan.gcom, "fetch_access_policies", return_value=[]),
-            mock.patch.object(scan.gcom, "fetch_org_members", return_value={"state": "ok", "members": []}),
+            mock.patch.object(
+                scan.gcom, "fetch_org_members", return_value={"state": "ok", "members": []}
+            ),
             mock.patch.object(scan, "gather_fleet", return_value=({}, [])),
-            mock.patch.object(scan.hydrate, "hydrate", return_value=({"assistant": {"live": assistant}}, {})),
+            mock.patch.object(
+                scan.hydrate, "hydrate", return_value=({"assistant": {"live": assistant}}, {})
+            ),
             mock.patch.object(scan, "assistant_gaps", return_value={}),
             mock.patch.object(scan, "load_ratecard", return_value=None),
             mock.patch.object(scan.carry, "load_state", return_value=legacy),
@@ -250,13 +342,23 @@ class LabelDomainPublicationTest(unittest.TestCase):
             mock.patch("urllib.request.urlopen", side_effect=post),
             mock.patch("socket.socket.connect", side_effect=AssertionError("no network")),
             mock.patch.object(subprocess, "run", side_effect=AssertionError("no subprocess")),
-            contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
         ):
-            self.assertEqual(scan.run(FakeClient(), replace(cfg_for("t1"), dry_run=False),
-                                      SimpleNamespace(out=None)), 0)
-        self.assertEqual(len(wire), 1, "exercise native remote_write with real T1 runner/compose/carry")
-        messages = [(labels, value) for name, labels, value in published
-                    if name == "gcinsight_ai_estate_messages"]
+            self.assertEqual(
+                scan.run(
+                    FakeClient(), replace(cfg_for("t1"), dry_run=False), SimpleNamespace(out=None)
+                ),
+                0,
+            )
+        self.assertEqual(
+            len(wire), 1, "exercise native remote_write with real T1 runner/compose/carry"
+        )
+        messages = [
+            (labels, value)
+            for name, labels, value in published
+            if name == "gcinsight_ai_estate_messages"
+        ]
         self.assertEqual(messages, [({"category": "other", "surface": "other"}, 7)])
         self.assertNotIn(b"NovelCategory", wire[0])
         self.assertEqual(legacy, original, "projection must not rewrite the retained source state")
@@ -271,13 +373,16 @@ class LabelDomainPublicationTest(unittest.TestCase):
         rejected_stamps = [
             (now - scan.carry.MAX_CARRY_AGE - dt.timedelta(hours=1)).isoformat(),
             (now + scan.carry.MAX_FUTURE_SKEW + dt.timedelta(hours=1)).isoformat(),
-            "invalid", None,
+            "invalid",
+            None,
         ]
         for stamp in rejected_stamps:
             for labels in ({"surface": "NovelSurface"}, {"category": "NovelCategory"}, None):
                 with self.subTest(stamp=stamp, labels=labels):
-                    legacy = {"tier": "t3", "metrics": [
-                        ["gcinsight_ai_estate_messages", labels, 99]]}
+                    legacy = {
+                        "tier": "t3",
+                        "metrics": [["gcinsight_ai_estate_messages", labels, 99]],
+                    }
                     if stamp is not None:
                         legacy["generated_at"] = stamp
                     self.exercise_t1_legacy_carry_publication(legacy)
@@ -286,8 +391,16 @@ class LabelDomainPublicationTest(unittest.TestCase):
         # Seed AFTER real source accounting and compose, so early producer/helper projection
         # cannot make this pass. Old carry state and later producers are fenced by run itself.
         seed = [
-            ("gcinsight_ai_estate_messages", {"category": "one@example.test", "surface": "path/one"}, 4),
-            ("gcinsight_ai_estate_messages", {"category": "two@example.test", "surface": "path/two"}, 6),
+            (
+                "gcinsight_ai_estate_messages",
+                {"category": "one@example.test", "surface": "path/one"},
+                4,
+            ),
+            (
+                "gcinsight_ai_estate_messages",
+                {"category": "two@example.test", "surface": "path/two"},
+                6,
+            ),
             ("gcinsight_ai_estate_messages", {"category": "other", "surface": "other"}, 8),
             ("gcinsight_scan_stacks_failed", {"tier": "t3", "reason": "NovelError_legacy_one"}, 10),
             ("gcinsight_scan_stacks_failed", {"tier": "t3", "reason": "NovelError_legacy_two"}, 12),
@@ -295,13 +408,18 @@ class LabelDomainPublicationTest(unittest.TestCase):
         ]
         saved, published, total = self.exercise(seed)
         self.assert_sinks(saved, published, other_messages=41, other_failures=39)
-        self.assertEqual(sum(v for n, _, v in published if n == "gcinsight_ai_estate_messages"), total + 18)
-        self.assertEqual(seed[0][1]["category"], "one@example.test", "do not mutate the legacy batch")
+        self.assertEqual(
+            sum(v for n, _, v in published if n == "gcinsight_ai_estate_messages"), total + 18
+        )
+        self.assertEqual(
+            seed[0][1]["category"], "one@example.test", "do not mutate the legacy batch"
+        )
 
 
 class EnterpriseProcessEdgeTest(unittest.TestCase):
     def test_anonymous_catalogue_once_from_fresh_inventory_attaches_only_live_successes(self):
         from collector.httpclient import ReadOnlyClient, Response
+
         stacks = [
             {"slug": "ok", "datasourceCnts": {"grafana-aurora-datasource": 2}},
             {"slug": "failed", "datasourceCnts": {"yesoreyeram-infinity-datasource": 1}},
@@ -315,15 +433,18 @@ class EnterpriseProcessEdgeTest(unittest.TestCase):
             requests.append(request)
             name = request.full_url.rsplit("/", 1)[-1]
             path = fixtures / ("plugin_catalog." + name + ".json")
-            return Response(200, json.dumps(json.loads(path.read_text())["body"]).encode(),
-                            request.full_url)
+            return Response(
+                200, json.dumps(json.loads(path.read_text())["body"]).encode(), request.full_url
+            )
 
         client = ReadOnlyClient(transport=transport, max_attempts=1)
         with (
             mock.patch.object(scan.gcom, "fetch_inventory", return_value=stacks),
             mock.patch.object(scan.label_risk_src, "probe_all", return_value={}),
             mock.patch.object(scan.gcom, "fetch_all_stack_detail", return_value=detail),
-            mock.patch.object(scan, "gather_service_accounts", side_effect=RuntimeError("stop seam")),
+            mock.patch.object(
+                scan, "gather_service_accounts", side_effect=RuntimeError("stop seam")
+            ),
         ):
             with self.assertRaisesRegex(RuntimeError, "stop seam"):
                 scan.run_t2(client, cfg_for())
@@ -332,7 +453,9 @@ class EnterpriseProcessEdgeTest(unittest.TestCase):
         self.assertEqual(set(detail), {"ok", "departed"})
         self.assertNotIn("plugin_catalogue", detail["departed"])
         self.assertEqual(set(detail["ok"]["plugin_catalogue"]), {"grafana-aurora-datasource"})
-        self.assertIs(detail["ok"]["plugin_catalogue"]["grafana-aurora-datasource"]["enterprise"], True)
+        self.assertIs(
+            detail["ok"]["plugin_catalogue"]["grafana-aurora-datasource"]["enterprise"], True
+        )
         self.assertNotIn("author", json.dumps(detail))
 
 
@@ -340,8 +463,13 @@ class LabelInventoryDiagnosticBoundaryTest(unittest.TestCase):
     def test_real_cli_out_excludes_private_input_and_future_label_register(self):
         name = "ordinary_NAME_canary_7d0de1a4"
         result = {
-            "meta": {"tier": "t2", "coverage_ratio": 1.0, "stacks_total": 1,
-                     "stacks_failed": 0, "stacks_scannable": 1},
+            "meta": {
+                "tier": "t2",
+                "coverage_ratio": 1.0,
+                "stacks_total": 1,
+                "stacks_failed": 0,
+                "stacks_scannable": 1,
+            },
             "data": {"label_inventory": {"alpha": {"name": name}}},
             # A later pillar may attach the private register to the scan for diagnostic purposes.
             "views": {"labelling_label_register": [{"Label name": name}]},
@@ -378,9 +506,17 @@ class LabelInventoryProcessEdgeTest(unittest.TestCase):
         ordinary = "ordinary_NAME_canary_5571e2a"
         requests, raw_source, scans, views, metrics, events = [], [], [], [], [], []
         env = {name: "synthetic" for name, _ in config.REQUIRED_ENV}
-        env.update({"GCINSIGHT_READ_TOKEN": "synthetic-read", "GCINSIGHT_LABEL_INVENTORY_ENABLED": str(enabled).lower(),
-                    "GCINSIGHT_MIMIR_URL": "https://mimir.invalid", "GCINSIGHT_LOKI_URL": "https://loki.invalid"})
-        fixtures = json.loads((pathlib.Path(__file__).parent / "fixtures/label_inventory/contracts.json").read_text())
+        env.update(
+            {
+                "GCINSIGHT_READ_TOKEN": "synthetic-read",
+                "GCINSIGHT_LABEL_INVENTORY_ENABLED": str(enabled).lower(),
+                "GCINSIGHT_MIMIR_URL": "https://mimir.invalid",
+                "GCINSIGHT_LOKI_URL": "https://loki.invalid",
+            }
+        )
+        fixtures = json.loads(
+            (pathlib.Path(__file__).parent / "fixtures/label_inventory/contracts.json").read_text()
+        )
 
         def body(req):
             requests.append(req)
@@ -396,33 +532,58 @@ class LabelInventoryProcessEdgeTest(unittest.TestCase):
             if signal == "metrics":
                 if names:
                     names_list = [ordinary, suppressed, "job"]
-                    doc = {"label_names_count": 3, "label_values_count_total": 3,
-                           "cardinality": [{"label_name": n, "label_values_count": 1} for n in names_list],
-                           "untrusted_extra": value}
+                    doc = {
+                        "label_names_count": 3,
+                        "label_values_count_total": 3,
+                        "cardinality": [
+                            {"label_name": n, "label_values_count": 1} for n in names_list
+                        ],
+                        "untrusted_extra": value,
+                    }
                 else:
                     label = urllib.parse.parse_qs(parts.query)["label_names[]"][0]
-                    doc = {"series_count_total": 1, "labels": [{"label_name": label,
-                           "label_values_count": 1, "series_count": 1,
-                           "cardinality": [{"label_value": value, "series_count": 1}]}]}
+                    doc = {
+                        "series_count_total": 1,
+                        "labels": [
+                            {
+                                "label_name": label,
+                                "label_values_count": 1,
+                                "series_count": 1,
+                                "cardinality": [{"label_value": value, "series_count": 1}],
+                            }
+                        ],
+                    }
             elif parts.path == "/loki/api/v1/series":
                 if mode == "overflow":
                     return (value + suppressed).encode() + b"x" * (2 * 1024 * 1024)
                 if mode == "malformed":
                     return (value + suppressed).encode()
-                doc = {"status": "success", "data": [
-                    {ordinary: value, suppressed: value, "service_name": value}]}
+                doc = {
+                    "status": "success",
+                    "data": [{ordinary: value, suppressed: value, "service_name": value}],
+                }
             elif names:
                 names_list = [ordinary, suppressed, "service_name"]
-                doc = ({"scopes": [{"name": "resource", "tags": names_list}]} if signal == "traces" else
-                       {"names" if signal == "profiles" else "data": names_list,
-                        **({"status": "success"} if signal == "logs" else {})})
+                doc = (
+                    {"scopes": [{"name": "resource", "tags": names_list}]}
+                    if signal == "traces"
+                    else {
+                        "names" if signal == "profiles" else "data": names_list,
+                        **({"status": "success"} if signal == "logs" else {}),
+                    }
+                )
             elif mode == "overflow":
                 return (value + suppressed).encode() + b"x" * (2 * 1024 * 1024)
             elif mode == "malformed":
                 return (value + suppressed).encode()
             else:
                 if parts.path == "/tempo/api/v2/search/tag/name/values":
-                    doc = json.loads((pathlib.Path(__file__).parent / "fixtures/label_inventory/c4_span_names.json").read_text())["values"]
+                    doc = json.loads(
+                        (
+                            pathlib.Path(__file__).parent
+                            / "fixtures/label_inventory/c4_span_names.json"
+                        ).read_text()
+                    )["values"]
                 else:
                     doc = fixtures[f"{signal}_values"]
                 if signal == "traces":
@@ -437,6 +598,7 @@ class LabelInventoryProcessEdgeTest(unittest.TestCase):
             headers = {}
 
         opener = mock.Mock()
+
         def opened(req, timeout):
             raw_body = body(req)
             if mode not in {"incomplete", "duplicate_conflicting", "duplicate_repeated"}:
@@ -453,8 +615,14 @@ class LabelInventoryProcessEdgeTest(unittest.TestCase):
             if mode.startswith("duplicate_") and is_metrics:
                 second = len(raw_body) + (100 if mode == "duplicate_conflicting" else 0)
                 duplicate = b"Content-Length: " + str(second).encode() + b"\r\n"
-            wire = (b"HTTP/1.1 200 OK\r\nContent-Length: " + str(declared).encode()
-                    + b"\r\n" + duplicate + b"\r\n" + raw_body)
+            wire = (
+                b"HTTP/1.1 200 OK\r\nContent-Length: "
+                + str(declared).encode()
+                + b"\r\n"
+                + duplicate
+                + b"\r\n"
+                + raw_body
+            )
             response = http.client.HTTPResponse(Socket())
             response.begin()
             return response
@@ -475,67 +643,181 @@ class LabelInventoryProcessEdgeTest(unittest.TestCase):
             return result
 
         healthy = {STACK["slug"]: {"available": True}}
-        compose_contract = json.loads((pathlib.Path(__file__).parent / "fixtures/compose_inputs.json").read_text())
+        compose_contract = json.loads(
+            (pathlib.Path(__file__).parent / "fixtures/compose_inputs.json").read_text()
+        )
+
         def related_input(name):
             records = compose_contract.get(name) or {}
-            row = next((r for r in records.values() if isinstance(r, dict) and r.get("available")), None)
+            row = next(
+                (r for r in records.values() if isinstance(r, dict) and r.get("available")), None
+            )
             return {STACK["slug"]: row} if row else healthy
-        gather_names = ["gather_assistant", "gather_insights", "gather_dashboard_inventory",
-            "gather_datasource_query_cost", "gather_adaptive_logs", "gather_adaptive_traces",
-            "gather_public_dashboards", "gather_alert_routing", "gather_slo_inventory",
-            "gather_synthetic_inventory", "gather_irm_integrations", "gather_irm_alert_groups",
-            "gather_ml_jobs", "gather_reports_inventory", "gather_playlists_inventory",
-            "gather_library_panels_inventory", "gather_cloud_accounts", "gather_faro_apps", "gather_signal_inventory"]
+
+        gather_names = [
+            "gather_assistant",
+            "gather_insights",
+            "gather_dashboard_inventory",
+            "gather_datasource_query_cost",
+            "gather_adaptive_logs",
+            "gather_adaptive_traces",
+            "gather_public_dashboards",
+            "gather_alert_routing",
+            "gather_slo_inventory",
+            "gather_synthetic_inventory",
+            "gather_irm_integrations",
+            "gather_irm_alert_groups",
+            "gather_ml_jobs",
+            "gather_reports_inventory",
+            "gather_playlists_inventory",
+            "gather_library_panels_inventory",
+            "gather_cloud_accounts",
+            "gather_faro_apps",
+            "gather_signal_inventory",
+        ]
         with tempfile.TemporaryDirectory() as directory, contextlib.ExitStack() as patches:
             output = pathlib.Path(directory) / "out.json"
             stdout, stderr = io.StringIO(), io.StringIO()
             patches.enter_context(mock.patch.dict(os.environ, env, clear=True))
-            patches.enter_context(mock.patch("collector.httpclient._urllib_transport", side_effect=lambda req, timeout: Response(200, body(req), "")))
+            patches.enter_context(
+                mock.patch(
+                    "collector.httpclient._urllib_transport",
+                    side_effect=lambda req, timeout: Response(200, body(req), ""),
+                )
+            )
             # Real bounded read/byte-cap/redirect handler, fake process-edge opener only.
             patches.enter_context(mock.patch("urllib.request.build_opener", return_value=opener))
-            patches.enter_context(mock.patch.object(scan.label_risk_src, "probe_all", return_value=healthy))
-            patches.enter_context(mock.patch.object(source, "probe_all", side_effect=capture_source))
+            patches.enter_context(
+                mock.patch.object(scan.label_risk_src, "probe_all", return_value=healthy)
+            )
+            patches.enter_context(
+                mock.patch.object(source, "probe_all", side_effect=capture_source)
+            )
             patches.enter_context(mock.patch.object(scan, "run_t2", side_effect=capture_runner))
-            patches.enter_context(mock.patch.object(scan.plugin_catalog, "fetch_catalogue", return_value={}))
+            patches.enter_context(
+                mock.patch.object(scan.plugin_catalog, "fetch_catalogue", return_value={})
+            )
             for name in gather_names:
-                patches.enter_context(mock.patch.object(scan, name, return_value=(related_input(name.removeprefix("gather_")), [])))
-            patches.enter_context(mock.patch.object(scan, "gather_pdc_networks", return_value=(related_input("pdc_networks"), [])))
-            patches.enter_context(mock.patch.object(scan, "gather_service_accounts", return_value=({STACK["slug"]: {"state": scan.sa_src.OK, "accounts": []}}, [])))
-            patches.enter_context(mock.patch.object(scan, "gather_capability_adoption", return_value=(compose_contract["capability_adoption"], [])))
-            patches.enter_context(mock.patch.object(scan, "gather_loki_config", return_value=({STACK["slug"]: {"limits": {"available": True}, "change_requests": {"available": True}}}, [])))
+                patches.enter_context(
+                    mock.patch.object(
+                        scan, name, return_value=(related_input(name.removeprefix("gather_")), [])
+                    )
+                )
+            patches.enter_context(
+                mock.patch.object(
+                    scan, "gather_pdc_networks", return_value=(related_input("pdc_networks"), [])
+                )
+            )
+            patches.enter_context(
+                mock.patch.object(
+                    scan,
+                    "gather_service_accounts",
+                    return_value=({STACK["slug"]: {"state": scan.sa_src.OK, "accounts": []}}, []),
+                )
+            )
+            patches.enter_context(
+                mock.patch.object(
+                    scan,
+                    "gather_capability_adoption",
+                    return_value=(compose_contract["capability_adoption"], []),
+                )
+            )
+            patches.enter_context(
+                mock.patch.object(
+                    scan,
+                    "gather_loki_config",
+                    return_value=(
+                        {
+                            STACK["slug"]: {
+                                "limits": {"available": True},
+                                "change_requests": {"available": True},
+                            }
+                        },
+                        [],
+                    ),
+                )
+            )
             patches.enter_context(mock.patch.object(scan, "load_ratecard", return_value=None))
             patches.enter_context(mock.patch.object(scan, "assistant_gaps", return_value={}))
-            patches.enter_context(mock.patch.object(hydrate, "hydrate", side_effect=lambda *a, **kw: real_hydrate(*a, loader=lambda *_: None, **kw)))
-            patches.enter_context(mock.patch.object(scan.s3emit, "write_views", side_effect=lambda v, *a, **kw: views.append(v) or []))
-            patches.enter_context(mock.patch.object(scan.s3emit, "write_scan", side_effect=lambda s, **kw: scans.append(json.loads(json.dumps(s))) or []))
-            patches.enter_context(mock.patch.object(scan.mimir.RemoteWriter, "push", side_effect=lambda m: metrics.extend(m) or len(m)))
-            patches.enter_context(mock.patch.object(scan.loki.LokiWriter, "push", side_effect=lambda e: events.extend(e) or len(e)))
+            patches.enter_context(
+                mock.patch.object(
+                    hydrate,
+                    "hydrate",
+                    side_effect=lambda *a, **kw: real_hydrate(*a, loader=lambda *_: None, **kw),
+                )
+            )
+            patches.enter_context(
+                mock.patch.object(
+                    scan.s3emit,
+                    "write_views",
+                    side_effect=lambda v, *a, **kw: views.append(v) or [],
+                )
+            )
+            patches.enter_context(
+                mock.patch.object(
+                    scan.s3emit,
+                    "write_scan",
+                    side_effect=lambda s, **kw: scans.append(json.loads(json.dumps(s))) or [],
+                )
+            )
+            patches.enter_context(
+                mock.patch.object(
+                    scan.mimir.RemoteWriter,
+                    "push",
+                    side_effect=lambda m: metrics.extend(m) or len(m),
+                )
+            )
+            patches.enter_context(
+                mock.patch.object(
+                    scan.loki.LokiWriter, "push", side_effect=lambda e: events.extend(e) or len(e)
+                )
+            )
             patches.enter_context(contextlib.redirect_stdout(stdout))
             patches.enter_context(contextlib.redirect_stderr(stderr))
             code = scan.main(["--tier", "t2", "--dry-run", "--out", str(output), *extra_args])
             diagnostic = output.read_text() if output.exists() else ""
-        return {"code": code, "source": raw_source, "scans": scans, "views": views, "metrics": metrics,
-                "events": events, "stdout": stdout.getvalue(), "stderr": stderr.getvalue(),
-                "out": diagnostic, "requests": requests, "value": value, "suppressed": suppressed,
-                "ordinary": ordinary}
+        return {
+            "code": code,
+            "source": raw_source,
+            "scans": scans,
+            "views": views,
+            "metrics": metrics,
+            "events": events,
+            "stdout": stdout.getvalue(),
+            "stderr": stderr.getvalue(),
+            "out": diagnostic,
+            "requests": requests,
+            "value": value,
+            "suppressed": suppressed,
+            "ordinary": ordinary,
+        }
 
     def test_incomplete_http_body_withholds_private_input_but_allows_other_publication(self):
         from collector import label_rules
 
         evidence = self.exercise(mode="incomplete")
         private = evidence["source"][0]
-        self.assertNotIn("label_inventory", evidence["scans"][0]["data"],
-                         "unavailable owner input must be withheld, not persisted as complete")
+        self.assertNotIn(
+            "label_inventory",
+            evidence["scans"][0]["data"],
+            "unavailable owner input must be withheld, not persisted as complete",
+        )
         payload = private["synthetic"]["signals"]["metrics"]
         self.assertEqual(payload["state"], "unavailable")
         self.assertEqual(payload["data"], "unknown")
-        result = next(r for r in label_rules.evaluate(private)["results"] if r["rule"] == "M_identity")
+        result = next(
+            r for r in label_rules.evaluate(private)["results"] if r["rule"] == "M_identity"
+        )
         self.assertEqual((result["result"], result["reason"]), ("not_evaluated", "missing_input"))
         self.assertEqual(evidence["code"], 0)
         self.assertFalse(evidence["scans"][0]["meta"]["scan_healthy"])
         self.assertTrue(evidence["views"], "D-LBL12 preserves other T2 publication")
-        self.assertTrue(all(not any(name.startswith("labelling_") for name in views)
-                            for views in evidence["views"]))
+        self.assertTrue(
+            all(
+                not any(name.startswith("labelling_") for name in views)
+                for views in evidence["views"]
+            )
+        )
 
     def test_duplicate_http_lengths_withhold_private_input_but_allow_other_publication(self):
         from collector import label_rules
@@ -545,22 +827,46 @@ class LabelInventoryProcessEdgeTest(unittest.TestCase):
                 evidence = self.exercise(mode=mode)
                 private = evidence["source"][0]
                 payload = private["synthetic"]["signals"]["metrics"]
-                self.assertEqual((payload["state"], payload["data"], payload["reason"]),
-                                 ("unavailable", "unknown", "missing_input"))
-                self.assertNotIn("label_inventory", evidence["scans"][0]["data"],
-                                 "ambiguous owner input must be withheld")
-                result = next(r for r in label_rules.evaluate(private)["results"] if r["rule"] == "M_identity")
-                self.assertEqual((result["result"], result["reason"]), ("not_evaluated", "missing_input"))
+                self.assertEqual(
+                    (payload["state"], payload["data"], payload["reason"]),
+                    ("unavailable", "unknown", "missing_input"),
+                )
+                self.assertNotIn(
+                    "label_inventory",
+                    evidence["scans"][0]["data"],
+                    "ambiguous owner input must be withheld",
+                )
+                result = next(
+                    r for r in label_rules.evaluate(private)["results"] if r["rule"] == "M_identity"
+                )
+                self.assertEqual(
+                    (result["result"], result["reason"]), ("not_evaluated", "missing_input")
+                )
                 self.assertEqual(evidence["code"], 0)
                 self.assertFalse(evidence["scans"][0]["meta"]["scan_healthy"])
                 for boundary in ("views", "metrics", "events"):
                     self.assertTrue(evidence[boundary], "D-LBL12 must not refuse unrelated writes")
-                self.assertTrue(all(not any(name.startswith("labelling_") for name in views)
-                                    for views in evidence["views"]))
+                self.assertTrue(
+                    all(
+                        not any(name.startswith("labelling_") for name in views)
+                        for views in evidence["views"]
+                    )
+                )
                 self.assertTrue(evidence["out"])
-                for boundary in ("source", "scans", "views", "metrics", "events", "stdout", "stderr", "out"):
+                for boundary in (
+                    "source",
+                    "scans",
+                    "views",
+                    "metrics",
+                    "events",
+                    "stdout",
+                    "stderr",
+                    "out",
+                ):
                     self.assertNotIn(evidence["value"], json.dumps(evidence[boundary]), boundary)
-                    self.assertNotIn(evidence["suppressed"], json.dumps(evidence[boundary]), boundary)
+                    self.assertNotIn(
+                        evidence["suppressed"], json.dumps(evidence[boundary]), boundary
+                    )
                 for boundary in ("views", "metrics", "events", "stdout", "stderr", "out"):
                     self.assertNotIn(evidence["ordinary"], json.dumps(evidence[boundary]), boundary)
 
@@ -572,55 +878,93 @@ class LabelInventoryProcessEdgeTest(unittest.TestCase):
         # Disabled inputs retain an empty persisted key, not a measured-empty payload.
         self.assertEqual(evidence["scans"][0]["data"]["label_inventory"], {})
         self.assertEqual(evidence["scans"][0]["data"]["library_panels_inventory"], {})
-        self.assertEqual(evidence["scans"][0]["meta"]["sources"]["label_inventory"]["reason"], "not_selected")
-        self.assertEqual(evidence["scans"][0]["meta"]["sources"]["label_inventory"]["state"], "disabled")
+        self.assertEqual(
+            evidence["scans"][0]["meta"]["sources"]["label_inventory"]["reason"], "not_selected"
+        )
+        self.assertEqual(
+            evidence["scans"][0]["meta"]["sources"]["label_inventory"]["state"], "disabled"
+        )
         for name in ("label_inventory", "library_panels_inventory"):
             self.assertEqual(evidence["scans"][0]["meta"]["inputs"][name]["state"], "disabled")
             self.assertFalse(evidence["scans"][0]["meta"]["inputs"][name]["available"])
-            self.assertFalse(any(labels.get("input") == name for _, labels, _ in evidence["metrics"]))
+            self.assertFalse(
+                any(labels.get("input") == name for _, labels, _ in evidence["metrics"])
+            )
         self.assertTrue(all("library_panels_inventory" not in views for views in evidence["views"]))
         diagnostic = json.loads(evidence["out"])
-        self.assertEqual(diagnostic["meta"]["inputs"]["library_panels_inventory"]["state"], "disabled")
+        self.assertEqual(
+            diagnostic["meta"]["inputs"]["library_panels_inventory"]["state"], "disabled"
+        )
 
     def test_unique_values_and_minimized_names_absent_at_every_real_cli_public_boundary(self):
         for mode in ("valid", "malformed", "overflow", "exception"):
             with self.subTest(mode=mode):
                 evidence = self.exercise(mode=mode)
                 self.assertEqual(evidence["code"], 0, evidence["stderr"])
-                self.assertTrue(any("/cardinality/label_names" in r.full_url for r in evidence["requests"]))
-                for boundary in ("source", "scans", "views", "metrics", "events", "stdout", "stderr", "out"):
+                self.assertTrue(
+                    any("/cardinality/label_names" in r.full_url for r in evidence["requests"])
+                )
+                for boundary in (
+                    "source",
+                    "scans",
+                    "views",
+                    "metrics",
+                    "events",
+                    "stdout",
+                    "stderr",
+                    "out",
+                ):
                     serialized = json.dumps(evidence[boundary])
                     self.assertNotIn(evidence["value"], serialized, boundary)
                     self.assertNotIn(evidence["suppressed"], serialized, boundary)
                 # Ordinary names ARE permitted privately, but never public logs/diagnostics/metrics.
                 if mode in {"valid", "overflow"}:
                     self.assertIn(evidence["ordinary"], json.dumps(evidence["source"]))
-                    self.assertIn(evidence["ordinary"], json.dumps(evidence["scans"][0]["data"]["label_inventory"]))
+                    self.assertIn(
+                        evidence["ordinary"],
+                        json.dumps(evidence["scans"][0]["data"]["label_inventory"]),
+                    )
                 # Shipping permits ordinary names only in the private S3 register, never other views.
                 if mode in {"valid", "overflow"}:
-                    self.assertTrue(evidence["views"], "successful CLI must observe S3 view publication")
+                    self.assertTrue(
+                        evidence["views"], "successful CLI must observe S3 view publication"
+                    )
                 for view_map in evidence["views"]:
                     private_register = view_map.get("labelling_label_register", [])
-                    other_views = {name: rows for name, rows in view_map.items()
-                                   if name != "labelling_label_register"}
-                    self.assertNotIn(evidence["ordinary"], json.dumps(other_views), "non-register views")
+                    other_views = {
+                        name: rows
+                        for name, rows in view_map.items()
+                        if name != "labelling_label_register"
+                    }
+                    self.assertNotIn(
+                        evidence["ordinary"], json.dumps(other_views), "non-register views"
+                    )
                     if mode in {"valid", "overflow"}:
                         self.assertIn(evidence["ordinary"], json.dumps(private_register))
                 for boundary in ("metrics", "events", "stdout", "stderr", "out"):
                     self.assertNotIn(evidence["ordinary"], json.dumps(evidence[boundary]), boundary)
                 self.assertTrue(evidence["out"])
-                self.assertEqual(evidence["scans"][0]["meta"]["inputs"]["label_inventory"]["schema_version"], 1)
+                self.assertEqual(
+                    evidence["scans"][0]["meta"]["inputs"]["label_inventory"]["schema_version"], 1
+                )
                 if mode not in {"valid", "overflow"}:
                     self.assertNotIn("label_inventory", evidence["scans"][0]["data"])
-                    self.assertFalse(evidence["scans"][0]["meta"]["inputs"]["label_inventory"]["available"])
-                    self.assertTrue(all(not any(name.startswith("labelling_") for name in views)
-                                        for views in evidence["views"]))
+                    self.assertFalse(
+                        evidence["scans"][0]["meta"]["inputs"]["label_inventory"]["available"]
+                    )
+                    self.assertTrue(
+                        all(
+                            not any(name.startswith("labelling_") for name in views)
+                            for views in evidence["views"]
+                        )
+                    )
                     self.assertTrue(evidence["events"])
                     self.assertTrue(evidence["metrics"])
                 self.assertNotIn("REFUSING all S3", evidence["stderr"])
 
     def test_enabled_source_keeps_limited_publication_refusal_at_every_write(self):
         from dataclasses import replace
+
         evidence = self.exercise(extra_args=("--limit", "1"))
         self.assertEqual(evidence["code"], 0, evidence["stderr"])
         candidate = evidence["scans"][0]
@@ -642,13 +986,28 @@ class LabelInventoryProcessEdgeTest(unittest.TestCase):
             writer.assert_not_called()
 
     def test_source_report_left_joins_signal_coverage_not_any_stack_success(self):
-        payload = {"active": {"signals": {"metrics": {"state": "complete", "reason": "none"},
-            "logs": {"state": "partial", "reason": "truncated"},
-            "traces": {"state": "partial", "reason": "deadline"},
-            "profiles": {"state": "unavailable", "reason": "missing_input"}}},
-            "departed": {"signals": {s: {"state": "complete", "reason": "none"} for s in scan.label_inventory_src.SIGNALS}}}
-        report = scan.label_inventory_source_report([{"slug": "active"}, {"slug": "paused", "status": "paused"}], payload)
-        self.assertEqual((report["expected"], report["available"], report["unit"]), (4, 2, "stack-signals"))
+        payload = {
+            "active": {
+                "signals": {
+                    "metrics": {"state": "complete", "reason": "none"},
+                    "logs": {"state": "partial", "reason": "truncated"},
+                    "traces": {"state": "partial", "reason": "deadline"},
+                    "profiles": {"state": "unavailable", "reason": "missing_input"},
+                }
+            },
+            "departed": {
+                "signals": {
+                    s: {"state": "complete", "reason": "none"}
+                    for s in scan.label_inventory_src.SIGNALS
+                }
+            },
+        }
+        report = scan.label_inventory_source_report(
+            [{"slug": "active"}, {"slug": "paused", "status": "paused"}], payload
+        )
+        self.assertEqual(
+            (report["expected"], report["available"], report["unit"]), (4, 2, "stack-signals")
+        )
         self.assertFalse(report["healthy"])
         self.assertEqual(report["signals"]["logs"]["partial"], 1)
         self.assertEqual(report["signals"]["traces"]["available"], 0)
@@ -657,8 +1016,16 @@ class LabelInventoryProcessEdgeTest(unittest.TestCase):
 class LabelInventoryFloorPublicationTest(unittest.TestCase):
     """Real CLI, source, compose and S3 serialization against an offline upstream/store."""
 
-    def exercise(self, measured, *, peer_measured=5, limit=None, stack=None,
-                 primary_unhealthy=False, dry_run=False):
+    def exercise(
+        self,
+        measured,
+        *,
+        peer_measured=5,
+        limit=None,
+        stack=None,
+        primary_unhealthy=False,
+        dry_run=False,
+    ):
         from dataclasses import replace
         from collector.httpclient import Response
         from tests.test_label_inventory import SourceContracts, STACK
@@ -672,11 +1039,21 @@ class LabelInventoryFloorPublicationTest(unittest.TestCase):
                 record[host] = record[host].replace(".example.test", f".floor-{i}.example.test")
                 record[tenant] += i
             stacks.append(record)
-        cfg = replace(cfg_for(), dry_run=dry_run, label_inventory_enabled=True, limit=limit, stack=stack)
-        fixture = json.loads((pathlib.Path(__file__).parent / "fixtures/compose_inputs.json").read_text())
+        cfg = replace(
+            cfg_for(), dry_run=dry_run, label_inventory_enabled=True, limit=limit, stack=stack
+        )
+        fixture = json.loads(
+            (pathlib.Path(__file__).parent / "fixtures/compose_inputs.json").read_text()
+        )
         healthy = {s["slug"]: {"available": True} for s in stacks}
-        stored = {"views/" + name + ".json": {"meta": {"generated_at": "last-good"}, "rows": ["last-good"]}
-                  for name in hydrate.VIEW_INPUTS if name.startswith("labelling_")}
+        stored = {
+            "views/" + name + ".json": {
+                "meta": {"generated_at": "last-good"},
+                "rows": ["last-good"],
+            }
+            for name in hydrate.VIEW_INPUTS
+            if name.startswith("labelling_")
+        }
         stored["scans/t2/last-good.json"] = {"data": {"label_inventory": "last-good-private-input"}}
         last_good = json.loads(json.dumps(stored))
         observations, composed, metrics, events, written = [], [], [], [], []
@@ -752,46 +1129,147 @@ class LabelInventoryFloorPublicationTest(unittest.TestCase):
             return key
 
         def related(name):
-            row = next((r for r in (fixture.get(name) or {}).values()
-                        if isinstance(r, dict) and r.get("available")), None)
+            row = next(
+                (
+                    r
+                    for r in (fixture.get(name) or {}).values()
+                    if isinstance(r, dict) and r.get("available")
+                ),
+                None,
+            )
             return {s["slug"]: {**(row or {"available": True}), "slug": s["slug"]} for s in stacks}
 
-        gather_names = ("assistant", "insights", "dashboard_inventory", "datasource_query_cost",
-                        "adaptive_logs", "adaptive_traces", "public_dashboards", "alert_routing",
-                        "slo_inventory", "synthetic_inventory", "irm_integrations", "irm_alert_groups",
-                        "ml_jobs", "reports_inventory", "playlists_inventory", "library_panels_inventory",
-                        "cloud_accounts", "faro_apps", "signal_inventory", "pdc_networks")
+        gather_names = (
+            "assistant",
+            "insights",
+            "dashboard_inventory",
+            "datasource_query_cost",
+            "adaptive_logs",
+            "adaptive_traces",
+            "public_dashboards",
+            "alert_routing",
+            "slo_inventory",
+            "synthetic_inventory",
+            "irm_integrations",
+            "irm_alert_groups",
+            "ml_jobs",
+            "reports_inventory",
+            "playlists_inventory",
+            "library_panels_inventory",
+            "cloud_accounts",
+            "faro_apps",
+            "signal_inventory",
+            "pdc_networks",
+        )
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.ExitStack() as patches:
             patches.enter_context(mock.patch.object(scan.config, "load", return_value=cfg))
-            patches.enter_context(mock.patch.object(scan, "_verified_ecs_runtime", return_value=True))
+            patches.enter_context(
+                mock.patch.object(scan, "_verified_ecs_runtime", return_value=True)
+            )
             patches.enter_context(mock.patch.object(scan.scanlock, "ScanLock"))
-            patches.enter_context(mock.patch("collector.httpclient._urllib_transport", side_effect=upstream))
-            patches.enter_context(mock.patch("urllib.request.build_opener", return_value=SimpleNamespace(open=opened)))
-            patches.enter_context(mock.patch.object(scan.label_inventory_src, "probe_all", side_effect=capture_source))
-            patches.enter_context(mock.patch.object(scan.label_risk_src, "probe_all", return_value=healthy))
-            patches.enter_context(mock.patch.object(scan.plugin_catalog, "fetch_catalogue", return_value={}))
-            patches.enter_context(mock.patch.object(scan.gcom, "fetch_all_stack_detail", side_effect=detail_with_primary_fault))
+            patches.enter_context(
+                mock.patch("collector.httpclient._urllib_transport", side_effect=upstream)
+            )
+            patches.enter_context(
+                mock.patch("urllib.request.build_opener", return_value=SimpleNamespace(open=opened))
+            )
+            patches.enter_context(
+                mock.patch.object(scan.label_inventory_src, "probe_all", side_effect=capture_source)
+            )
+            patches.enter_context(
+                mock.patch.object(scan.label_risk_src, "probe_all", return_value=healthy)
+            )
+            patches.enter_context(
+                mock.patch.object(scan.plugin_catalog, "fetch_catalogue", return_value={})
+            )
+            patches.enter_context(
+                mock.patch.object(
+                    scan.gcom, "fetch_all_stack_detail", side_effect=detail_with_primary_fault
+                )
+            )
             for name in gather_names:
-                patches.enter_context(mock.patch.object(scan, "gather_" + name, return_value=(related(name), [])))
-            patches.enter_context(mock.patch.object(scan, "gather_service_accounts", return_value=(
-                {s["slug"]: {"state": scan.sa_src.OK, "accounts": []} for s in stacks}, [])))
-            patches.enter_context(mock.patch.object(scan, "gather_capability_adoption", return_value=(fixture["capability_adoption"], [])))
-            patches.enter_context(mock.patch.object(scan, "gather_loki_config", return_value=(
-                {s["slug"]: {"limits": {"available": True}, "change_requests": {"available": True}} for s in stacks}, [])))
-            patches.enter_context(mock.patch.object(scan, "gather_insights", return_value=(
-                {s["slug"]: {**related("insights")[s["slug"]], "available": i < peer_measured}
-                 for i, s in enumerate(stacks)}, [])))
+                patches.enter_context(
+                    mock.patch.object(scan, "gather_" + name, return_value=(related(name), []))
+                )
+            patches.enter_context(
+                mock.patch.object(
+                    scan,
+                    "gather_service_accounts",
+                    return_value=(
+                        {s["slug"]: {"state": scan.sa_src.OK, "accounts": []} for s in stacks},
+                        [],
+                    ),
+                )
+            )
+            patches.enter_context(
+                mock.patch.object(
+                    scan,
+                    "gather_capability_adoption",
+                    return_value=(fixture["capability_adoption"], []),
+                )
+            )
+            patches.enter_context(
+                mock.patch.object(
+                    scan,
+                    "gather_loki_config",
+                    return_value=(
+                        {
+                            s["slug"]: {
+                                "limits": {"available": True},
+                                "change_requests": {"available": True},
+                            }
+                            for s in stacks
+                        },
+                        [],
+                    ),
+                )
+            )
+            patches.enter_context(
+                mock.patch.object(
+                    scan,
+                    "gather_insights",
+                    return_value=(
+                        {
+                            s["slug"]: {
+                                **related("insights")[s["slug"]],
+                                "available": i < peer_measured,
+                            }
+                            for i, s in enumerate(stacks)
+                        },
+                        [],
+                    ),
+                )
+            )
             patches.enter_context(mock.patch.object(scan, "load_ratecard", return_value=None))
-            patches.enter_context(mock.patch.object(scan.gapstate, "update", side_effect=update_gaps))
+            patches.enter_context(
+                mock.patch.object(scan.gapstate, "update", side_effect=update_gaps)
+            )
             patches.enter_context(mock.patch.object(scan.awsio, "get_object", side_effect=gap_get))
             patches.enter_context(mock.patch.object(scan.awsio, "put_object", side_effect=gap_put))
-            patches.enter_context(mock.patch.object(hydrate, "hydrate", side_effect=lambda *a, **kw:
-                real_hydrate(*a, loader=lambda *_: None, **kw)))
-            patches.enter_context(mock.patch.object(scan.compose, "build_all", side_effect=capture_compose))
+            patches.enter_context(
+                mock.patch.object(
+                    hydrate,
+                    "hydrate",
+                    side_effect=lambda *a, **kw: real_hydrate(*a, loader=lambda *_: None, **kw),
+                )
+            )
+            patches.enter_context(
+                mock.patch.object(scan.compose, "build_all", side_effect=capture_compose)
+            )
             patches.enter_context(mock.patch.object(scan.s3emit, "_put", side_effect=put))
-            patches.enter_context(mock.patch.object(scan.mimir.RemoteWriter, "push", side_effect=lambda m: metrics.extend(m) or len(m)))
-            patches.enter_context(mock.patch.object(scan.loki.LokiWriter, "push", side_effect=lambda e: events.extend(e) or len(e)))
+            patches.enter_context(
+                mock.patch.object(
+                    scan.mimir.RemoteWriter,
+                    "push",
+                    side_effect=lambda m: metrics.extend(m) or len(m),
+                )
+            )
+            patches.enter_context(
+                mock.patch.object(
+                    scan.loki.LokiWriter, "push", side_effect=lambda e: events.extend(e) or len(e)
+                )
+            )
             patches.enter_context(contextlib.redirect_stdout(stdout))
             patches.enter_context(contextlib.redirect_stderr(stderr))
             args = ["--tier", "t2"] + (["--dry-run"] if dry_run else [])
@@ -800,11 +1278,22 @@ class LabelInventoryFloorPublicationTest(unittest.TestCase):
             if stack:
                 args += ["--stack", stack]
             code = scan.main(args)
-        return {"code": code, "stored": stored, "last_good": last_good, "written": written,
-                "source": observations, "compose": composed, "metrics": metrics, "events": events,
-                "gap_updates": gap_updates, "gap_writes": gap_writes,
-                "gap_before": gap_before, "gap_after": gap_store["first_seen"],
-                "stdout": stdout.getvalue(), "stderr": stderr.getvalue()}
+        return {
+            "code": code,
+            "stored": stored,
+            "last_good": last_good,
+            "written": written,
+            "source": observations,
+            "compose": composed,
+            "metrics": metrics,
+            "events": events,
+            "gap_updates": gap_updates,
+            "gap_writes": gap_writes,
+            "gap_before": gap_before,
+            "gap_after": gap_store["first_seen"],
+            "stdout": stdout.getvalue(),
+            "stderr": stderr.getvalue(),
+        }
 
     def test_17_of_20_publishes_healthy_label_input_at_real_cli_boundary(self):
         evidence = self.exercise(17)
@@ -817,7 +1306,9 @@ class LabelInventoryFloorPublicationTest(unittest.TestCase):
         self.assertEqual(owner["data"]["label_inventory"], evidence["source"][0])
         self.assertIn("label_inventory", evidence["compose"][0])
         self.assertIn("views/labelling_stack_summary.json", evidence["written"])
-        self.assertEqual(report["error_count"], 3, "classified unavailable signals, not hidden exceptions")
+        self.assertEqual(
+            report["error_count"], 3, "classified unavailable signals, not hidden exceptions"
+        )
         self.assertEqual(report["signals"]["metrics"]["unavailable_reasons"], {"missing_input": 3})
         self.assertIn('"unavailable_reasons":{"missing_input":3}', evidence["stderr"])
         self.assertNotIn("VALUE_canary_floor_secret", json.dumps(evidence))
@@ -838,9 +1329,16 @@ class LabelInventoryFloorPublicationTest(unittest.TestCase):
         self.assertIn("views/insights_summary.json", evidence["written"])
         self.assertTrue(evidence["metrics"])
         self.assertTrue(evidence["events"])
-        self.assertIn(("gcinsight_input_available", {"tier": "t2", "input": "label_inventory"}, 0.0), evidence["metrics"])
-        self.assertFalse(any(n == "gcinsight_input_age_seconds" and l.get("input") == "label_inventory"
-                             for n, l, _ in evidence["metrics"]))
+        self.assertIn(
+            ("gcinsight_input_available", {"tier": "t2", "input": "label_inventory"}, 0.0),
+            evidence["metrics"],
+        )
+        self.assertFalse(
+            any(
+                n == "gcinsight_input_age_seconds" and l.get("input") == "label_inventory"
+                for n, l, _ in evidence["metrics"]
+            )
+        )
         for key, old in evidence["last_good"].items():
             self.assertEqual(evidence["stored"][key], old, key)
             self.assertNotIn(key, evidence["written"], key)
@@ -850,7 +1348,11 @@ class LabelInventoryFloorPublicationTest(unittest.TestCase):
     def test_exact_80_percent_is_accepted_and_other_source_floor_still_blocks(self):
         evidence = self.exercise(16)
         self.assertEqual(evidence["code"], 0, evidence["stderr"])
-        self.assertTrue(evidence["stored"]["scans/t2/latest.json"]["meta"]["sources"]["label_inventory"]["healthy"])
+        self.assertTrue(
+            evidence["stored"]["scans/t2/latest.json"]["meta"]["sources"]["label_inventory"][
+                "healthy"
+            ]
+        )
         evidence = self.exercise(15, peer_measured=4)
         self.assertEqual(evidence["code"], 1)
         self.assertEqual(evidence["written"], [])
@@ -864,7 +1366,9 @@ class LabelInventoryFloorPublicationTest(unittest.TestCase):
         self.assertEqual(evidence["code"], 0, evidence["stderr"])
         owner = evidence["stored"]["scans/t2/latest.json"]
         report = owner["meta"]["sources"]["label_inventory"]
-        self.assertEqual((report["available"], report["error_count"], report["state"]), (0, 20, "unavailable"))
+        self.assertEqual(
+            (report["available"], report["error_count"], report["state"]), (0, 20, "unavailable")
+        )
         self.assertFalse(report["healthy"])
         self.assertFalse(owner["meta"]["sources_healthy"], "non-blocking is not source health")
         self.assertFalse(owner["meta"]["scan_healthy"], "keep the degraded scan honest")
@@ -876,16 +1380,28 @@ class LabelInventoryFloorPublicationTest(unittest.TestCase):
             self.assertEqual(evidence["stored"][key], old)
 
     def test_below_floor_label_cannot_allow_subset_or_primary_refused_gap_state_writes(self):
-        for options, expected_exit in (({"limit": 1}, 2), ({"stack": "floor-0"}, 2),
-                                       ({"primary_unhealthy": True}, 1)):
+        for options, expected_exit in (
+            ({"limit": 1}, 2),
+            ({"stack": "floor-0"}, 2),
+            ({"primary_unhealthy": True}, 1),
+        ):
             with self.subTest(options=options):
                 evidence = self.exercise(15, **options)
                 self.assertEqual(evidence["code"], expected_exit, evidence["stderr"])
-                self.assertNotIn("label_inventory", evidence["compose"][0], "labels must be below floor")
-                self.assertIn("assistant", evidence["compose"][0], "healthy Assistant is not a peer blocker")
-                self.assertEqual(evidence["gap_updates"], [],
-                                 "refused runs must stop before the real gapstate.update seam")
-                self.assertEqual(evidence["gap_writes"], [], "no persistent side write before refusal")
+                self.assertNotIn(
+                    "label_inventory", evidence["compose"][0], "labels must be below floor"
+                )
+                self.assertIn(
+                    "assistant", evidence["compose"][0], "healthy Assistant is not a peer blocker"
+                )
+                self.assertEqual(
+                    evidence["gap_updates"],
+                    [],
+                    "refused runs must stop before the real gapstate.update seam",
+                )
+                self.assertEqual(
+                    evidence["gap_writes"], [], "no persistent side write before refusal"
+                )
                 self.assertEqual(evidence["gap_after"], evidence["gap_before"])
                 self.assertEqual(evidence["written"], [])
                 self.assertEqual(evidence["metrics"], [])
@@ -897,7 +1413,9 @@ class LabelInventoryFloorPublicationTest(unittest.TestCase):
         self.assertEqual(evidence["code"], 0, evidence["stderr"])
         self.assertEqual(len(evidence["gap_updates"]), 1)
         self.assertFalse(evidence["gap_updates"][0]["dry_run"])
-        self.assertEqual(len(evidence["gap_writes"]), 1, "full healthy publication retains its gap update")
+        self.assertEqual(
+            len(evidence["gap_writes"]), 1, "full healthy publication retains its gap update"
+        )
         for options in ({"limit": 1}, {"stack": "floor-0"}):
             with self.subTest(options=options):
                 evidence = self.exercise(15, dry_run=True, **options)
@@ -910,29 +1428,53 @@ class LabelInventoryFloorPublicationTest(unittest.TestCase):
 
     def test_wrapper_counts_live_unavailable_observations_and_logs_only_closed_classes(self):
         name, value, text = "NAME_canary_floor", "VALUE_canary_floor", "EXCEPTION_canary_floor"
-        payload = {"live": {"signals": {
-            "metrics": {"state": "complete", "reason": "none", "register": [name, value]},
-            "logs": {"state": "partial", "reason": "deadline", "detail": text},
-            "traces": {"state": "unavailable", "reason": "missing_input"},
-            "profiles": {"state": "unavailable", "reason": name + value + text},
-        }}, "departed": {"signals": {s: {"state": "unavailable", "reason": "deadline"}
-                                      for s in scan.label_inventory_src.SIGNALS}}}
+        payload = {
+            "live": {
+                "signals": {
+                    "metrics": {"state": "complete", "reason": "none", "register": [name, value]},
+                    "logs": {"state": "partial", "reason": "deadline", "detail": text},
+                    "traces": {"state": "unavailable", "reason": "missing_input"},
+                    "profiles": {"state": "unavailable", "reason": name + value + text},
+                }
+            },
+            "departed": {
+                "signals": {
+                    s: {"state": "unavailable", "reason": "deadline"}
+                    for s in scan.label_inventory_src.SIGNALS
+                }
+            },
+        }
         stacks = [{"slug": "live"}, {"slug": "paused", "status": "PAUSED"}]
         from dataclasses import replace
+
         stderr = io.StringIO()
-        with (mock.patch.object(scan.label_inventory_src, "probe_all", return_value=payload),
-              contextlib.redirect_stderr(stderr)):
-            data, errors = scan.gather_label_inventory(FakeClient(), replace(cfg_for(), label_inventory_enabled=True), stacks)
+        with (
+            mock.patch.object(scan.label_inventory_src, "probe_all", return_value=payload),
+            contextlib.redirect_stderr(stderr),
+        ):
+            data, errors = scan.gather_label_inventory(
+                FakeClient(), replace(cfg_for(), label_inventory_enabled=True), stacks
+            )
         self.assertIs(data, payload)
-        self.assertEqual(errors, ["logs: deadline", "traces: missing_input", "profiles: missing_input"])
+        self.assertEqual(
+            errors, ["logs: deadline", "traces: missing_input", "profiles: missing_input"]
+        )
         report = scan.label_inventory_source_report(stacks, payload, errors)
         self.assertEqual(report["error_count"], 3)
-        self.assertEqual(report["error_count_unit"], "classified unavailable stack-signal observations")
+        self.assertEqual(
+            report["error_count_unit"], "classified unavailable stack-signal observations"
+        )
         self.assertEqual((report["expected"], report["available"]), (4, 1))
         records = [json.loads(line) for line in stderr.getvalue().splitlines()]
-        self.assertEqual({r["signal"]: r["unavailable_reasons"] for r in records},
-                         {"metrics": {}, "logs": {"deadline": 1}, "traces": {"missing_input": 1},
-                          "profiles": {"missing_input": 1}})
+        self.assertEqual(
+            {r["signal"]: r["unavailable_reasons"] for r in records},
+            {
+                "metrics": {},
+                "logs": {"deadline": 1},
+                "traces": {"missing_input": 1},
+                "profiles": {"missing_input": 1},
+            },
+        )
         for canary in (name, value, text):
             self.assertNotIn(canary, json.dumps(report) + stderr.getvalue() + json.dumps(errors))
         # Even an externally supplied error sample cannot export arbitrary exception text.
@@ -942,6 +1484,7 @@ class LabelInventoryFloorPublicationTest(unittest.TestCase):
 
     def test_shared_source_floor_remains_exactly_ten_percent_failure(self):
         from collector.coverage import FAILURE_ABORT_RATIO, Coverage
+
         self.assertEqual(FAILURE_ABORT_RATIO, 0.10)
         self.assertEqual(scan.LABEL_INVENTORY_FLOOR, 0.80)
         for missing in (2, 3):
@@ -1002,7 +1545,8 @@ class ConsoleLoggingTest(unittest.TestCase):
                 direct_writes.append(node.lineno)
 
         helper = next(
-            node for node in tree.body
+            node
+            for node in tree.body
             if isinstance(node, ast.FunctionDef) and node.name == "console_log"
         )
         self.assertEqual(len(stderr_prints), 1, "only console_log may print to stderr")
@@ -1027,15 +1571,23 @@ class ConsoleLoggingTest(unittest.TestCase):
 
     def test_partial_completion_is_warn_but_t4_zero_of_zero_is_info(self):
         self.assertEqual(
-            scan.scan_completion_level({
-                "scan_healthy": True, "stacks_scannable": 10, "coverage_ratio": 0.9,
-            }),
+            scan.scan_completion_level(
+                {
+                    "scan_healthy": True,
+                    "stacks_scannable": 10,
+                    "coverage_ratio": 0.9,
+                }
+            ),
             "warn",
         )
         self.assertEqual(
-            scan.scan_completion_level({
-                "scan_healthy": True, "stacks_scannable": 0, "coverage_ratio": 0.0,
-            }),
+            scan.scan_completion_level(
+                {
+                    "scan_healthy": True,
+                    "stacks_scannable": 0,
+                    "coverage_ratio": 0.0,
+                }
+            ),
             "info",
         )
 
@@ -1060,7 +1612,9 @@ class ConfigurationExitTest(unittest.TestCase):
         proc = subprocess.run(
             [sys.executable, str(pathlib.Path(scan.__file__)), "--tier", "t1", "--dry-run"],
             env={"GCINSIGHT_READ_TOKEN": "synthetic-read-token"},
-            capture_output=True, text=True, timeout=15,
+            capture_output=True,
+            text=True,
+            timeout=15,
         )
         self.assertEqual(proc.returncode, 2, proc.stderr)
         self.assertEqual(proc.stdout, "")
@@ -1073,14 +1627,20 @@ class ConfigurationExitTest(unittest.TestCase):
     def test_all_configuration_errors_stop_before_source_or_publication(self):
         for error_type, dry_run in (
             (error_type, dry_run)
-            for error_type in (config.IncompleteConfig, config.MissingConfig, config.MissingCredential)
+            for error_type in (
+                config.IncompleteConfig,
+                config.MissingConfig,
+                config.MissingCredential,
+            )
             for dry_run in (True, False)
         ):
             with self.subTest(error=error_type.__name__, dry_run=dry_run):
                 stderr = io.StringIO()
                 with (
                     mock.patch.dict(os.environ, {}, clear=True),
-                    mock.patch.object(config, "load", side_effect=error_type("invalid configuration")),
+                    mock.patch.object(
+                        config, "load", side_effect=error_type("invalid configuration")
+                    ),
                     mock.patch.object(scan, "ReadOnlyClient") as client,
                     mock.patch.object(scan.gcom, "fetch_inventory") as inventory,
                     mock.patch.object(scan, "run") as run,
@@ -1094,7 +1654,9 @@ class ConfigurationExitTest(unittest.TestCase):
                 run.assert_not_called()
                 ecs.assert_not_called()
                 self.assertEqual(len(stderr.getvalue().splitlines()), 1)
-                self.assertEqual(json.loads(stderr.getvalue())["message"], "error: invalid configuration")
+                self.assertEqual(
+                    json.loads(stderr.getvalue())["message"], "error: invalid configuration"
+                )
 
     def test_unexpected_configuration_error_propagates_unchanged(self):
         error = RuntimeError("unexpected configuration bug")
@@ -1116,9 +1678,14 @@ class T3CarryPublicationOrderTest(unittest.TestCase):
     def test_a_limited_nondry_run_refuses_every_publication_seam(self):
         result = {
             "meta": {
-                "tier": "t1", "generated_at": "2026-08-21T00:00:00+00:00",
-                "coverage_ratio": 1.0, "stacks_failed": 0, "stacks_scannable": 1,
-                "stacks_total": 1, "source_failures": [], "inputs": {},
+                "tier": "t1",
+                "generated_at": "2026-08-21T00:00:00+00:00",
+                "coverage_ratio": 1.0,
+                "stacks_failed": 0,
+                "stacks_scannable": 1,
+                "stacks_total": 1,
+                "source_failures": [],
+                "inputs": {},
             },
             "data": {"stacks": [{"slug": "alpha"}]},
             "_emit": {
@@ -1158,21 +1725,39 @@ class T3CarryPublicationOrderTest(unittest.TestCase):
             coverage.record_failure("alpha", "http_503")
             return {"alpha": {"available": False, "reason": "http_503"}}
 
-        provenance = hydrate.Provenance({
-            "dataplane": {"available": True, "source": "own", "tier": "t3",
-                          "age_seconds": 0.0, "stale": False},
-        })
+        provenance = hydrate.Provenance(
+            {
+                "dataplane": {
+                    "available": True,
+                    "source": "own",
+                    "tier": "t3",
+                    "age_seconds": 0.0,
+                    "stale": False,
+                },
+            }
+        )
         with (
             mock.patch.object(scan.gcom, "fetch_inventory", return_value=stacks),
             mock.patch.object(scan.dataplane, "probe_all", side_effect=failed_dataplane),
-            mock.patch.object(scan.hydrate, "hydrate", return_value=(
-                {"dataplane": {"alpha": {"available": False}}}, provenance,
-            )),
+            mock.patch.object(
+                scan.hydrate,
+                "hydrate",
+                return_value=(
+                    {"dataplane": {"alpha": {"available": False}}},
+                    provenance,
+                ),
+            ),
             mock.patch.object(scan, "load_ratecard", return_value=None),
             mock.patch.object(scan, "assistant_gaps", return_value={}),
-            mock.patch.object(scan.compose, "build_all", return_value=(
-                [("gcinsight_cost_active_series", {"stack": "alpha"}, 1.0)], {}, {},
-            )),
+            mock.patch.object(
+                scan.compose,
+                "build_all",
+                return_value=(
+                    [("gcinsight_cost_active_series", {"stack": "alpha"}, 1.0)],
+                    {},
+                    {},
+                ),
+            ),
             mock.patch.object(scan.carry, "save_state") as save_state,
         ):
             result = scan.run_t3(client, cfg)
@@ -1182,18 +1767,30 @@ class T3CarryPublicationOrderTest(unittest.TestCase):
 
     def test_common_health_gate_saves_an_accepted_t3_batch_before_publication(self):
         metrics = [("gcinsight_cost_active_series", {"stack": "alpha"}, 1.0)]
-        view_coverage = {"cost_adaptive_headroom": {
-            "measured": 2, "in_scope": 3, "complete": False,
-        }}
+        view_coverage = {
+            "cost_adaptive_headroom": {
+                "measured": 2,
+                "in_scope": 3,
+                "complete": False,
+            }
+        }
         result = {
             "meta": {
-                "tier": "t3", "generated_at": "2026-08-21T00:00:00+00:00",
-                "coverage_ratio": 1.0, "stacks_failed": 0, "stacks_scannable": 1,
-                "stacks_total": 1, "source_failures": [], "inputs": {},
+                "tier": "t3",
+                "generated_at": "2026-08-21T00:00:00+00:00",
+                "coverage_ratio": 1.0,
+                "stacks_failed": 0,
+                "stacks_scannable": 1,
+                "stacks_total": 1,
+                "source_failures": [],
+                "inputs": {},
             },
             "data": {},
-            "_emit": {"metrics": metrics, "views": {"cost_adaptive_headroom": []},
-                      "view_coverage": view_coverage},
+            "_emit": {
+                "metrics": metrics,
+                "views": {"cost_adaptive_headroom": []},
+                "view_coverage": view_coverage,
+            },
         }
         args = SimpleNamespace(out=None)
         cfg = cfg_for("t3")
@@ -1201,8 +1798,9 @@ class T3CarryPublicationOrderTest(unittest.TestCase):
         with (
             mock.patch.object(scan, "_verified_ecs_runtime", return_value=True),
             mock.patch.object(scan, "run_t3", return_value=result),
-            mock.patch.object(scan.carry, "save_state", return_value="s3://bucket/state/t3.json")
-            as save_state,
+            mock.patch.object(
+                scan.carry, "save_state", return_value="s3://bucket/state/t3.json"
+            ) as save_state,
             mock.patch.object(scan.s3emit, "write_views", return_value=[]) as write_views,
             mock.patch.object(scan.s3emit, "write_scan", return_value=[]),
             mock.patch.object(scan.mimir, "RemoteWriter") as remote_writer,
@@ -1215,8 +1813,10 @@ class T3CarryPublicationOrderTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         save_state.assert_called_once_with(metrics, "t3", bucket=scan.s3emit.BUCKET)
         self.assertEqual(write_views.call_args.kwargs["view_coverage"], view_coverage)
-        self.assertNotIn(("gcinsight_findings", {"kind": "adaptive_headroom"}, 0.0),
-                         remote_writer.return_value.push.call_args.args[0])
+        self.assertNotIn(
+            ("gcinsight_findings", {"kind": "adaptive_headroom"}, 0.0),
+            remote_writer.return_value.push.call_args.args[0],
+        )
 
     def _pushed_metrics_for_label_inventory(self, entry):
         maturity_series = [
@@ -1224,13 +1824,22 @@ class T3CarryPublicationOrderTest(unittest.TestCase):
             ("gcinsight_maturity_percentile", {"kind": "median", "version": "2"}, 50.0),
             ("gcinsight_value_benchmark", {"kind": "maturity_score"}, 50.0),
         ]
-        other = [("gcinsight_value_benchmark", {"kind": "active_series"}, 7.0),
-                 ("gcinsight_cost_active_series", {"stack": "alpha"}, 1.0)]
+        other = [
+            ("gcinsight_value_benchmark", {"kind": "active_series"}, 7.0),
+            ("gcinsight_cost_active_series", {"stack": "alpha"}, 1.0),
+        ]
         inputs = {} if entry is None else {"label_inventory": entry}
         result = {
-            "meta": {"tier": "t3", "generated_at": "2026-08-21T00:00:00+00:00",
-                     "coverage_ratio": 1.0, "stacks_failed": 0, "stacks_scannable": 1,
-                     "stacks_total": 1, "source_failures": [], "inputs": inputs},
+            "meta": {
+                "tier": "t3",
+                "generated_at": "2026-08-21T00:00:00+00:00",
+                "coverage_ratio": 1.0,
+                "stacks_failed": 0,
+                "stacks_scannable": 1,
+                "stacks_total": 1,
+                "source_failures": [],
+                "inputs": inputs,
+            },
             "data": {},
             "_emit": {"metrics": maturity_series + other, "views": {}, "view_coverage": {}},
         }
@@ -1238,7 +1847,9 @@ class T3CarryPublicationOrderTest(unittest.TestCase):
         with (
             mock.patch.object(scan, "_verified_ecs_runtime", return_value=True),
             mock.patch.object(scan, "run_t3", return_value=result),
-            mock.patch.object(scan.carry, "save_state", return_value="s3://bucket/state/t3.json") as save_state,
+            mock.patch.object(
+                scan.carry, "save_state", return_value="s3://bucket/state/t3.json"
+            ) as save_state,
             mock.patch.object(scan.s3emit, "write_views", return_value=[]),
             mock.patch.object(scan.s3emit, "write_scan", return_value=[]),
             mock.patch.object(scan.mimir, "RemoteWriter") as remote_writer,
@@ -1247,13 +1858,22 @@ class T3CarryPublicationOrderTest(unittest.TestCase):
             remote_writer.return_value.push.return_value = 3
             loki_writer.return_value.push.return_value = 1
             self.assertEqual(scan.run(FakeClient(), cfg, SimpleNamespace(out=None)), 0)
-        names = [(n, l.get("kind")) for n, l, _ in remote_writer.return_value.push.call_args.args[0]]
+        names = [
+            (n, l.get("kind")) for n, l, _ in remote_writer.return_value.push.call_args.args[0]
+        ]
         saved = [(n, l.get("kind")) for n, l, _ in save_state.call_args.args[0]]
+
         def rests_on_maturity(item):
-            return item[0].startswith("gcinsight_maturity_") or item == ("gcinsight_value_benchmark", "maturity_score")
-        self.assertEqual([m for m in saved if rests_on_maturity(m)],
-                         [m for m in names if rests_on_maturity(m)],
-                         "carry state must hold the same maturity-dependent series as are published")
+            return item[0].startswith("gcinsight_maturity_") or item == (
+                "gcinsight_value_benchmark",
+                "maturity_score",
+            )
+
+        self.assertEqual(
+            [m for m in saved if rests_on_maturity(m)],
+            [m for m in names if rests_on_maturity(m)],
+            "carry state must hold the same maturity-dependent series as are published",
+        )
         self.assertIn(("gcinsight_value_benchmark", "active_series"), saved)
         self.assertIn(("gcinsight_cost_active_series", None), saved)
         return names, maturity_series, other
@@ -1262,15 +1882,19 @@ class T3CarryPublicationOrderTest(unittest.TestCase):
         for state in ("unavailable", "partial", "incompatible_schema", "future_timestamp"):
             with self.subTest(state=state):
                 names, _, other = self._pushed_metrics_for_label_inventory(
-                    {"available": False, "stale": False, "state": state, "reason": "synthetic"})
+                    {"available": False, "stale": False, "state": state, "reason": "synthetic"}
+                )
                 self.assertFalse([n for n, _ in names if n.startswith("gcinsight_maturity_")])
                 self.assertNotIn(("gcinsight_value_benchmark", "maturity_score"), names)
                 self.assertIn(("gcinsight_value_benchmark", "active_series"), names)
                 self.assertIn(("gcinsight_cost_active_series", None), names)
 
     def test_maturity_series_are_emitted_when_label_inventory_is_disabled_or_satisfied(self):
-        for entry in ({"available": False, "stale": False, "state": "disabled", "reason": "off"},
-                      {"available": True, "stale": False, "source": "hydrated"}, None):
+        for entry in (
+            {"available": False, "stale": False, "state": "disabled", "reason": "off"},
+            {"available": True, "stale": False, "source": "hydrated"},
+            None,
+        ):
             with self.subTest(entry=entry):
                 names, *_ = self._pushed_metrics_for_label_inventory(entry)
                 self.assertIn(("gcinsight_maturity_score", None), names)
@@ -1287,13 +1911,18 @@ class T3CarryPublicationOrderTest(unittest.TestCase):
             "Message": "retain synthetic logs",
             "PR": 7,
             "Limit": '{"period":"14d"}',
-            "Opaque keys": '{}',
+            "Opaque keys": "{}",
         }
         result = {
             "meta": {
-                "tier": "t2", "generated_at": "2026-08-21T00:00:00+00:00",
-                "coverage_ratio": 1.0, "stacks_failed": 0, "stacks_scannable": 1,
-                "stacks_total": 1, "source_failures": [], "inputs": {},
+                "tier": "t2",
+                "generated_at": "2026-08-21T00:00:00+00:00",
+                "coverage_ratio": 1.0,
+                "stacks_failed": 0,
+                "stacks_scannable": 1,
+                "stacks_total": 1,
+                "source_failures": [],
+                "inputs": {},
             },
             "data": {},
             "_emit": {
@@ -1313,20 +1942,40 @@ class T3CarryPublicationOrderTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         events = push.call_args.args[0]
         change = [line for labels, line in events if labels.get("event") == "change"]
-        self.assertEqual(change, [{
-            "stack": "alpha", "status": "pending", "requested": "requested-at",
-            "processed": None, "author": "operator", "message": "retain synthetic logs",
-            "pr": 7, "limit": '{"period":"14d"}', "opaque": '{}',
-        }])
+        self.assertEqual(
+            change,
+            [
+                {
+                    "stack": "alpha",
+                    "status": "pending",
+                    "requested": "requested-at",
+                    "processed": None,
+                    "author": "operator",
+                    "message": "retain synthetic logs",
+                    "pr": 7,
+                    "limit": '{"period":"14d"}',
+                    "opaque": "{}",
+                }
+            ],
+        )
 
     def test_production_stdout_is_a_compact_summary_not_the_scan_envelope(self):
         result = {
             "meta": {
-                "tier": "t3", "generated_at": "2026-08-21T00:00:00+00:00",
-                "coverage_ratio": 1.0, "stacks_failed": 0, "stacks_scanned": 1,
-                "stacks_scannable": 1, "stacks_total": 1, "stacks_skipped": 0,
-                "requests": 3, "retries": 0, "series_emitted": 1,
-                "duration_seconds": 2.5, "source_failures": [], "inputs": {},
+                "tier": "t3",
+                "generated_at": "2026-08-21T00:00:00+00:00",
+                "coverage_ratio": 1.0,
+                "stacks_failed": 0,
+                "stacks_scanned": 1,
+                "stacks_scannable": 1,
+                "stacks_total": 1,
+                "stacks_skipped": 0,
+                "requests": 3,
+                "retries": 0,
+                "series_emitted": 1,
+                "duration_seconds": 2.5,
+                "source_failures": [],
+                "inputs": {},
             },
             "data": {"dataplane": {"alpha": {"secret_sentinel": "never-log-envelope"}}},
             "_emit": {"metrics": [], "views": {}},
@@ -1366,10 +2015,18 @@ class T3CarryPublicationOrderTest(unittest.TestCase):
             with self.subTest(failed_writer=failed_writer):
                 result = {
                     "meta": {
-                        "tier": "t3", "generated_at": "2026-08-21T00:00:00+00:00",
-                        "coverage_ratio": 1.0, "stacks_failed": 0, "stacks_scanned": 1,
-                        "stacks_scannable": 1, "stacks_total": 1, "stacks_skipped": 0,
-                        "requests": 3, "retries": 0, "source_failures": [], "inputs": {},
+                        "tier": "t3",
+                        "generated_at": "2026-08-21T00:00:00+00:00",
+                        "coverage_ratio": 1.0,
+                        "stacks_failed": 0,
+                        "stacks_scanned": 1,
+                        "stacks_scannable": 1,
+                        "stacks_total": 1,
+                        "stacks_skipped": 0,
+                        "requests": 3,
+                        "retries": 0,
+                        "source_failures": [],
+                        "inputs": {},
                     },
                     "data": {},
                     "_emit": {"metrics": [], "views": {}},
@@ -1377,12 +2034,10 @@ class T3CarryPublicationOrderTest(unittest.TestCase):
                 cfg = config.Config(**{**cfg_for("t3").__dict__, "dry_run": False})
                 stdout = io.StringIO()
                 mimir_result = (
-                    scan.mimir.RemoteWriteFailed("mimir failed")
-                    if failed_writer == "mimir" else 0
+                    scan.mimir.RemoteWriteFailed("mimir failed") if failed_writer == "mimir" else 0
                 )
                 loki_result = (
-                    scan.loki.LokiPushFailed("loki failed")
-                    if failed_writer == "loki" else 0
+                    scan.loki.LokiPushFailed("loki failed") if failed_writer == "loki" else 0
                 )
                 with (
                     mock.patch.object(scan, "_verified_ecs_runtime", return_value=True),
@@ -1391,14 +2046,20 @@ class T3CarryPublicationOrderTest(unittest.TestCase):
                     mock.patch.object(scan.s3emit, "write_views", return_value=[]),
                     mock.patch.object(scan.s3emit, "write_scan", return_value=[]) as write_scan,
                     mock.patch.object(
-                        scan.mimir.RemoteWriter, "push",
+                        scan.mimir.RemoteWriter,
+                        "push",
                         side_effect=mimir_result if isinstance(mimir_result, Exception) else None,
-                        return_value=mimir_result if not isinstance(mimir_result, Exception) else None,
+                        return_value=mimir_result
+                        if not isinstance(mimir_result, Exception)
+                        else None,
                     ),
                     mock.patch.object(
-                        scan.loki.LokiWriter, "push",
+                        scan.loki.LokiWriter,
+                        "push",
                         side_effect=loki_result if isinstance(loki_result, Exception) else None,
-                        return_value=loki_result if not isinstance(loki_result, Exception) else None,
+                        return_value=loki_result
+                        if not isinstance(loki_result, Exception)
+                        else None,
                     ),
                     mock.patch("sys.stdout", stdout),
                 ):
@@ -1415,10 +2076,18 @@ class T3CarryPublicationOrderTest(unittest.TestCase):
     def test_dry_run_stdout_is_one_levelled_completion_record(self):
         result = {
             "meta": {
-                "tier": "t4", "generated_at": "2026-08-21T00:00:00+00:00",
-                "coverage_ratio": 0.0, "stacks_failed": 0, "stacks_scanned": 0,
-                "stacks_scannable": 0, "stacks_total": 0, "stacks_skipped": 0,
-                "requests": 0, "retries": 0, "source_failures": [], "inputs": {},
+                "tier": "t4",
+                "generated_at": "2026-08-21T00:00:00+00:00",
+                "coverage_ratio": 0.0,
+                "stacks_failed": 0,
+                "stacks_scanned": 0,
+                "stacks_scannable": 0,
+                "stacks_total": 0,
+                "stacks_skipped": 0,
+                "requests": 0,
+                "retries": 0,
+                "source_failures": [],
+                "inputs": {},
             },
             "data": {},
             "_emit": {"metrics": [], "views": {}},
@@ -1480,12 +2149,18 @@ class T2SourceHealthTest(unittest.TestCase):
         stacks = [{"slug": "alpha", "status": "active"}]
         with (
             mock.patch.object(scan.credentials, "load_all", return_value={"alpha": {"token": "x"}}),
-            mock.patch.object(scan.usage_insights, "probe_all", return_value={
-                "alpha": {"available": True},
-            }) as probe,
+            mock.patch.object(
+                scan.usage_insights,
+                "probe_all",
+                return_value={
+                    "alpha": {"available": True},
+                },
+            ) as probe,
         ):
             data, errors = scan.gather_insights(
-                client, SimpleNamespace(concurrency=2), stacks,
+                client,
+                SimpleNamespace(concurrency=2),
+                stacks,
             )
 
         self.assertEqual(data, {"alpha": {"available": True}})
@@ -1496,10 +2171,19 @@ class T2SourceHealthTest(unittest.TestCase):
         client = object()
         stacks = [{"slug": "alpha", "status": "active"}]
         cfg = SimpleNamespace(concurrency=2, cap="org-cap")
-        with mock.patch.object(scan.signal_inventory_src, "probe_all", return_value={
-            "alpha": {"available": True, "metric_names": [], "log_services": [],
-                      "trace_services": [], "profile_services": []},
-        }) as probe:
+        with mock.patch.object(
+            scan.signal_inventory_src,
+            "probe_all",
+            return_value={
+                "alpha": {
+                    "available": True,
+                    "metric_names": [],
+                    "log_services": [],
+                    "trace_services": [],
+                    "profile_services": [],
+                },
+            },
+        ) as probe:
             data, errors = scan.gather_signal_inventory(client, cfg, stacks)
 
         self.assertTrue(data["alpha"]["available"])
@@ -1515,16 +2199,31 @@ class T2SourceHealthTest(unittest.TestCase):
             return {"alpha": {"slug": "alpha", "users": [], "plugins": []}}
 
         def hydrate_own(_tier, own, *, unavailable, enabled, bucket):
-            prov = hydrate.Provenance({
-                name: {"available": bool(value), "source": "own", "tier": "t2",
-                       "age_seconds": 0.0, "stale": not bool(value)}
-                for name, value in own.items()
-            })
-            prov.update({
-                name: {"available": False, "source": "own", "tier": "t2",
-                       "age_seconds": None, "stale": False, **detail}
-                for name, detail in unavailable.items()
-            })
+            prov = hydrate.Provenance(
+                {
+                    name: {
+                        "available": bool(value),
+                        "source": "own",
+                        "tier": "t2",
+                        "age_seconds": 0.0,
+                        "stale": not bool(value),
+                    }
+                    for name, value in own.items()
+                }
+            )
+            prov.update(
+                {
+                    name: {
+                        "available": False,
+                        "source": "own",
+                        "tier": "t2",
+                        "age_seconds": None,
+                        "stale": False,
+                        **detail,
+                    }
+                    for name, detail in unavailable.items()
+                }
+            )
             return dict(own), prov
 
         unavailable = ({}, ["credential store: denied"])
@@ -1540,11 +2239,13 @@ class T2SourceHealthTest(unittest.TestCase):
             mock.patch.object(scan, "gather_adaptive_traces", return_value=unavailable),
             mock.patch.object(scan, "gather_public_dashboards", return_value=unavailable),
             mock.patch.object(scan, "gather_alert_routing", return_value=unavailable),
-            mock.patch.multiple(scan,
+            mock.patch.multiple(
+                scan,
                 gather_slo_inventory=mock.Mock(return_value=unavailable),
                 slo_reads_enabled=mock.Mock(return_value=True),
                 gather_synthetic_inventory=mock.Mock(return_value=unavailable),
-                synthetic_reads_enabled=mock.Mock(return_value=True)),
+                synthetic_reads_enabled=mock.Mock(return_value=True),
+            ),
             mock.patch.object(scan, "gather_signal_inventory", return_value=unavailable),
             mock.patch.object(scan, "gather_capability_adoption", return_value=unavailable),
             mock.patch.object(scan, "gather_loki_config", return_value=unavailable),
@@ -1556,16 +2257,33 @@ class T2SourceHealthTest(unittest.TestCase):
         ):
             result = scan.run_t2(FakeClient(), cfg_for())
 
-        self.assertEqual(result["meta"]["coverage_ratio"], 1.0,
-                         "gcom detail coverage is still independently healthy")
+        self.assertEqual(
+            result["meta"]["coverage_ratio"],
+            1.0,
+            "gcom detail coverage is still independently healthy",
+        )
         self.assertFalse(result["meta"]["sources_healthy"])
         self.assertFalse(result["meta"]["scan_healthy"])
         self.assertEqual(
             set(result["meta"]["source_failures"]),
-            {"service_accounts", "assistant", "insights", "adaptive_logs", "adaptive_traces", "public_dashboards",
-             "alert_routing", "dashboard_inventory", "datasource_query_cost", "signal_inventory",
-             "capability_adoption", "label_risk", "loki_config_limits",
-             "loki_config_change_requests", "slo_inventory", "synthetic_inventory"},
+            {
+                "service_accounts",
+                "assistant",
+                "insights",
+                "adaptive_logs",
+                "adaptive_traces",
+                "public_dashboards",
+                "alert_routing",
+                "dashboard_inventory",
+                "datasource_query_cost",
+                "signal_inventory",
+                "capability_adoption",
+                "label_risk",
+                "loki_config_limits",
+                "loki_config_change_requests",
+                "slo_inventory",
+                "synthetic_inventory",
+            },
         )
         for name in result["meta"]["source_failures"]:
             with self.subTest(source=name):
@@ -1575,9 +2293,13 @@ class T2SourceHealthTest(unittest.TestCase):
     def test_an_unhealthy_source_makes_the_tier_exit_nonzero(self):
         result = {
             "meta": {
-                "tier": "t2", "generated_at": "2026-08-21T00:00:00+00:00",
-                "coverage_ratio": 1.0, "stacks_failed": 0, "stacks_total": 1,
-                "source_failures": ["assistant"], "sources_healthy": False,
+                "tier": "t2",
+                "generated_at": "2026-08-21T00:00:00+00:00",
+                "coverage_ratio": 1.0,
+                "stacks_failed": 0,
+                "stacks_total": 1,
+                "source_failures": ["assistant"],
+                "sources_healthy": False,
                 "scan_healthy": False,
             },
             "data": {},
@@ -1602,8 +2324,11 @@ class T2SourceHealthTest(unittest.TestCase):
         """Returning 1 after the writes is too late: the thin estate has already replaced the truth."""
         result = {
             "meta": {
-                "tier": "t1", "generated_at": "2026-08-21T00:00:00+00:00",
-                "coverage_ratio": 0.5, "stacks_failed": 1, "stacks_scannable": 2,
+                "tier": "t1",
+                "generated_at": "2026-08-21T00:00:00+00:00",
+                "coverage_ratio": 0.5,
+                "stacks_failed": 1,
+                "stacks_scannable": 2,
                 "stacks_total": 2,
             },
             "data": {},
@@ -1640,12 +2365,13 @@ class T2SourceHealthTest(unittest.TestCase):
             }
             for s in stacks
         }
-        service_accounts = {
-            s["slug"]: {"state": scan.sa_src.OK, "accounts": []} for s in stacks
-        }
+        service_accounts = {s["slug"]: {"state": scan.sa_src.OK, "accounts": []} for s in stacks}
         partial_insights = {
-            s["slug"]: ({"available": True, "views": 99}
-                        if i == 0 else {"available": False, "reason": "forbidden_403"})
+            s["slug"]: (
+                {"available": True, "views": 99}
+                if i == 0
+                else {"available": False, "reason": "forbidden_403"}
+            )
             for i, s in enumerate(stacks)
         }
         seen: dict[str, object] = {}
@@ -1653,7 +2379,10 @@ class T2SourceHealthTest(unittest.TestCase):
 
         def local_hydrate(tier, own, **kwargs):
             return real_hydrate(
-                tier, own, unavailable=kwargs.get("unavailable"), enabled=kwargs.get("enabled", ()),
+                tier,
+                own,
+                unavailable=kwargs.get("unavailable"),
+                enabled=kwargs.get("enabled", ()),
                 loader=lambda _tier, _bucket: None,
             )
 
@@ -1662,8 +2391,11 @@ class T2SourceHealthTest(unittest.TestCase):
             # This models the dangerous output seam: if the partial input reaches composition, an
             # estate total and summary view are produced from the one successful stack.
             if "insights" in kwargs:
-                return ([('gcinsight_dashboards_estate_views', {"version": "2"}, 99.0)],
-                        {"insights_summary": [{"Value": 99}]}, {})
+                return (
+                    [("gcinsight_dashboards_estate_views", {"version": "2"}, 99.0)],
+                    {"insights_summary": [{"Value": 99}]},
+                    {},
+                )
             return [], {}, {}
 
         with (
@@ -1677,14 +2409,17 @@ class T2SourceHealthTest(unittest.TestCase):
             mock.patch.object(scan, "gather_adaptive_logs", return_value=(healthy, [])),
             mock.patch.object(scan, "gather_public_dashboards", return_value=(healthy, [])),
             mock.patch.object(scan, "gather_alert_routing", return_value=(healthy, [])),
-            mock.patch.multiple(scan,
+            mock.patch.multiple(
+                scan,
                 gather_slo_inventory=mock.Mock(return_value=(healthy, [])),
                 slo_reads_enabled=mock.Mock(return_value=True),
                 gather_synthetic_inventory=mock.Mock(return_value=(healthy, [])),
-                synthetic_reads_enabled=mock.Mock(return_value=True)),
+                synthetic_reads_enabled=mock.Mock(return_value=True),
+            ),
             mock.patch.object(scan, "gather_signal_inventory", return_value=(healthy, [])),
             mock.patch.object(
-                scan, "gather_capability_adoption",
+                scan,
+                "gather_capability_adoption",
                 return_value=({"available": True, "values": {}}, []),
             ),
             mock.patch.object(scan, "gather_loki_config", return_value=(loki_healthy, [])),
@@ -1697,7 +2432,9 @@ class T2SourceHealthTest(unittest.TestCase):
             result = scan.run_t2(FakeClient(), cfg_for())
 
         self.assertNotIn("insights", seen, "partial source must not reach estate composition")
-        self.assertNotIn("insights", result["data"], "partial source must not become latest owner input")
+        self.assertNotIn(
+            "insights", result["data"], "partial source must not become latest owner input"
+        )
         self.assertEqual(result["_emit"], {"metrics": [], "views": {}, "view_coverage": {}})
         self.assertEqual(result["meta"]["sources"]["insights"]["available"], 1)
         self.assertFalse(result["meta"]["sources"]["insights"]["healthy"])
@@ -1713,13 +2450,18 @@ class T1FleetSourceHealthTest(unittest.TestCase):
     def test_one_fleet_success_and_many_failures_is_withheld_and_marks_t1_unhealthy(self):
         stacks = [
             {
-                "slug": f"stack-{i}", "status": "active", "agentManagementInstanceUrl": "https://fm",
+                "slug": f"stack-{i}",
+                "status": "active",
+                "agentManagementInstanceUrl": "https://fm",
             }
             for i in range(100)
         ]
         fleet_data = {
-            stack["slug"]: ({"available": True, "collectors": 7, "pipelines": 2}
-                            if i == 0 else {"available": False, "reason": "http_error"})
+            stack["slug"]: (
+                {"available": True, "collectors": 7, "pipelines": 2}
+                if i == 0
+                else {"available": False, "reason": "http_error"}
+            )
             for i, stack in enumerate(stacks)
         }
         seen: dict[str, object] = {}
@@ -1727,23 +2469,34 @@ class T1FleetSourceHealthTest(unittest.TestCase):
         def local_hydrate(_tier, own, *, unavailable, enabled, bucket):
             seen["own"] = own
             seen["unavailable"] = unavailable
-            prov = hydrate.Provenance({
-                "fleet": {"available": False, "source": "own", "tier": "t1",
-                          "age_seconds": None, "stale": False, **unavailable["fleet"]},
-            })
+            prov = hydrate.Provenance(
+                {
+                    "fleet": {
+                        "available": False,
+                        "source": "own",
+                        "tier": "t1",
+                        "age_seconds": None,
+                        "stale": False,
+                        **unavailable["fleet"],
+                    },
+                }
+            )
             return dict(own), prov
 
         with (
             mock.patch.object(scan.gcom, "fetch_inventory", return_value=stacks),
             mock.patch.object(scan.gcom, "fetch_access_policies", return_value=[]),
-            mock.patch.object(scan.gcom, "fetch_org_members",
-                              return_value={"state": "ok", "members": []}),
+            mock.patch.object(
+                scan.gcom, "fetch_org_members", return_value={"state": "ok", "members": []}
+            ),
             mock.patch.object(scan, "gather_fleet", return_value=(fleet_data, [])),
             mock.patch.object(scan.hydrate, "hydrate", side_effect=local_hydrate),
             mock.patch.object(scan.compose, "build_all", return_value=([], {}, {})),
             mock.patch.object(scan, "assistant_gaps", return_value={}),
             mock.patch.object(scan, "load_ratecard", return_value=None),
-            mock.patch.object(scan.carry, "load_state", side_effect=scan.carry.StateUnavailable("none")),
+            mock.patch.object(
+                scan.carry, "load_state", side_effect=scan.carry.StateUnavailable("none")
+            ),
         ):
             result = scan.run_t1(FakeClient(), cfg_for("t1"))
 
@@ -1770,16 +2523,21 @@ class T1FleetSourceHealthTest(unittest.TestCase):
         with (
             mock.patch.object(scan.gcom, "fetch_inventory", return_value=stacks),
             mock.patch.object(scan.gcom, "fetch_access_policies", return_value=[]),
-            mock.patch.object(scan.gcom, "fetch_org_members",
-                              return_value={"state": "ok", "members": []}),
+            mock.patch.object(
+                scan.gcom, "fetch_org_members", return_value={"state": "ok", "members": []}
+            ),
             mock.patch.object(scan, "gather_fleet", return_value=(fleet_data, [])),
-            mock.patch.object(scan.hydrate, "hydrate", side_effect=lambda _t, own, **_kw: (
-                own, hydrate.Provenance()
-            )),
+            mock.patch.object(
+                scan.hydrate,
+                "hydrate",
+                side_effect=lambda _t, own, **_kw: (own, hydrate.Provenance()),
+            ),
             mock.patch.object(scan.compose, "build_all", return_value=([], {}, {})),
             mock.patch.object(scan, "assistant_gaps", return_value={}),
             mock.patch.object(scan, "load_ratecard", return_value=None),
-            mock.patch.object(scan.carry, "load_state", side_effect=scan.carry.StateUnavailable("none")),
+            mock.patch.object(
+                scan.carry, "load_state", side_effect=scan.carry.StateUnavailable("none")
+            ),
         ):
             result = scan.run_t1(FakeClient(), cfg_for("t1"))
 
@@ -1812,7 +2570,9 @@ class T1OrgMembershipSourceHealthTest(unittest.TestCase):
             mock.patch.object(scan.compose, "build_all", side_effect=compose),
             mock.patch.object(scan, "assistant_gaps", return_value={}),
             mock.patch.object(scan, "load_ratecard", return_value=None),
-            mock.patch.object(scan.carry, "load_state", side_effect=scan.carry.StateUnavailable("none")),
+            mock.patch.object(
+                scan.carry, "load_state", side_effect=scan.carry.StateUnavailable("none")
+            ),
         ):
             result = scan.run_t1(FakeClient(), cfg_for("t1"))
 
@@ -1840,7 +2600,9 @@ class T1OrgMembershipSourceHealthTest(unittest.TestCase):
             mock.patch.object(scan.compose, "build_all", return_value=([], {}, {})),
             mock.patch.object(scan, "assistant_gaps", return_value={}),
             mock.patch.object(scan, "load_ratecard", return_value=None),
-            mock.patch.object(scan.carry, "load_state", side_effect=scan.carry.StateUnavailable("none")),
+            mock.patch.object(
+                scan.carry, "load_state", side_effect=scan.carry.StateUnavailable("none")
+            ),
         ):
             result = scan.run_t1(FakeClient(), cfg_for("t1"))
 
@@ -1858,12 +2620,16 @@ class T1OrgMembershipSourceHealthTest(unittest.TestCase):
 class RateCardLoadingTest(unittest.TestCase):
     def test_rate_card_read_failure_is_a_domain_error(self):
         from tests import aws_stub
+
         client = aws_stub.StubClient()
         client.fail("get_object", aws_stub.client_error("AccessDenied", "GetObject", 403))
 
-        with mock.patch.object(scan.awsio, "_CLIENTS", {}), \
-                mock.patch.object(scan.awsio, "_make_client",
-                                  lambda service, region, *, single_attempt: client):
+        with (
+            mock.patch.object(scan.awsio, "_CLIENTS", {}),
+            mock.patch.object(
+                scan.awsio, "_make_client", lambda service, region, *, single_attempt: client
+            ),
+        ):
             with self.assertRaisesRegex(
                 scan.RateCardReadFailed,
                 r"s3://deployment-bucket/config/ratecard.csv:.*AccessDenied",
@@ -1874,12 +2640,16 @@ class RateCardLoadingTest(unittest.TestCase):
     def test_rate_card_transport_failure_is_a_domain_error(self):
         from botocore.exceptions import EndpointConnectionError
         from tests import aws_stub
+
         client = aws_stub.StubClient()
         client.fail("get_object", EndpointConnectionError(endpoint_url="https://synthetic.invalid"))
 
-        with mock.patch.object(scan.awsio, "_CLIENTS", {}), \
-                mock.patch.object(scan.awsio, "_make_client",
-                                  lambda service, region, *, single_attempt: client):
+        with (
+            mock.patch.object(scan.awsio, "_CLIENTS", {}),
+            mock.patch.object(
+                scan.awsio, "_make_client", lambda service, region, *, single_attempt: client
+            ),
+        ):
             with self.assertRaisesRegex(
                 scan.RateCardReadFailed,
                 r"s3://deployment-bucket/config/ratecard.csv:.*transport error",
@@ -1888,25 +2658,35 @@ class RateCardLoadingTest(unittest.TestCase):
 
     def test_an_oversized_card_is_refused_rather_than_read_into_memory(self):
         from tests import aws_stub
+
         client = aws_stub.StubClient()
-        client.seed(scan.RATECARD_KEY,
-                    "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
-                    "metrics_series,3.37,1000,series,0,USD,month,base_rate_only,test\n",
-                    bucket="deployment-bucket")
-        with mock.patch.object(scan, "MAX_RATECARD_BYTES", 8), \
-                mock.patch.object(scan.awsio, "_CLIENTS", {}), \
-                mock.patch.object(scan.awsio, "_make_client",
-                                  lambda service, region, *, single_attempt: client):
+        client.seed(
+            scan.RATECARD_KEY,
+            "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
+            "metrics_series,3.37,1000,series,0,USD,month,base_rate_only,test\n",
+            bucket="deployment-bucket",
+        )
+        with (
+            mock.patch.object(scan, "MAX_RATECARD_BYTES", 8),
+            mock.patch.object(scan.awsio, "_CLIENTS", {}),
+            mock.patch.object(
+                scan.awsio, "_make_client", lambda service, region, *, single_attempt: client
+            ),
+        ):
             with self.assertRaisesRegex(scan.RateCardReadFailed, "ResponseTooLarge"):
                 scan.load_ratecard(bucket="deployment-bucket")
 
     def test_an_absent_optional_card_loads_as_none(self):
         from tests import aws_stub
+
         client = aws_stub.StubClient()
 
-        with mock.patch.object(scan.awsio, "_CLIENTS", {}), \
-                mock.patch.object(scan.awsio, "_make_client",
-                                  lambda service, region, *, single_attempt: client):
+        with (
+            mock.patch.object(scan.awsio, "_CLIENTS", {}),
+            mock.patch.object(
+                scan.awsio, "_make_client", lambda service, region, *, single_attempt: client
+            ),
+        ):
             self.assertIsNone(scan.load_ratecard(bucket="deployment-bucket"))
         call = client.calls[0]
         self.assertEqual(call["Bucket"], "deployment-bucket")
@@ -1914,15 +2694,21 @@ class RateCardLoadingTest(unittest.TestCase):
 
     def test_a_present_card_is_parsed_by_the_strict_loader(self):
         from tests import aws_stub
-        client = aws_stub.StubClient()
-        client.seed(scan.RATECARD_KEY,
-                    "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
-                    "metrics_series,3.37,1000,series,0,USD,month,base_rate_only,test\n",
-                    bucket="deployment-bucket")
 
-        with mock.patch.object(scan.awsio, "_CLIENTS", {}), \
-                mock.patch.object(scan.awsio, "_make_client",
-                                  lambda service, region, *, single_attempt: client):
+        client = aws_stub.StubClient()
+        client.seed(
+            scan.RATECARD_KEY,
+            "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
+            "metrics_series,3.37,1000,series,0,USD,month,base_rate_only,test\n",
+            bucket="deployment-bucket",
+        )
+
+        with (
+            mock.patch.object(scan.awsio, "_CLIENTS", {}),
+            mock.patch.object(
+                scan.awsio, "_make_client", lambda service, region, *, single_attempt: client
+            ),
+        ):
             card = scan.load_ratecard(bucket="deployment-bucket")
 
         self.assertEqual(card.currency, "USD")
@@ -1942,17 +2728,21 @@ class RateCardLoadingTest(unittest.TestCase):
             return [], {}, {}
 
         available = ({"alpha": {"available": True}}, [])
-        loki_available = ({
-            "alpha": {
-                "limits": {"available": True, "retention_stream": []},
-                "change_requests": {"available": True, "items": []},
+        loki_available = (
+            {
+                "alpha": {
+                    "limits": {"available": True, "retention_stream": []},
+                    "change_requests": {"available": True, "items": []},
+                },
             },
-        }, [])
+            [],
+        )
         with (
             mock.patch.object(scan.gcom, "fetch_inventory", return_value=stacks),
             mock.patch.object(scan.gcom, "fetch_all_stack_detail", side_effect=detail),
             mock.patch.object(
-                scan, "gather_service_accounts",
+                scan,
+                "gather_service_accounts",
                 return_value=({"alpha": {"state": scan.sa_src.OK, "accounts": []}}, []),
             ),
             mock.patch.object(scan, "gather_assistant", return_value=available),
@@ -1962,19 +2752,26 @@ class RateCardLoadingTest(unittest.TestCase):
             mock.patch.object(scan, "gather_adaptive_logs", return_value=available),
             mock.patch.object(scan, "gather_public_dashboards", return_value=available),
             mock.patch.object(scan, "gather_alert_routing", return_value=available),
-            mock.patch.multiple(scan,
+            mock.patch.multiple(
+                scan,
                 gather_slo_inventory=mock.Mock(return_value=available),
                 slo_reads_enabled=mock.Mock(return_value=True),
                 gather_synthetic_inventory=mock.Mock(return_value=available),
-                synthetic_reads_enabled=mock.Mock(return_value=True)),
+                synthetic_reads_enabled=mock.Mock(return_value=True),
+            ),
             mock.patch.object(scan, "gather_signal_inventory", return_value=available),
             mock.patch.object(
-                scan, "gather_capability_adoption",
+                scan,
+                "gather_capability_adoption",
                 return_value=({"available": True, "values": {}}, []),
             ),
             mock.patch.object(scan, "gather_loki_config", return_value=loki_available),
             mock.patch.object(scan.label_risk_src, "probe_all", return_value=available[0]),
-            mock.patch.object(scan.hydrate, "hydrate", side_effect=lambda _t, own, **_kw: (own, hydrate.Provenance())),
+            mock.patch.object(
+                scan.hydrate,
+                "hydrate",
+                side_effect=lambda _t, own, **_kw: (own, hydrate.Provenance()),
+            ),
             mock.patch.object(scan.compose, "build_all", side_effect=compose),
             mock.patch.object(scan, "assistant_gaps", return_value={}),
             mock.patch.object(scan, "load_ratecard", return_value=card),
@@ -2031,12 +2828,17 @@ class LocalPublicationGuardTest(unittest.TestCase):
         load.assert_called_once()
 
     def test_ecs_publication_still_reaches_configuration_loading(self):
-        metadata = io.BytesIO(json.dumps({
-            "ContainerARN": "arn:aws:ecs:eu-west-1:123456789012:container/cluster/id",
-        }).encode())
+        metadata = io.BytesIO(
+            json.dumps(
+                {
+                    "ContainerARN": "arn:aws:ecs:eu-west-1:123456789012:container/cluster/id",
+                }
+            ).encode()
+        )
         with (
             mock.patch.dict(
-                "os.environ", {
+                "os.environ",
+                {
                     "ECS_CONTAINER_METADATA_URI_V4": "http://169.254.170.2/v4/container-id",
                 },
                 clear=True,
@@ -2054,7 +2856,8 @@ class LocalPublicationGuardTest(unittest.TestCase):
     def test_a_spoofed_metadata_environment_does_not_authorise_publication(self):
         with (
             mock.patch.dict(
-                "os.environ", {"ECS_CONTAINER_METADATA_URI_V4": "http://metadata.invalid"},
+                "os.environ",
+                {"ECS_CONTAINER_METADATA_URI_V4": "http://metadata.invalid"},
                 clear=True,
             ),
             mock.patch.object(scan.urllib.request, "urlopen") as urlopen,
@@ -2091,17 +2894,21 @@ class ComposeFixtureOrgMembersTest(unittest.TestCase):
             }
         return {
             "t1": {"data": t1_data},
-            "t2": {"data": {
-                "stack_detail": {"alpha": {}},
-                "assistant": {},
-                "insights": {},
-                "dashboard_inventory": {},
-                "datasource_query_cost": {},
-            }},
-            "t3": {"data": {
-                "stacks": [{"slug": "alpha"}],
-                "dataplane": {"alpha": {}},
-            }},
+            "t2": {
+                "data": {
+                    "stack_detail": {"alpha": {}},
+                    "assistant": {},
+                    "insights": {},
+                    "dashboard_inventory": {},
+                    "datasource_query_cost": {},
+                }
+            },
+            "t3": {
+                "data": {
+                    "stacks": [{"slug": "alpha"}],
+                    "dataplane": {"alpha": {}},
+                }
+            },
         }
 
     def test_fixture_preserves_the_t1_org_members_payload(self):
@@ -2110,9 +2917,7 @@ class ComposeFixtureOrgMembersTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             out = pathlib.Path(directory) / "compose_inputs.json"
             with (
-                mock.patch.object(
-                    compose_fixture, "fetch", side_effect=lambda tier: scans[tier]
-                ),
+                mock.patch.object(compose_fixture, "fetch", side_effect=lambda tier: scans[tier]),
                 contextlib.redirect_stderr(stderr),
             ):
                 rc = compose_fixture.main(["--stacks", "1", "--output", str(out)])
@@ -2130,9 +2935,7 @@ class ComposeFixtureOrgMembersTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             out = pathlib.Path(directory) / "compose_inputs.json"
             with (
-                mock.patch.object(
-                    compose_fixture, "fetch", side_effect=lambda tier: scans[tier]
-                ),
+                mock.patch.object(compose_fixture, "fetch", side_effect=lambda tier: scans[tier]),
                 contextlib.redirect_stderr(stderr),
             ):
                 rc = compose_fixture.main(["--stacks", "1", "--output", str(out)])
@@ -2148,9 +2951,7 @@ class ComposeFixtureOrgMembersTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             out = pathlib.Path(directory) / "compose_inputs.json"
             with (
-                mock.patch.object(
-                    compose_fixture, "fetch", side_effect=lambda tier: scans[tier]
-                ),
+                mock.patch.object(compose_fixture, "fetch", side_effect=lambda tier: scans[tier]),
                 contextlib.redirect_stderr(stderr),
             ):
                 rc = compose_fixture.main(["--stacks", "1", "--output", str(out)])

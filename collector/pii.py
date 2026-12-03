@@ -3,6 +3,7 @@
 No decoded JWT claims, value hashes or unmatched values leave this classifier. Confidence describes
 format/context, not proof of a person, payment card or working credential. No remediation is inferred.
 """
+
 from __future__ import annotations
 
 import base64
@@ -20,8 +21,11 @@ KEYS = {kind: frozenset(names) for kind, names in PATTERNS["keys"].items()}
 def key_classes(key: str) -> list[tuple[str, str]]:
     # Preserve Tempo scope in the source; classify only the attribute portion supplied by it.
     normal = re.sub(r"[.\-]", "_", key).lower()
-    return [(kind, "high" if kind in {"email", "secret", "sensitive_identifier"} else "possible")
-            for kind, names in KEYS.items() if normal in names]
+    return [
+        (kind, "high" if kind in {"email", "secret", "sensitive_identifier"} else "possible")
+        for kind, names in KEYS.items()
+        if normal in names
+    ]
 
 
 def _luhn(digits: str) -> bool:
@@ -42,9 +46,10 @@ def _jwt(value: str) -> bool:
     if len(parts) != 3 or any(not re.fullmatch(r"[A-Za-z0-9_-]+", p) for p in parts):
         return False
     try:
-        objects = [json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4)))
-                   for p in parts[:2]]
-        return all(isinstance(obj, dict) for obj in objects) and isinstance(objects[0].get("alg"), str)
+        objects = [json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4))) for p in parts[:2]]
+        return all(isinstance(obj, dict) for obj in objects) and isinstance(
+            objects[0].get("alg"), str
+        )
     except (ValueError, UnicodeError, RecursionError):
         return False
 
@@ -64,13 +69,23 @@ def value_classes(key: str, value: str) -> list[tuple[str, str]]:
     else:
         out.append(("ip_address", "possible"))
     digits = re.sub(r"[ ()-]", "", value)
-    if (re.fullmatch(PATTERNS["international_phone"], value)
-            and digits.startswith("+") and digits[1:].isdigit() and 8 <= len(digits[1:]) <= 15):
+    if (
+        re.fullmatch(PATTERNS["international_phone"], value)
+        and digits.startswith("+")
+        and digits[1:].isdigit()
+        and 8 <= len(digits[1:]) <= 15
+    ):
         out.append(("phone", "high" if "phone" in context else "possible"))
     elif "phone" in context and digits.isdigit() and 8 <= len(digits) <= 15:
         out.append(("phone", "possible"))
     card = re.sub(r"[ -]", "", value)
-    if card.isascii() and card.isdigit() and 13 <= len(card) <= 19 and len(set(card)) > 1 and _luhn(card):
+    if (
+        card.isascii()
+        and card.isdigit()
+        and 13 <= len(card) <= 19
+        and len(set(card)) > 1
+        and _luhn(card)
+    ):
         out.append(("card_like", "possible"))
     if _jwt(value):
         out.append(("jwt", "high"))

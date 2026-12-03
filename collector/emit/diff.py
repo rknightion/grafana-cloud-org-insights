@@ -50,11 +50,11 @@ class Window(NamedTuple):
 
     name: str
     target: dt.timedelta
-    min_interval: dt.timedelta   # below this the label is a lie
-    max_interval: dt.timedelta   # above this, refuse rather than compare
-    tolerance: dt.timedelta      # how far off target still counts as `on_target`
-    view: str                    # S3 view key - must be unique per window
-    label: str                   # human phrase for the report
+    min_interval: dt.timedelta  # below this the label is a lie
+    max_interval: dt.timedelta  # above this, refuse rather than compare
+    tolerance: dt.timedelta  # how far off target still counts as `on_target`
+    view: str  # S3 view key - must be unique per window
+    label: str  # human phrase for the report
 
 
 WINDOWS: tuple[Window, ...] = (
@@ -62,12 +62,26 @@ WINDOWS: tuple[Window, ...] = (
     # measured 2026-08-19, NOTHING rendered it. T4 had been publishing this view since deployment with no
     # panel anywhere, so the diff existed and nobody could see it. Both windows now have a table on the
     # estate dashboard's "Change" tab.
-    Window("weekly", dt.timedelta(days=7), MIN_INTERVAL, MAX_INTERVAL,
-           dt.timedelta(days=1), "estate_diff", "week over week"),
+    Window(
+        "weekly",
+        dt.timedelta(days=7),
+        MIN_INTERVAL,
+        MAX_INTERVAL,
+        dt.timedelta(days=1),
+        "estate_diff",
+        "week over week",
+    ),
     # 12h floor: T3 runs every 6 hours, so a 12-hour baseline is two runs back and a real interval.
     # 3-day ceiling: past that "daily" is false, and the weekly window is the one that should answer.
-    Window("daily", dt.timedelta(days=1), dt.timedelta(hours=12), dt.timedelta(days=3),
-           dt.timedelta(hours=8), "estate_diff_daily", "day over day"),
+    Window(
+        "daily",
+        dt.timedelta(days=1),
+        dt.timedelta(hours=12),
+        dt.timedelta(days=3),
+        dt.timedelta(hours=8),
+        "estate_diff_daily",
+        "day over day",
+    ),
 )
 
 WEEKLY, DAILY = WINDOWS
@@ -180,7 +194,8 @@ def summarise(scan: Mapping[str, Any]) -> dict[str, float]:
         out["alert_rules"] = float(sum(s.get("alertCnt") or 0 for s in stacks))
     if dataplane:
         adaptive = [
-            ((dataplane.get(str(s["slug"])) or {}).get("adaptive_metrics") or {}) for s in stacks
+            ((dataplane.get(str(s["slug"])) or {}).get("adaptive_metrics") or {})
+            for s in stacks
             if s.get("status") != "paused"
         ]
         measured = [a for a in adaptive if a.get("available")]
@@ -196,9 +211,7 @@ def summarise(scan: Mapping[str, Any]) -> dict[str, float]:
             out["collectors"] = float(sum(f.get("collectors") or 0 for f in fleet))
         cards = [(v.get("cardinality") or {}) for v in dataplane.values()]
         if any(c.get("available") for c in cards):
-            out["label_values"] = float(
-                sum(c.get("label_values_count_total") or 0 for c in cards)
-            )
+            out["label_values"] = float(sum(c.get("label_values_count_total") or 0 for c in cards))
     return out
 
 
@@ -218,9 +231,12 @@ def population(scan: Mapping[str, Any]) -> dict[str, int]:
     data = scan.get("data") or {}
     dataplane = data.get("dataplane") or {}
     measured = [
-        v for v in dataplane.values()
-        if any((v.get(sig) or {}).get("available")
-               for sig in ("cardinality", "fleet", "adaptive_metrics"))
+        v
+        for v in dataplane.values()
+        if any(
+            (v.get(sig) or {}).get("available")
+            for sig in ("cardinality", "fleet", "adaptive_metrics")
+        )
     ]
     return {"inventory": len(data.get("stacks") or []), "dataplane": len(measured)}
 
@@ -230,7 +246,7 @@ def _comparable(now: Mapping[str, int], then: Mapping[str, int]) -> bool:
     for key in ("inventory", "dataplane"):
         a, b = now.get(key, 0), then.get(key, 0)
         if a == 0 and b == 0:
-            continue          # neither side measured it - already handled per row, not a skew
+            continue  # neither side measured it - already handled per row, not a skew
         if max(a, b) == 0:
             return False
         if abs(a - b) / max(a, b) > POPULATION_TOLERANCE:
@@ -239,8 +255,10 @@ def _comparable(now: Mapping[str, int], then: Mapping[str, int]) -> bool:
 
 
 def diff(
-    latest: Mapping[str, Any], baseline: Mapping[str, Any],
-    latest_at: dt.datetime, baseline_at: dt.datetime,
+    latest: Mapping[str, Any],
+    baseline: Mapping[str, Any],
+    latest_at: dt.datetime,
+    baseline_at: dt.datetime,
     window: Window = WEEKLY,
 ) -> dict[str, Any]:
     """Change over `window`, carrying both timestamps and the interval actually achieved."""
@@ -254,18 +272,28 @@ def diff(
         current, previous = now_values.get(key), then_values.get(key)
         if current is None or previous is None:
             # One side did not measure it. A delta of 0 would claim "no change".
-            rows.append({" Metric": label, "Now": current, "Then": previous, "Change": None,
-                         "Change %": None, "Note": "not measured in both scans"})
+            rows.append(
+                {
+                    " Metric": label,
+                    "Now": current,
+                    "Then": previous,
+                    "Change": None,
+                    "Change %": None,
+                    "Note": "not measured in both scans",
+                }
+            )
             continue
         delta = current - previous
-        rows.append({
-            " Metric": label,
-            "Now": current,
-            "Then": previous,
-            "Change": delta,
-            "Change %": round(100 * delta / previous, 2) if previous else None,
-            "Note": None,
-        })
+        rows.append(
+            {
+                " Metric": label,
+                "Now": current,
+                "Then": previous,
+                "Change": delta,
+                "Change %": round(100 * delta / previous, 2) if previous else None,
+                "Note": None,
+            }
+        )
 
     return {
         "latest_at": latest_at.isoformat(),
@@ -303,7 +331,8 @@ def as_view(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         "Then": report["baseline_at"],
         "Change": f"{report['interval_days']} days",
         "Change %": None,
-        "Note": f"{label} - on target ({target}d)" if report["on_target"]
+        "Note": f"{label} - on target ({target}d)"
+        if report["on_target"]
         else f"{label} - target was {target} days - read the actual interval",
     }
     rows = [header]
@@ -311,14 +340,16 @@ def as_view(report: Mapping[str, Any]) -> list[dict[str, Any]]:
     # governance table is how people stop reading the header rows that DO matter.
     pop = report.get("population")
     if pop and not pop.get("comparable", True):
-        rows.append({
-            " Metric": "POPULATION",
-            "Now": f"{pop['now']['inventory']} stacks / {pop['now']['dataplane']} data plane",
-            "Then": f"{pop['then']['inventory']} stacks / {pop['then']['dataplane']} data plane",
-            "Change": None,
-            "Change %": None,
-            "Note": "the two scans measured DIFFERENT populations - every row below is a sum over "
-                    "whatever was measured, so this is a coverage difference and not necessarily an "
-                    "estate change. Check the failing tier before quoting any figure.",
-        })
+        rows.append(
+            {
+                " Metric": "POPULATION",
+                "Now": f"{pop['now']['inventory']} stacks / {pop['now']['dataplane']} data plane",
+                "Then": f"{pop['then']['inventory']} stacks / {pop['then']['dataplane']} data plane",
+                "Change": None,
+                "Change %": None,
+                "Note": "the two scans measured DIFFERENT populations - every row below is a sum over "
+                "whatever was measured, so this is a coverage difference and not necessarily an "
+                "estate change. Check the failing tier before quoting any figure.",
+            }
+        )
     return rows + list(report["rows"])

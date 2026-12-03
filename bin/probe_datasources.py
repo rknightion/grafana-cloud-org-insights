@@ -64,11 +64,14 @@ def main() -> int:
         if ash:
             uid = ash["uid"]
             findings["alert_state_history"] = {"uid": uid, "url": ash.get("url")}
-            st, lbl = call("GET", f"{base}/api/datasources/proxy/uid/{uid}/loki/api/v1/labels", token)
+            st, lbl = call(
+                "GET", f"{base}/api/datasources/proxy/uid/{uid}/loki/api/v1/labels", token
+            )
             show("labels", st, lbl)
             labels = (lbl or {}).get("data", []) if isinstance(lbl, dict) else []
             findings["alert_state_history"]["labels"] = labels
-            end = int(time.time()); start = end - 86400
+            end = int(time.time())
+            start = end - 86400
             for lab in ("orgID", "org_id", "instance_id", "ruleUID", "from"):
                 if lab in labels:
                     st, v = call(
@@ -80,8 +83,12 @@ def main() -> int:
                     show(f"label {lab} values", st, f"n={len(vals)} {vals[:6]}")
                     findings["alert_state_history"][f"label_{lab}_count"] = len(vals)
             q = urllib.parse.urlencode(
-                {"query": '{from="state-history"}', "limit": 2,
-                 "start": f"{start}000000000", "end": f"{end}000000000"}
+                {
+                    "query": '{from="state-history"}',
+                    "limit": 2,
+                    "start": f"{start}000000000",
+                    "end": f"{end}000000000",
+                }
             )
             st, res = call(
                 "GET", f"{base}/api/datasources/proxy/uid/{uid}/loki/api/v1/query_range?{q}", token
@@ -96,7 +103,9 @@ def main() -> int:
 
         # --- 0.9: cardinality datasource vs the raw Mimir cardinality API ---
         print("\n== 0.9 grafanacloud-cardinality-datasource ==")
-        card = next((d for d in dss if d.get("type") == "grafanacloud-cardinality-datasource"), None)
+        card = next(
+            (d for d in dss if d.get("type") == "grafanacloud-cardinality-datasource"), None
+        )
         if card:
             findings["cardinality_ds"] = {"uid": card["uid"], "url": card.get("url")}
             for path in ("", "/api/v1/labels", "/labels", "/api/v1/cardinality"):
@@ -108,11 +117,23 @@ def main() -> int:
         # --- 0.10: Adaptive Metrics / Adaptive Logs recommendations ---
         print("\n== 0.10 Adaptive Metrics / Logs ==")
         for label, path in [
-            ("adaptive-metrics recommendations", "/api/plugins/grafana-adaptive-metrics-app/resources/aggregations/recommendations"),
-            ("adaptive-metrics rules", "/api/plugins/grafana-adaptive-metrics-app/resources/aggregations/rules"),
-            ("adaptive-metrics exemptions", "/api/plugins/grafana-adaptive-metrics-app/resources/aggregations/exemptions"),
+            (
+                "adaptive-metrics recommendations",
+                "/api/plugins/grafana-adaptive-metrics-app/resources/aggregations/recommendations",
+            ),
+            (
+                "adaptive-metrics rules",
+                "/api/plugins/grafana-adaptive-metrics-app/resources/aggregations/rules",
+            ),
+            (
+                "adaptive-metrics exemptions",
+                "/api/plugins/grafana-adaptive-metrics-app/resources/aggregations/exemptions",
+            ),
             ("adaptive-logs patterns", "/api/plugins/grafana-adaptivelogs-app/resources/patterns"),
-            ("adaptive-logs drop-rules", "/api/plugins/grafana-adaptivelogs-app/resources/drop-rules"),
+            (
+                "adaptive-logs drop-rules",
+                "/api/plugins/grafana-adaptivelogs-app/resources/drop-rules",
+            ),
             ("cmab cost-attribution", "/api/plugins/grafana-cmab-app/resources/cost-attribution"),
             ("cmab usage", "/api/plugins/grafana-cmab-app/resources/usage"),
         ]:
@@ -131,8 +152,10 @@ def main() -> int:
         ]
         for label, matches in interesting:
             found = next((d for name, d in byname.items() if matches(str(name))), None)
-            print(f"  {label:46s} {'present' if found else 'absent':8s} "
-                  f"{found.get('type') if found else ''}")
+            print(
+                f"  {label:46s} {'present' if found else 'absent':8s} "
+                f"{found.get('type') if found else ''}"
+            )
     finally:
         ok = delete_sa(cap, slug, sa_id)
         n = sweep(cap, slug)

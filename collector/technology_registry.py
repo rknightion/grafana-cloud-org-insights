@@ -108,9 +108,12 @@ def load(path: pathlib.Path = REGISTRY_PATH) -> Registry:
             entry = Technology(key=key, name=name, exact=value)
         elif kind == "any_of":
             if (
-                not isinstance(value, list) or not value
-                or any(not isinstance(item, str) or not PROM_METRIC_RE.fullmatch(item)
-                       for item in value)
+                not isinstance(value, list)
+                or not value
+                or any(
+                    not isinstance(item, str) or not PROM_METRIC_RE.fullmatch(item)
+                    for item in value
+                )
                 or len(value) != len(set(value))
             ):
                 raise RegistryError(
@@ -123,25 +126,30 @@ def load(path: pathlib.Path = REGISTRY_PATH) -> Registry:
             entry = Technology(key=key, name=name, any_of=tuple(value))
         elif kind == "pattern":
             if not isinstance(value, dict) or set(value) != {"prefix", "suffix"}:
-                raise RegistryError(
-                    f"technology {key} pattern must contain only prefix and suffix"
-                )
+                raise RegistryError(f"technology {key} pattern must contain only prefix and suffix")
             prefix, suffix = value["prefix"], value["suffix"]
-            if not isinstance(prefix, str) or not prefix or not isinstance(suffix, str) or not suffix:
+            if (
+                not isinstance(prefix, str)
+                or not prefix
+                or not isinstance(suffix, str)
+                or not suffix
+            ):
                 raise RegistryError(f"technology {key} pattern bounds must be non-empty strings")
-            entry = Technology(
-                key=key, name=name, pattern_prefix=prefix, pattern_suffix=suffix
-            )
+            entry = Technology(key=key, name=name, pattern_prefix=prefix, pattern_suffix=suffix)
         else:
-            if not isinstance(value, dict) or not {"metric", "key"} <= set(value) or not set(
-                value
-            ) <= {"metric", "key", "values"}:
+            if (
+                not isinstance(value, dict)
+                or not {"metric", "key"} <= set(value)
+                or not set(value) <= {"metric", "key", "values"}
+            ):
                 raise RegistryError(
                     f"technology {key} label matcher must contain metric, key and optional values"
                 )
             metric_name, label_key = value["metric"], value["key"]
             if not isinstance(metric_name, str) or not PROM_METRIC_RE.fullmatch(metric_name):
-                raise RegistryError(f"technology {key} label metric must be a Prometheus metric name")
+                raise RegistryError(
+                    f"technology {key} label metric must be a Prometheus metric name"
+                )
             if not isinstance(label_key, str) or not PROM_LABEL_RE.fullmatch(label_key):
                 raise RegistryError(f"technology {key} label key must be a Prometheus label name")
             pair = (metric_name, label_key)
@@ -151,7 +159,8 @@ def load(path: pathlib.Path = REGISTRY_PATH) -> Registry:
             accepted_values: frozenset[str] | None = None
             if raw_values is not None:
                 if (
-                    not isinstance(raw_values, list) or not raw_values
+                    not isinstance(raw_values, list)
+                    or not raw_values
                     or any(not isinstance(item, str) or not item for item in raw_values)
                     or len(raw_values) != len(set(raw_values))
                 ):
@@ -161,7 +170,10 @@ def load(path: pathlib.Path = REGISTRY_PATH) -> Registry:
                 accepted_values = frozenset(raw_values)
             claimed_label_pairs.add(pair)
             entry = Technology(
-                key=key, name=name, label_metric=metric_name, label_key=label_key,
+                key=key,
+                name=name,
+                label_metric=metric_name,
+                label_key=label_key,
                 label_values=accepted_values,
             )
         keys.add(key)
@@ -176,7 +188,8 @@ def label_queries(registry: Registry = REGISTRY) -> tuple[LabelQuery, ...]:
     """Return the bounded named-metric reads required by the registry."""
     return tuple(
         LabelQuery(entry.label_metric, entry.label_key, entry.label_values)
-        for entry in registry.entries if entry.label_metric is not None and entry.label_key is not None
+        for entry in registry.entries
+        if entry.label_metric is not None and entry.label_key is not None
     )
 
 
@@ -212,28 +225,31 @@ def classify(
     row in the coverage pillar.
     """
     names = sorted({name for name in metric_names if isinstance(name, str) and name})
-    matched_label_keys = {
-        key for key in label_matches if isinstance(key, str) and key
-    }
+    matched_label_keys = {key for key in label_matches if isinstance(key, str) and key}
     entries_by_key = {entry.key: entry for entry in registry.entries}
     invalid_label_keys = {
-        key for key in matched_label_keys
+        key
+        for key in matched_label_keys
         if key not in entries_by_key or entries_by_key[key].label_metric is None
     }
     if invalid_label_keys:
         raise RegistryError(f"unknown label evidence keys {sorted(invalid_label_keys)!r}")
     missing_metrics = {
-        entries_by_key[key].label_metric for key in matched_label_keys
+        entries_by_key[key].label_metric
+        for key in matched_label_keys
         if entries_by_key[key].label_metric not in names
     }
     if missing_metrics:
-        raise RegistryError(f"label evidence has no matching metric names {sorted(missing_metrics)!r}")
+        raise RegistryError(
+            f"label evidence has no matching metric names {sorted(missing_metrics)!r}"
+        )
     matched_by_key: dict[str, list[str]] = {entry.key: [] for entry in registry.entries}
     unmatched: list[str] = []
     for metric_name in names:
         matches = [entry for entry in registry.entries if entry.matches(metric_name)]
         matches.extend(
-            entry for entry in registry.entries
+            entry
+            for entry in registry.entries
             if entry.key in matched_label_keys and entry.label_metric == metric_name
         )
         if len(matches) > 1:

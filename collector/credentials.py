@@ -44,12 +44,11 @@ def load_all() -> dict[str, dict[str, Any]]:
     """Every stored credential record, keyed by slug, from one paginated sweep."""
     out: dict[str, dict[str, Any]] = {}
     try:
-        parameters = awsio.get_parameters_by_path(SSM_PREFIX, region=SSM_REGION,
-                                                  recursive=True, with_decryption=True)
+        parameters = awsio.get_parameters_by_path(
+            SSM_PREFIX, region=SSM_REGION, recursive=True, with_decryption=True
+        )
     except awsio.AwsError as exc:
-        raise StoreUnavailable(
-            f"ssm get-parameters-by-path {SSM_PREFIX} failed: {exc}"
-        ) from exc
+        raise StoreUnavailable(f"ssm get-parameters-by-path {SSM_PREFIX} failed: {exc}") from exc
     for param in parameters:
         slug = str(param.get("Name", "")).rsplit("/", 1)[-1]
         try:

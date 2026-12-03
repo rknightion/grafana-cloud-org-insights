@@ -49,19 +49,27 @@ def _read(bucket: str) -> dict[str, Any]:
 
 
 def _write(state: Mapping[str, str], bucket: str) -> None:
-    payload = {"_note": "when each stack's credential gap was first observed; see emit/gapstate.py",
-               "first_seen": dict(state)}
+    payload = {
+        "_note": "when each stack's credential gap was first observed; see emit/gapstate.py",
+        "first_seen": dict(state),
+    }
     try:
-        awsio.put_object(bucket, KEY, json.dumps(payload, indent=1, sort_keys=True).encode(),
-                         region=s3emit.REGION, content_type="application/json")
+        awsio.put_object(
+            bucket,
+            KEY,
+            json.dumps(payload, indent=1, sort_keys=True).encode(),
+            region=s3emit.REGION,
+            content_type="application/json",
+        )
     except awsio.AwsError:
         # Same contract as the previous writer: a failed side write never withholds a scan. The
         # observation itself is still emitted; only the first-seen history is skipped.
         return
 
 
-def merge(previous: Mapping[str, str], missing: Collection[str],
-          now: dt.datetime | None = None) -> dict[str, str]:
+def merge(
+    previous: Mapping[str, str], missing: Collection[str], now: dt.datetime | None = None
+) -> dict[str, str]:
     """Carry forward the first-seen stamp of a gap that persists; stamp a new one; drop a healed one.
 
     Dropping is the half that matters: a slug left behind after the provisioner fixed it, or after the

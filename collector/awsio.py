@@ -54,19 +54,32 @@ _CHUNK_BYTES = 65536
 
 _NOT_FOUND_CODES = frozenset({"NoSuchKey", "NotFound", "ParameterNotFound", "404"})
 _PRECONDITION_CODES = frozenset({"PreconditionFailed", "ConditionalRequestConflict", "412", "409"})
-_ACCESS_DENIED_CODES = frozenset({
-    "AccessDenied", "AccessDeniedException", "Forbidden", "403",
-    "ExpiredToken", "ExpiredTokenException", "InvalidClientTokenId",
-    "UnrecognizedClientException", "SignatureDoesNotMatch", "InvalidAccessKeyId",
-    "AuthFailure", "InvalidSignatureException", "KMSAccessDenied", "KMSAccessDeniedException",
-})
+_ACCESS_DENIED_CODES = frozenset(
+    {
+        "AccessDenied",
+        "AccessDeniedException",
+        "Forbidden",
+        "403",
+        "ExpiredToken",
+        "ExpiredTokenException",
+        "InvalidClientTokenId",
+        "UnrecognizedClientException",
+        "SignatureDoesNotMatch",
+        "InvalidAccessKeyId",
+        "AuthFailure",
+        "InvalidSignatureException",
+        "KMSAccessDenied",
+        "KMSAccessDeniedException",
+    }
+)
 
 
 class AwsError(RuntimeError):
     """A provider call failed. The message is closed: operation, code and status only."""
 
-    def __init__(self, operation: str, *, code: str | None = None,
-                 status: int | None = None) -> None:
+    def __init__(
+        self, operation: str, *, code: str | None = None, status: int | None = None
+    ) -> None:
         self.operation = operation
         self.code = code
         self.status = status
@@ -114,13 +127,18 @@ _CLIENTS_LOCK = threading.Lock()
 def _make_client(service: str, region: str, *, single_attempt: bool) -> Any:
     # `total_max_attempts` includes the initial request; `max_attempts` would add that many
     # retries on top of it. The observer needs exactly one attempt.
-    retries = {"mode": "standard",
-               "total_max_attempts": 1 if single_attempt else MAX_TOTAL_ATTEMPTS}
+    retries = {
+        "mode": "standard",
+        "total_max_attempts": 1 if single_attempt else MAX_TOTAL_ATTEMPTS,
+    }
     return boto3.session.Session().client(
         service,
         region_name=region,
-        config=Config(connect_timeout=CONNECT_TIMEOUT_SECONDS,
-                      read_timeout=READ_TIMEOUT_SECONDS, retries=retries),
+        config=Config(
+            connect_timeout=CONNECT_TIMEOUT_SECONDS,
+            read_timeout=READ_TIMEOUT_SECONDS,
+            retries=retries,
+        ),
     )
 
 
@@ -194,8 +212,7 @@ def _check_deadline(operation: str, deadline: float | None) -> None:
         raise DeadlineExceeded(operation, code="Deadline")
 
 
-def _read_body(body: Any, operation: str, max_bytes: int | None,
-               deadline: float | None) -> bytes:
+def _read_body(body: Any, operation: str, max_bytes: int | None, deadline: float | None) -> bytes:
     chunks: list[bytes] = []
     total = 0
     while True:
@@ -212,9 +229,16 @@ def _read_body(body: Any, operation: str, max_bytes: int | None,
         chunks.append(chunk)
 
 
-def get_object(bucket: str, key: str, *, region: str, max_bytes: int | None = DEFAULT_MAX_BYTES,
-               deadline: float | None = None, if_match: str | None = None,
-               single_attempt: bool = False) -> Fetched:
+def get_object(
+    bucket: str,
+    key: str,
+    *,
+    region: str,
+    max_bytes: int | None = DEFAULT_MAX_BYTES,
+    deadline: float | None = None,
+    if_match: str | None = None,
+    single_attempt: bool = False,
+) -> Fetched:
     """Read one object into memory, refusing a body larger than `max_bytes`."""
     _check_deadline("GetObject", deadline)
     client = _client("s3", region, single_attempt=single_attempt)
@@ -225,16 +249,26 @@ def get_object(bucket: str, key: str, *, region: str, max_bytes: int | None = DE
     def work() -> Fetched:
         response = _invoke("GetObject", client.get_object, request)
         body = _read_body(response["Body"], "GetObject", max_bytes, deadline)
-        return Fetched(body=body, etag=response.get("ETag"),
-                       content_length=response.get("ContentLength"))
+        return Fetched(
+            body=body, etag=response.get("ETag"), content_length=response.get("ContentLength")
+        )
 
     return _run_bounded("GetObject", work, deadline)
 
 
-def put_object(bucket: str, key: str, body: bytes | Path, *, region: str,
-               content_type: str | None = None, if_none_match: str | None = None,
-               if_match: str | None = None, server_side_encryption: str | None = None,
-               deadline: float | None = None, single_attempt: bool = False) -> str | None:
+def put_object(
+    bucket: str,
+    key: str,
+    body: bytes | Path,
+    *,
+    region: str,
+    content_type: str | None = None,
+    if_none_match: str | None = None,
+    if_match: str | None = None,
+    server_side_encryption: str | None = None,
+    deadline: float | None = None,
+    single_attempt: bool = False,
+) -> str | None:
     """Write one object. `if_none_match="*"` creates, `if_match` replaces conditionally."""
     _check_deadline("PutObject", deadline)
     client = _client("s3", region, single_attempt=single_attempt)
@@ -258,9 +292,15 @@ def put_object(bucket: str, key: str, body: bytes | Path, *, region: str,
     return response.get("ETag")
 
 
-def delete_object(bucket: str, key: str, *, region: str, if_match: str | None = None,
-                  deadline: float | None = None,
-                  single_attempt: bool = False) -> bool:
+def delete_object(
+    bucket: str,
+    key: str,
+    *,
+    region: str,
+    if_match: str | None = None,
+    deadline: float | None = None,
+    single_attempt: bool = False,
+) -> bool:
     """Delete one object. Returns False when `if_match` no longer holds."""
     _check_deadline("DeleteObject", deadline)
     client = _client("s3", region, single_attempt=single_attempt)
@@ -268,28 +308,42 @@ def delete_object(bucket: str, key: str, *, region: str, if_match: str | None = 
     if if_match is not None:
         request["IfMatch"] = if_match
     try:
-        _run_bounded("DeleteObject",
-                     lambda: _invoke("DeleteObject", client.delete_object, request), deadline)
+        _run_bounded(
+            "DeleteObject", lambda: _invoke("DeleteObject", client.delete_object, request), deadline
+        )
     except PreconditionFailed:
         return False
     return True
 
 
-def head_object(bucket: str, key: str, *, region: str, deadline: float | None = None,
-                single_attempt: bool = False) -> Mapping[str, Any] | None:
+def head_object(
+    bucket: str,
+    key: str,
+    *,
+    region: str,
+    deadline: float | None = None,
+    single_attempt: bool = False,
+) -> Mapping[str, Any] | None:
     """Object metadata, or None when the object is absent. Other failures raise."""
     _check_deadline("HeadObject", deadline)
     client = _client("s3", region, single_attempt=single_attempt)
     request = {"Bucket": bucket, "Key": key}
     try:
-        return _run_bounded("HeadObject",
-                            lambda: _invoke("HeadObject", client.head_object, request), deadline)
+        return _run_bounded(
+            "HeadObject", lambda: _invoke("HeadObject", client.head_object, request), deadline
+        )
     except NotFound:
         return None
 
 
-def list_prefix(bucket: str, prefix: str, *, region: str, deadline: float | None = None,
-                single_attempt: bool = False) -> list[str]:
+def list_prefix(
+    bucket: str,
+    prefix: str,
+    *,
+    region: str,
+    deadline: float | None = None,
+    single_attempt: bool = False,
+) -> list[str]:
     """Every key under `prefix`, with its full prefix, across all pages."""
     client = _client("s3", region, single_attempt=single_attempt)
     keys: list[str] = []
@@ -299,9 +353,11 @@ def list_prefix(bucket: str, prefix: str, *, region: str, deadline: float | None
         request: dict[str, Any] = {"Bucket": bucket, "Prefix": prefix}
         if token is not None:
             request["ContinuationToken"] = token
-        page = _run_bounded("ListObjectsV2",
-                            lambda: _invoke("ListObjectsV2", client.list_objects_v2, request),
-                            deadline)
+        page = _run_bounded(
+            "ListObjectsV2",
+            lambda: _invoke("ListObjectsV2", client.list_objects_v2, request),
+            deadline,
+        )
         for item in page.get("Contents") or []:
             keys.append(str(item["Key"]))
         if not page.get("IsTruncated"):
@@ -311,69 +367,106 @@ def list_prefix(bucket: str, prefix: str, *, region: str, deadline: float | None
             return keys
 
 
-def get_parameters_by_path(path: str, *, region: str, recursive: bool = True,
-                           with_decryption: bool = True, deadline: float | None = None,
-                           single_attempt: bool = False) -> list[Mapping[str, Any]]:
+def get_parameters_by_path(
+    path: str,
+    *,
+    region: str,
+    recursive: bool = True,
+    with_decryption: bool = True,
+    deadline: float | None = None,
+    single_attempt: bool = False,
+) -> list[Mapping[str, Any]]:
     """Every SSM parameter under `path`, decrypted, across all pages."""
     client = _client("ssm", region, single_attempt=single_attempt)
     parameters: list[Mapping[str, Any]] = []
     token: str | None = None
     while True:
         _check_deadline("GetParametersByPath", deadline)
-        request: dict[str, Any] = {"Path": path, "Recursive": recursive,
-                                   "WithDecryption": with_decryption}
+        request: dict[str, Any] = {
+            "Path": path,
+            "Recursive": recursive,
+            "WithDecryption": with_decryption,
+        }
         if token is not None:
             request["NextToken"] = token
         page = _run_bounded(
             "GetParametersByPath",
             lambda: _invoke("GetParametersByPath", client.get_parameters_by_path, request),
-            deadline)
+            deadline,
+        )
         parameters.extend(page.get("Parameters") or [])
         token = page.get("NextToken")
         if not token:
             return parameters
 
 
-def put_parameter(name: str, value: str, *, region: str, parameter_type: str = "SecureString",
-                  overwrite: bool = False, deadline: float | None = None,
-                  single_attempt: bool = False) -> None:
+def put_parameter(
+    name: str,
+    value: str,
+    *,
+    region: str,
+    parameter_type: str = "SecureString",
+    overwrite: bool = False,
+    deadline: float | None = None,
+    single_attempt: bool = False,
+) -> None:
     """Write one SSM parameter. Never logs the value."""
     _check_deadline("PutParameter", deadline)
     client = _client("ssm", region, single_attempt=single_attempt)
     _run_bounded(
         "PutParameter",
-        lambda: _invoke("PutParameter", client.put_parameter,
-                        {"Name": name, "Value": value, "Type": parameter_type,
-                         "Overwrite": overwrite}),
-        deadline)
+        lambda: _invoke(
+            "PutParameter",
+            client.put_parameter,
+            {"Name": name, "Value": value, "Type": parameter_type, "Overwrite": overwrite},
+        ),
+        deadline,
+    )
 
 
-def delete_parameter(name: str, *, region: str, deadline: float | None = None,
-                     single_attempt: bool = False) -> bool:
+def delete_parameter(
+    name: str, *, region: str, deadline: float | None = None, single_attempt: bool = False
+) -> bool:
     """Delete one SSM parameter. Returns False when it was already absent."""
     _check_deadline("DeleteParameter", deadline)
     client = _client("ssm", region, single_attempt=single_attempt)
     try:
-        _run_bounded("DeleteParameter",
-                     lambda: _invoke("DeleteParameter", client.delete_parameter, {"Name": name}),
-                     deadline)
+        _run_bounded(
+            "DeleteParameter",
+            lambda: _invoke("DeleteParameter", client.delete_parameter, {"Name": name}),
+            deadline,
+        )
     except NotFound:
         return False
     return True
 
 
-def filter_log_events(log_group: str, *, region: str, start_ms: int, end_ms: int,
-                      filter_pattern: str, limit: int, next_token: str | None = None,
-                      deadline: float | None = None,
-                      single_attempt: bool = True) -> Mapping[str, Any]:
+def filter_log_events(
+    log_group: str,
+    *,
+    region: str,
+    start_ms: int,
+    end_ms: int,
+    filter_pattern: str,
+    limit: int,
+    next_token: str | None = None,
+    deadline: float | None = None,
+    single_attempt: bool = True,
+) -> Mapping[str, Any]:
     """One page of CloudWatch Logs events. Pagination and caps belong to the caller."""
     _check_deadline("FilterLogEvents", deadline)
     client = _client("logs", region, single_attempt=single_attempt)
-    request: dict[str, Any] = {"logGroupName": log_group, "startTime": start_ms,
-                               "endTime": end_ms, "filterPattern": filter_pattern,
-                               "limit": limit}
+    request: dict[str, Any] = {
+        "logGroupName": log_group,
+        "startTime": start_ms,
+        "endTime": end_ms,
+        "filterPattern": filter_pattern,
+        "limit": limit,
+    }
     if next_token is not None:
         request["nextToken"] = next_token
     return _run_bounded(
         "FilterLogEvents",
-        lambda: _invoke("FilterLogEvents", client.filter_log_events, request), deadline)
+        lambda: _invoke("FilterLogEvents", client.filter_log_events, request),
+        deadline,
+    )

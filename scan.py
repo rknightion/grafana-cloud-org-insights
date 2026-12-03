@@ -34,8 +34,17 @@ from typing import Any, Iterable
 
 from collector import awsio, config, credentials, ratecard, outcome_events, runtime_identity
 from collector.coverage import FAILURE_ABORT_RATIO, Coverage
-from collector.emit import (carry, diff, gapstate, guard, hydrate, lock as scanlock, loki, mimir,
-                            s3 as s3emit)
+from collector.emit import (
+    carry,
+    diff,
+    gapstate,
+    guard,
+    hydrate,
+    lock as scanlock,
+    loki,
+    mimir,
+    s3 as s3emit,
+)
 from collector.httpclient import ReadOnlyClient
 from collector.resolver import InstanceResolver
 from collector.pillars import ai as ai_pillar, compose, findings as findings_mod
@@ -83,15 +92,33 @@ LABEL_INVENTORY_FLOOR = 0.80
 # bucket. Transport/callback Exception subclasses remain open; this is a metric projection,
 # not an exhaustive runtime exception taxonomy. Capacity in the budget does not enforce it.
 SCAN_FAILURE_REASONS = (
-    "RuntimeError", "KeyError", "ValueError", "MethodNotAllowed", "JSONDecodeError",
-    "DeadlineExceeded", "other",
+    "RuntimeError",
+    "KeyError",
+    "ValueError",
+    "MethodNotAllowed",
+    "JSONDecodeError",
+    "DeadlineExceeded",
+    "other",
 )
 LOG_LEVELS = frozenset({"info", "warn", "error"})
 SUMMARY_KEYS = (
-    "tier", "generated_at", "org_id", "scan_healthy", "sources_healthy",
-    "stacks_total", "stacks_scannable", "stacks_scanned", "stacks_failed",
-    "stacks_skipped", "coverage_ratio", "requests", "retries", "series_emitted",
-    "duration_seconds", "mimir_push_failed", "loki_push_failed",
+    "tier",
+    "generated_at",
+    "org_id",
+    "scan_healthy",
+    "sources_healthy",
+    "stacks_total",
+    "stacks_scannable",
+    "stacks_scanned",
+    "stacks_failed",
+    "stacks_skipped",
+    "coverage_ratio",
+    "requests",
+    "retries",
+    "series_emitted",
+    "duration_seconds",
+    "mimir_push_failed",
+    "loki_push_failed",
 )
 
 
@@ -108,9 +135,11 @@ def project_metric_domains(
     projected: dict[tuple[str, tuple[tuple[str, str], ...]], float] = {}
     for name, labels, value in metrics:
         if name == "gcinsight_ai_estate_messages":
-            labels = {**labels,
-                      "category": assistant_src.metric_category(labels["category"]),
-                      "surface": assistant_src.metric_surface(labels["surface"])}
+            labels = {
+                **labels,
+                "category": assistant_src.metric_category(labels["category"]),
+                "surface": assistant_src.metric_surface(labels["surface"]),
+            }
         elif name == "gcinsight_scan_stacks_failed":
             reason = labels["reason"]
             labels = {**labels, "reason": reason if reason in SCAN_FAILURE_REASONS else "other"}
@@ -139,7 +168,9 @@ def console_log(level: str, message: str, **fields: Any) -> None:
     if level not in LOG_LEVELS:
         raise ValueError(f"invalid console log level {level!r}")
     print(
-        json.dumps({"level": level, "message": message, **fields}, separators=(",", ":"), default=str),
+        json.dumps(
+            {"level": level, "message": message, **fields}, separators=(",", ":"), default=str
+        ),
         file=sys.stderr,
     )
 
@@ -176,22 +207,27 @@ def load_ratecard(*, bucket: str = s3emit.BUCKET) -> ratecard.RateCard | None:
     """Load the deployment's optional card, distinguishing absence from an unreadable object."""
     uri = f"s3://{bucket}/{RATECARD_KEY}"
     try:
-        fetched = awsio.get_object(bucket, RATECARD_KEY, region=s3emit.REGION,
-                                   max_bytes=MAX_RATECARD_BYTES)
+        fetched = awsio.get_object(
+            bucket, RATECARD_KEY, region=s3emit.REGION, max_bytes=MAX_RATECARD_BYTES
+        )
     except awsio.NotFound:
         return None
     except awsio.AwsError as exc:
-        raise RateCardReadFailed(
-            f"{uri}: could not read the configured rate card: {exc}"
-        ) from exc
+        raise RateCardReadFailed(f"{uri}: could not read the configured rate card: {exc}") from exc
     try:
         return ratecard.loads(fetched.body.decode())
     except ratecard.InvalidRateCard as exc:
         raise ratecard.InvalidRateCard(f"{uri}: {exc}") from exc
 
 
-def envelope(cfg: config.Config, coverage: Coverage, data: dict[str, Any], extra: dict[str, Any] | None = None,
-             *, inventory_evidence: dict[str, Any] | None = None) -> dict[str, Any]:
+def envelope(
+    cfg: config.Config,
+    coverage: Coverage,
+    data: dict[str, Any],
+    extra: dict[str, Any] | None = None,
+    *,
+    inventory_evidence: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     scan = {
         "meta": {
             "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
@@ -219,8 +255,11 @@ def public_metadata(meta: dict[str, Any]) -> dict[str, Any]:
     safe = {key: value for key, value in meta.items() if key != "evidence"}
     if isinstance(safe.get("inputs"), dict):
         safe["inputs"] = {
-            name: ({key: value for key, value in entry.items() if key != "evidence"}
-                   if isinstance(entry, dict) else entry)
+            name: (
+                {key: value for key, value in entry.items() if key != "evidence"}
+                if isinstance(entry, dict)
+                else entry
+            )
             for name, entry in safe["inputs"].items()
         }
     return safe
@@ -318,7 +357,10 @@ def gather_assistant(
         return {}, [f"credential store: {exc}"]
     console_log("info", f"assistant: {len(creds)} stored credential(s) for {len(stacks)} stacks")
     data = assistant_src.probe_all(
-        client, stacks, creds, concurrency=cfg.concurrency,
+        client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     reasons: dict[str, int] = {}
@@ -357,7 +399,9 @@ def gather_adaptive_logs(
         )
         return {}, [f"credential store: {exc}"]
     data = adaptive_logs_src.probe_all(
-        client, stacks, creds,
+        client,
+        stacks,
+        creds,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     ok = [r for r in data.values() if r.get("available")]
@@ -408,7 +452,9 @@ def gather_public_dashboards(
         )
         return {}, [f"credential store: {exc}"]
     data = public_dashboards_src.probe_all(
-        client, stacks, creds,
+        client,
+        stacks,
+        creds,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     ok = [r for r in data.values() if r.get("available")]
@@ -440,7 +486,9 @@ def gather_alert_routing(
         )
         return {}, [f"credential store: {exc}"]
     data = alert_routing_src.probe_all(
-        client, stacks, creds,
+        client,
+        stacks,
+        creds,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     ok = [record for record in data.values() if record.get("available")]
@@ -469,7 +517,8 @@ def gather_fleet(
     """
     errors: list[str] = []
     data = fleet_src.probe_all(
-        stacks, cfg.cap, on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"))
+        stacks, cfg.cap, on_error=lambda slug, msg: errors.append(f"{slug}: {msg}")
+    )
     live = [d for d in data.values() if d.get("available")]
     collectors = sum(d.get("collectors") or 0 for d in live)
     active = sum(d.get("collectors_active") or 0 for d in live)
@@ -483,7 +532,9 @@ def gather_fleet(
 
 
 def gather_service_accounts(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
     """T2's service-account input, kept separate from `stack_detail` (PLAN 18.13).
 
@@ -547,7 +598,10 @@ def gather_insights(
         return {}, [f"credential store: {exc}"]
     console_log("info", f"insights: {len(creds)} stored credential(s) for {len(stacks)} stacks")
     data = usage_insights.probe_all(
-        stacks, creds, concurrency=cfg.concurrency, client=client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
+        client=client,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     reasons: dict[str, int] = {}
@@ -568,7 +622,9 @@ def slo_reads_enabled() -> bool:
 
 
 def gather_slo_inventory(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
     """Daily count-only SLO definition inventory using the existing approved reader."""
     if not slo_reads_enabled():
@@ -579,7 +635,10 @@ def gather_slo_inventory(
     except credentials.StoreUnavailable:
         return {}, ["slo_inventory: credential_store_unavailable"]
     data = slo_src.probe_all(
-        client, stacks, creds, concurrency=cfg.concurrency,
+        client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     measured = sum(bool(record.get("available")) for record in data.values())
@@ -591,19 +650,27 @@ def synthetic_reads_enabled() -> bool:
     return "synthetic-monitoring-query" in parse_product_reads(os.environ.get(PRODUCT_READS_ENV))
 
 
-def synthetic_source_report(expected: int, data: dict[str, Any], errors: list[str]) -> dict[str, Any]:
+def synthetic_source_report(
+    expected: int, data: dict[str, Any], errors: list[str]
+) -> dict[str, Any]:
     """Known absent optional datasource is not a failed read; unknown discovery still is.
 
     Records remain unavailable and are never turned into zero count rows. Only this source's
     eligible population changes; every other source keeps its existing publication floor.
     """
     absent = min(expected, sum(record.get("reason") == "no_datasource" for record in data.values()))
-    return {**source_report(expected - absent, data, available=lambda r: bool(r.get("available")),
-                            errors=errors), "not_applicable": absent}
+    return {
+        **source_report(
+            expected - absent, data, available=lambda r: bool(r.get("available")), errors=errors
+        ),
+        "not_applicable": absent,
+    }
 
 
 def gather_synthetic_inventory(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off count-only lists. Legacy product policy performs no HTTP or store read."""
     if not synthetic_reads_enabled():
@@ -614,10 +681,16 @@ def gather_synthetic_inventory(
     except credentials.StoreUnavailable:
         return {}, ["synthetic_inventory: credential_store_unavailable"]
     data = synthetic_src.probe_all(
-        client, stacks, creds, concurrency=cfg.concurrency,
-        on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"))
+        client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
+        on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
+    )
     measured = sum(bool(record.get("available")) for record in data.values())
-    console_log("warn" if errors else "info", f"Synthetic inventory: {measured}/{len(data)} stacks read")
+    console_log(
+        "warn" if errors else "info", f"Synthetic inventory: {measured}/{len(data)} stacks read"
+    )
     return data, errors
 
 
@@ -626,7 +699,9 @@ def reports_reads_enabled() -> bool:
 
 
 def gather_reports_inventory(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off configured reports; not execution or delivery activity."""
     if not reports_reads_enabled():
@@ -637,7 +712,10 @@ def gather_reports_inventory(
     except credentials.StoreUnavailable:
         return {}, ["reports_inventory: credential_store_unavailable"]
     data = reports_src.probe_all(
-        client, stacks, creds, concurrency=cfg.concurrency,
+        client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     return data, errors
@@ -648,7 +726,9 @@ def library_panels_reads_enabled() -> bool:
 
 
 def gather_library_panels_inventory(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off counts after same-token folder-wide coverage; private models stay transient."""
     if not library_panels_reads_enabled():
@@ -659,7 +739,10 @@ def gather_library_panels_inventory(
     except credentials.StoreUnavailable:
         return {}, ["library_panels_inventory: credential_store_unavailable"]
     data = library_panels_src.probe_all(
-        client, stacks, creds, concurrency=cfg.concurrency,
+        client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     return data, errors
@@ -670,7 +753,9 @@ def playlists_reads_enabled() -> bool:
 
 
 def gather_playlists_inventory(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off configured playlist count only; no item or playlist content is retained."""
     if not playlists_reads_enabled():
@@ -681,7 +766,10 @@ def gather_playlists_inventory(
     except credentials.StoreUnavailable:
         return {}, ["playlists_inventory: credential_store_unavailable"]
     data = playlists_src.probe_all(
-        client, stacks, creds, concurrency=cfg.concurrency,
+        client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     return data, errors
@@ -692,8 +780,11 @@ def pdc_networks_reads_enabled() -> bool:
 
 
 def gather_pdc_networks(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
-    *, inventory: list[dict[str, Any]] | None = None,
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
+    *,
+    inventory: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off daily attributed private-network policy count only."""
     if not pdc_networks_reads_enabled():
@@ -704,7 +795,11 @@ def gather_pdc_networks(
     except credentials.StoreUnavailable:
         return {}, ["pdc_networks: credential_store_unavailable"]
     data = pdc_networks_src.probe_all(
-        client, stacks, creds, concurrency=cfg.concurrency, inventory=inventory,
+        client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
+        inventory=inventory,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     return data, errors
@@ -715,7 +810,9 @@ def cloud_accounts_reads_enabled() -> bool:
 
 
 def gather_cloud_accounts(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off daily configured AWS account count only."""
     if not cloud_accounts_reads_enabled():
@@ -726,7 +823,10 @@ def gather_cloud_accounts(
     except credentials.StoreUnavailable:
         return {}, ["cloud_accounts: credential_store_unavailable"]
     data = cloud_accounts_src.probe_all(
-        client, stacks, creds, concurrency=cfg.concurrency,
+        client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     return data, errors
@@ -737,7 +837,9 @@ def ml_jobs_reads_enabled() -> bool:
 
 
 def gather_ml_jobs(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off daily configured forecast job count only."""
     if not ml_jobs_reads_enabled():
@@ -748,7 +850,10 @@ def gather_ml_jobs(
     except credentials.StoreUnavailable:
         return {}, ["ml_jobs: credential_store_unavailable"]
     data = ml_jobs_src.probe_all(
-        client, stacks, creds, concurrency=cfg.concurrency,
+        client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     return data, errors
@@ -759,7 +864,9 @@ def faro_apps_reads_enabled() -> bool:
 
 
 def gather_faro_apps(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off daily count-only app inventory."""
     if not faro_apps_reads_enabled():
@@ -770,7 +877,10 @@ def gather_faro_apps(
     except credentials.StoreUnavailable:
         return {}, ["faro_apps: credential_store_unavailable"]
     data = faro_apps_src.probe_all(
-        client, stacks, creds, concurrency=cfg.concurrency,
+        client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     return data, errors
@@ -781,7 +891,9 @@ def irm_integrations_reads_enabled() -> bool:
 
 
 def gather_irm_integrations(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off daily configured integration count; no activity data leaves the source."""
     if not irm_integrations_reads_enabled():
@@ -792,7 +904,10 @@ def gather_irm_integrations(
     except credentials.StoreUnavailable:
         return {}, ["irm_integrations: credential_store_unavailable"]
     data = irm_integrations_src.probe_all(
-        client, stacks, creds, concurrency=cfg.concurrency,
+        client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     return data, errors
@@ -803,7 +918,9 @@ def irm_alert_groups_reads_enabled() -> bool:
 
 
 def gather_irm_alert_groups(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off API-default-window IRM alert-group count only."""
     if not irm_alert_groups_reads_enabled():
@@ -814,7 +931,10 @@ def gather_irm_alert_groups(
     except credentials.StoreUnavailable:
         return {}, ["irm_alert_groups: credential_store_unavailable"]
     data = irm_alert_groups_src.probe_all(
-        client, stacks, creds, concurrency=cfg.concurrency,
+        client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     return data, errors
@@ -843,8 +963,11 @@ def disabled_inputs(cfg: config.Config) -> dict[str, dict[str, str]]:
         "rule_inventory": getattr(cfg, "rule_inventory_enabled", False),
         "ai_billing": getattr(cfg, "ai_billing_enabled", False),
     }
-    return {name: {"state": "disabled", "reason": "disabled by configuration"}
-            for name, selected in enabled.items() if not selected}
+    return {
+        name: {"state": "disabled", "reason": "disabled by configuration"}
+        for name, selected in enabled.items()
+        if not selected
+    }
 
 
 # T2 owner inputs whose failure withholds only their own input, views and history. Every other
@@ -859,7 +982,9 @@ def blocking_source_failures(tier: str, failures: list[str]) -> list[str]:
 
 
 def label_inventory_source_report(
-    stacks: list[dict[str, Any]], payload: dict, errors: list[str] | None = None,
+    stacks: list[dict[str, Any]],
+    payload: dict,
+    errors: list[str] | None = None,
 ) -> dict:
     """Coverage in stack-signal units, left-joined to fresh scannable inventory only.
 
@@ -870,14 +995,25 @@ def label_inventory_source_report(
     live = [s for s in stacks if str(s.get("status", "")).lower() != "paused"]
     by_signal = {}
     for signal in label_inventory_src.SIGNALS:
-        rows = {str(s["slug"]): (payload.get(str(s["slug"]), {}).get("signals", {}).get(signal) or {})
-                for s in live}
-        report = source_report(len(live), rows, available=lambda r:
-            r.get("state") in {"complete", "partial"} and r.get("reason") not in {"deadline", "missing_input"})
+        rows = {
+            str(s["slug"]): (payload.get(str(s["slug"]), {}).get("signals", {}).get(signal) or {})
+            for s in live
+        }
+        report = source_report(
+            len(live),
+            rows,
+            available=lambda r: (
+                r.get("state") in {"complete", "partial"}
+                and r.get("reason") not in {"deadline", "missing_input"}
+            ),
+        )
         report["partial"] = sum(r.get("state") == "partial" for r in rows.values())
         reasons: dict[str, int] = {}
         for row in rows.values():
-            if row.get("state") in {"complete", "partial"} and row.get("reason") not in {"deadline", "missing_input"}:
+            if row.get("state") in {"complete", "partial"} and row.get("reason") not in {
+                "deadline",
+                "missing_input",
+            }:
                 continue
             # Closed classes only, even if a missing/malformed record contains arbitrary text.
             reason = row.get("reason")
@@ -892,21 +1028,32 @@ def label_inventory_source_report(
         by_signal[signal] = report
     expected = len(live) * len(by_signal)
     available = sum(r["available"] for r in by_signal.values())
-    safe_classes = {f"{signal}: {reason}" for signal in label_inventory_src.SIGNALS
-                    for reason in ("missing_input", "route_parked", "truncated", "deadline", "overflow")}
+    safe_classes = {
+        f"{signal}: {reason}"
+        for signal in label_inventory_src.SIGNALS
+        for reason in ("missing_input", "route_parked", "truncated", "deadline", "overflow")
+    }
     safe_errors = [error if error in safe_classes else "missing_input" for error in (errors or [])]
-    report = source_report(expected, {str(n): True for n in range(available)}, available=bool,
-                           errors=safe_errors)
+    report = source_report(
+        expected, {str(n): True for n in range(available)}, available=bool, errors=safe_errors
+    )
     report["healthy"] = not expected or (
         report["unavailable"] / expected <= round(1 - LABEL_INVENTORY_FLOOR, 10)
     )
     state = "available" if available == expected else ("partial" if available else "unavailable")
-    return {**report, "unit": "stack-signals", "signals": by_signal, "state": state,
-            "error_count_unit": "classified unavailable stack-signal observations"}
+    return {
+        **report,
+        "unit": "stack-signals",
+        "signals": by_signal,
+        "state": state,
+        "error_count_unit": "classified unavailable stack-signal observations",
+    }
 
 
 def gather_label_inventory(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
     """Scan-owned observations; the source does not expose its internal exception count.
 
@@ -915,7 +1062,11 @@ def gather_label_inventory(
     """
     enabled = getattr(cfg, "label_inventory_enabled", False)
     data = label_inventory_src.probe_all(
-        client, stacks, cfg.cap, enabled=enabled, concurrency=cfg.concurrency,
+        client,
+        stacks,
+        cfg.cap,
+        enabled=enabled,
+        concurrency=cfg.concurrency,
         max_seconds=getattr(cfg, "label_inventory_budget_seconds", 900.0),
         static_names=getattr(cfg, "label_inventory_static_names", label_inventory_src.STATIC_NAMES),
     )
@@ -928,8 +1079,11 @@ def gather_label_inventory(
         for reason, count in sorted(reasons.items()):
             errors.extend([f"{signal}: {reason}"] * count)
         console_log(
-            "warn" if reasons else "info", "label inventory: signal availability",
-            signal=signal, available=observed["available"], expected=observed["expected"],
+            "warn" if reasons else "info",
+            "label inventory: signal availability",
+            signal=signal,
+            available=observed["available"],
+            expected=observed["expected"],
             unavailable_reasons=reasons,
         )
     return data, errors
@@ -956,7 +1110,10 @@ _RULE_ROUTE_FIELDS = {
     "mimir_alerts": ("mimir", ("firing", "pending")),
     "loki_rules": ("loki", ("rule_groups", "alerting_rules", "recording_rules")),
     "alertmanager_alerts": ("alertmanager", ("active", "suppressed", "unprocessed")),
-    "alertmanager_silences": ("alertmanager", ("silences_active", "silences_pending", "silences_expired")),
+    "alertmanager_silences": (
+        "alertmanager",
+        ("silences_active", "silences_pending", "silences_expired"),
+    ),
 }
 
 
@@ -968,7 +1125,11 @@ def producer_source_report(name, stacks, payload, *, enabled):
     the floor; successful peers retain their counts in an admitted payload.
     """
     if not enabled:
-        return {**source_report(0, {}, available=bool), "state": "disabled", "reason": "not_selected"}
+        return {
+            **source_report(0, {}, available=bool),
+            "state": "disabled",
+            "reason": "not_selected",
+        }
     live = [s for s in stacks if str(s.get("status", "")).lower() != "paused"]
     records = (payload or {}).get("stacks", {})
     if name == "loki_volume":
@@ -977,15 +1138,31 @@ def producer_source_report(name, stacks, payload, *, enabled):
     else:
         reports = {}
         for route, (family, fields) in _RULE_ROUTE_FIELDS.items():
-            joined = {str(s["slug"]): (records.get(str(s["slug"])) or {}).get(family) or {} for s in live}
-            reports[route] = source_report(len(live), joined, available=lambda r: all(
-                type(r.get(field)) is int and r[field] >= 0 for field in fields))
+            joined = {
+                str(s["slug"]): (records.get(str(s["slug"])) or {}).get(family) or {} for s in live
+            }
+            reports[route] = source_report(
+                len(live),
+                joined,
+                available=lambda r: all(
+                    type(r.get(field)) is int and r[field] >= 0 for field in fields
+                ),
+            )
         available = sum(r["available"] for r in reports.values())
-        report = source_report(len(live) * len(reports), {i: True for i in range(available)}, available=bool)
-        report.update(routes=reports, unit="stack-routes", healthy=all(r["healthy"] for r in reports.values()))
+        report = source_report(
+            len(live) * len(reports), {i: True for i in range(available)}, available=bool
+        )
+        report.update(
+            routes=reports, unit="stack-routes", healthy=all(r["healthy"] for r in reports.values())
+        )
     report["healthy"] = bool(live) and report["healthy"]
-    report["state"] = ("available" if live and report["available"] == report["expected"] else
-                       "partial" if report["available"] else "unavailable")
+    report["state"] = (
+        "available"
+        if live and report["available"] == report["expected"]
+        else "partial"
+        if report["available"]
+        else "unavailable"
+    )
     if not live:
         report["reason"] = "unknown_estate"
     return report
@@ -993,8 +1170,14 @@ def producer_source_report(name, stacks, payload, *, enabled):
 
 def producer_diagnostic_scan(scan):
     """Private service values never enter --out, including future view attachments."""
-    safe = {**scan, "data": {k: v for k, v in scan.get("data", {}).items()
-                             if k not in {"loki_volume", "loki_volume_top_services"}}}
+    safe = {
+        **scan,
+        "data": {
+            k: v
+            for k, v in scan.get("data", {}).items()
+            if k not in {"loki_volume", "loki_volume_top_services"}
+        },
+    }
     for field in ("views", "_emit"):
         value = safe.get(field)
         if not isinstance(value, dict):
@@ -1002,18 +1185,29 @@ def producer_diagnostic_scan(scan):
         if field == "views":
             safe[field] = {k: v for k, v in value.items() if k != "loki_volume_top_services"}
         else:
-            safe[field] = {**value, "views": {k: v for k, v in value.get("views", {}).items()
-                                             if k != "loki_volume_top_services"}}
+            safe[field] = {
+                **value,
+                "views": {
+                    k: v
+                    for k, v in value.get("views", {}).items()
+                    if k != "loki_volume_top_services"
+                },
+            }
     return safe
 
 
 def gather_signal_inventory(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
     """Daily atomic label inventory across all four signal databases using the org CAP."""
     errors: list[str] = []
     data = signal_inventory_src.probe_all(
-        client, stacks, cfg.cap, concurrency=cfg.concurrency,
+        client,
+        stacks,
+        cfg.cap,
+        concurrency=cfg.concurrency,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     available = [record for record in data.values() if record.get("available")]
@@ -1039,17 +1233,25 @@ def gather_ai_billing(client: ReadOnlyClient, cfg: config.Config, stacks):
     except credentials.StoreUnavailable:
         return {}, ["credential_store_unavailable"]
     record = ai_billing_src.probe(
-        client, stacks, creds, write_stack=cfg.write_stack,
+        client,
+        stacks,
+        creds,
+        write_stack=cfg.write_stack,
         personal_allowance=getattr(cfg, "ai_personal_allowance", 40_000_000),
         system_allowance=getattr(cfg, "ai_system_allowance", 500_000_000),
     )
     errors = [] if record.get("available") else [record.get("reason", "unavailable")]
-    console_log("error" if errors else "info", "AI billing: unavailable" if errors else "AI billing: aggregate input available")
+    console_log(
+        "error" if errors else "info",
+        "AI billing: unavailable" if errors else "AI billing: aggregate input available",
+    )
     return record, errors
 
 
 def gather_capability_adoption(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
     """One bounded org-usage read through the write stack's narrowly scoped reader."""
     try:
@@ -1062,21 +1264,29 @@ def gather_capability_adoption(
         )
         return {}, [f"credential store: {exc}"]
     record = capability_adoption_src.probe(
-        client, stacks, creds, write_stack=cfg.write_stack,
+        client,
+        stacks,
+        creds,
+        write_stack=cfg.write_stack,
     )
-    errors = [] if record.get("available") else [
-        f"{record.get('reason')}: {record.get('detail', '')}".strip()
-    ]
+    errors = (
+        []
+        if record.get("available")
+        else [f"{record.get('reason')}: {record.get('detail', '')}".strip()]
+    )
     console_log(
         "info" if record.get("available") else "error",
         "capability adoption: org usage input available"
-        if record.get("available") else f"capability adoption: unavailable - {errors[0]}",
+        if record.get("available")
+        else f"capability adoption: unavailable - {errors[0]}",
     )
     return record, errors
 
 
 def gather_loki_config(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
     """Daily effective Loki limits and independent self-serve retention requests."""
     errors: list[str] = []
@@ -1097,30 +1307,37 @@ def gather_loki_config(
         # Each configured retention selector is probed for matching streams, so a stack below policy
         # with no such stream is reported apart from one actually losing those logs early.
         presence_selectors=tuple(
-            policy["selector"] for policy in getattr(cfg, "expected_retention_policy", ())),
+            policy["selector"] for policy in getattr(cfg, "expected_retention_policy", ())
+        ),
     )
     limits = sum(bool((record.get("limits") or {}).get("available")) for record in data.values())
     requests = sum(
-        bool((record.get("change_requests") or {}).get("available"))
-        for record in data.values()
+        bool((record.get("change_requests") or {}).get("available")) for record in data.values()
     )
     console_log(
         "warn" if errors or limits < len(data) or requests < len(data) else "info",
         f"Loki retention: effective limits readable on {limits}/{len(data)} stacks; "
         f"change requests readable on {requests}/{len(data)} stacks",
     )
-    presence = [probe for record in data.values()
-                for probe in (record.get("stream_presence") or {}).values()]
+    presence = [
+        probe
+        for record in data.values()
+        for probe in (record.get("stream_presence") or {}).values()
+    ]
     if presence:
         readable = sum(bool(probe.get("available")) for probe in presence)
-        console_log("warn" if readable < len(presence) else "info",
-                    f"Loki retention: policy stream presence readable for {readable}/{len(presence)} "
-                    "stack-selectors")
+        console_log(
+            "warn" if readable < len(presence) else "info",
+            f"Loki retention: policy stream presence readable for {readable}/{len(presence)} "
+            "stack-selectors",
+        )
     return data, errors
 
 
 def gather_dashboard_inventory(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
     """Complete dashboard catalogue joined to the independently measured 31-day opening set."""
     errors: list[str] = []
@@ -1129,12 +1346,18 @@ def gather_dashboard_inventory(
     except credentials.StoreUnavailable as exc:
         return {}, [f"credential store: {exc}"]
     catalog = stack_catalog.probe_dashboards_all(
-        client, stacks, creds, concurrency=cfg.concurrency,
+        client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
         include_detail=cfg.dashboard_detail_enabled,
         on_error=lambda slug, msg: errors.append(f"{slug}: dashboard inventory: {msg}"),
     )
     activity = usage_insights.probe_dashboard_activity_all(
-        stacks, creds, concurrency=cfg.concurrency, client=client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
+        client=client,
         on_error=lambda slug, msg: errors.append(f"{slug}: dashboard activity: {msg}"),
     )
     merged: dict[str, Any] = {}
@@ -1146,7 +1369,9 @@ def gather_dashboard_inventory(
         observed = activity.get(slug) or {}
         if not inventory.get("available"):
             merged[slug] = inventory or {
-                "slug": slug, "available": False, "reason": "not_measured",
+                "slug": slug,
+                "available": False,
+                "reason": "not_measured",
                 "detail": "dashboard catalogue returned no record",
             }
             continue
@@ -1159,12 +1384,15 @@ def gather_dashboard_inventory(
             "detail_available": inventory.get("detail_available") is not False,
             "detail_reason": inventory.get("detail_reason", ""),
             "activity_available": bool(observed.get("available")),
-            "activity_reason": "" if observed.get("available") else observed.get("reason", "not_measured"),
+            "activity_reason": ""
+            if observed.get("available")
+            else observed.get("reason", "not_measured"),
             "activity_detail": "" if observed.get("available") else observed.get("detail", ""),
             "opened": observed.get("opened") or [],
         }
-    known = sum(len(record.get("dashboards") or []) for record in merged.values()
-                if record.get("available"))
+    known = sum(
+        len(record.get("dashboards") or []) for record in merged.values() if record.get("available")
+    )
     measured = sum(1 for record in merged.values() if record.get("activity_available"))
     console_log(
         "warn" if errors or measured < len(merged) else "info",
@@ -1175,7 +1403,9 @@ def gather_dashboard_inventory(
 
 
 def gather_datasource_query_cost(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]],
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
     """Bounded per-stack query cost joined to the read-only datasource catalogue."""
     errors: list[str] = []
@@ -1184,11 +1414,17 @@ def gather_datasource_query_cost(
     except credentials.StoreUnavailable as exc:
         return {}, [f"credential store: {exc}"]
     catalog = stack_catalog.probe_datasources_all(
-        client, stacks, creds, concurrency=cfg.concurrency,
+        client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
         on_error=lambda slug, msg: errors.append(f"{slug}: datasource inventory: {msg}"),
     )
     costs = usage_insights.probe_datasource_cost_all(
-        stacks, creds, concurrency=cfg.concurrency, client=client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
+        client=client,
         on_error=lambda slug, msg: errors.append(f"{slug}: datasource query cost: {msg}"),
     )
     merged: dict[str, Any] = {}
@@ -1200,7 +1436,9 @@ def gather_datasource_query_cost(
         inventory = catalog.get(slug) or {}
         if not measured.get("available"):
             merged[slug] = measured or {
-                "slug": slug, "available": False, "reason": "not_measured",
+                "slug": slug,
+                "available": False,
+                "reason": "not_measured",
                 "detail": "query-cost source returned no record",
             }
             continue
@@ -1210,7 +1448,9 @@ def gather_datasource_query_cost(
         # is retained below because it can legitimately name a datasource deleted after the query event.
         if not inventory.get("available"):
             inventory_reason = str(inventory.get("reason") or "datasource_inventory_unavailable")
-            inventory_detail = str(inventory.get("detail") or "datasource inventory returned no record")
+            inventory_detail = str(
+                inventory.get("detail") or "datasource inventory returned no record"
+            )
             merged[slug] = {
                 "slug": slug,
                 "available": False,
@@ -1224,12 +1464,15 @@ def gather_datasource_query_cost(
             "window": usage_insights.WINDOW,
             "costs": measured.get("costs") or [],
             "inventory_available": bool(inventory.get("available")),
-            "inventory_reason": "" if inventory.get("available") else inventory.get("reason", "not_measured"),
+            "inventory_reason": ""
+            if inventory.get("available")
+            else inventory.get("reason", "not_measured"),
             "inventory_detail": "" if inventory.get("available") else inventory.get("detail", ""),
             "datasources": inventory.get("datasources") or [],
         }
-    retained = sum(len(record.get("costs") or []) for record in merged.values()
-                   if record.get("available"))
+    retained = sum(
+        len(record.get("costs") or []) for record in merged.values() if record.get("available")
+    )
     available = sum(1 for record in merged.values() if record.get("available"))
     console_log(
         "warn" if errors or available < len(merged) else "info",
@@ -1239,7 +1482,11 @@ def gather_datasource_query_cost(
 
 
 def assistant_gaps(
-    cfg: config.Config, stacks: list[dict[str, Any]], assistant: dict[str, Any] | None, *, gathered: bool
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
+    assistant: dict[str, Any] | None,
+    *,
+    gathered: bool,
 ) -> dict[str, str]:
     """First-seen stamps for the credential gaps, so the coverage alert can watch an AGE (PLAN 17D).
 
@@ -1270,13 +1517,21 @@ def _fetch_inventory(client: ReadOnlyClient, cfg: config.Config):
         stacks = gcom.fetch_inventory(client, cfg)
     except Exception:
         if recorder:
-            recorder.inventory("failed", reason="read_failed", read_started_at=started,
-                               read_completed_at=recorder.now())
+            recorder.inventory(
+                "failed",
+                reason="read_failed",
+                read_started_at=started,
+                read_completed_at=recorder.now(),
+            )
         raise
     if recorder:
-        recorder.inventory("success" if stacks else "failed", reason="none" if stacks else "empty",
-                           count=len(stacks) if stacks else None, read_started_at=started,
-                           read_completed_at=recorder.now())
+        recorder.inventory(
+            "success" if stacks else "failed",
+            reason="none" if stacks else "empty",
+            count=len(stacks) if stacks else None,
+            read_started_at=started,
+            read_completed_at=recorder.now(),
+        )
     return stacks
 
 
@@ -1311,7 +1566,8 @@ def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     # is not a failed Fleet read. One responding endpoint out of hundreds must not become a tiny but
     # confidently-current estate total, so apply the same publication floor as T2's stack-local inputs.
     fleet_expected = sum(
-        1 for stack in stacks
+        1
+        for stack in stacks
         if stack.get("status") != "paused" and stack.get("agentManagementInstanceUrl")
     )
     sources = {
@@ -1329,11 +1585,12 @@ def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
             fleet_data,
             available=lambda record: bool(record.get("available")),
             errors=fleet_errors,
-        )
+        ),
     }
     source_failures = sorted(name for name, report in sources.items() if not report["healthy"])
     publishable, unavailable_inputs = publication_inputs(
-        {"org_members": org_members, "fleet": fleet_data}, sources,
+        {"org_members": org_members, "fleet": fleet_data},
+        sources,
     )
 
     # Hydrate T2's per-stack detail and T3's data plane from their latest scans, so the hourly tier
@@ -1349,13 +1606,15 @@ def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     )
     rate_card = load_ratecard(bucket=s3emit.BUCKET)
     metrics, views, view_coverage = compose.build_all(
-        stacks, coverage,
+        stacks,
+        coverage,
         gap_first_seen=assistant_gaps(cfg, stacks, inputs.get("assistant"), gathered=False),
         ratecard=rate_card,
         score_weights=getattr(cfg, "coverage_score_weights", None),
         expected_retention_policy=getattr(cfg, "expected_retention_policy", ()),
         fleet_default_scrape_interval_seconds=getattr(
-            cfg, "fleet_default_scrape_interval_seconds", 60.0),
+            cfg, "fleet_default_scrape_interval_seconds", 60.0
+        ),
         label_inventory_tunables=getattr(cfg, "label_inventory_tunables", None),
         **label_inventory_src.composition_inputs(inputs),
     )
@@ -1381,23 +1640,33 @@ def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
         # malformed labels. Reuse carry's policy and one clock instant for both passes.
         carry_now = dt.datetime.now(dt.timezone.utc)
         carried, report = carry.carry_forward(
-            metrics, {**state, "metrics": []} if state else state, now=carry_now)
+            metrics, {**state, "metrics": []} if state else state, now=carry_now
+        )
         if report["available"] and not report["too_old"]:
             projected_state = {**state, "metrics": project_metric_domains(state.get("metrics", []))}
             carried, report = carry.carry_forward(
-                metrics, projected_state, now=carry_now,
-                live_stacks={str(s['slug']) for s in stacks})
+                metrics,
+                projected_state,
+                now=carry_now,
+                live_stacks={str(s["slug"]) for s in stacks},
+            )
         # These additive Adaptive estate metrics are deliberately absent from live composition
         # unless all required reads are complete. Carry must not undo that coverage decision by
         # re-stamping an older complete estate over today's partial live inventory.
         adaptive_totals = {
-            "gcinsight_cost_adaptive_rules_applied_total", "gcinsight_cost_stacks_without_adaptive",
-            "gcinsight_value_savings_identified_series", "gcinsight_value_savings_unused_series",
-            "gcinsight_value_savings_identified_currency", "gcinsight_value_savings_unused_currency",
+            "gcinsight_cost_adaptive_rules_applied_total",
+            "gcinsight_cost_stacks_without_adaptive",
+            "gcinsight_value_savings_identified_series",
+            "gcinsight_value_savings_unused_series",
+            "gcinsight_value_savings_identified_currency",
+            "gcinsight_value_savings_unused_currency",
         }
         live_names = {name for name, _, _ in metrics}
-        carried = [series for series in carried
-                   if series[0] not in adaptive_totals or series[0] in live_names]
+        carried = [
+            series
+            for series in carried
+            if series[0] not in adaptive_totals or series[0] in live_names
+        ]
         report["carried"] = len(carried)
         if report["too_old"]:
             console_log(
@@ -1470,20 +1739,25 @@ def run_t2(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
         slug = str(stack["slug"])
         if slug in detail:
             counts = stack.get("datasourceCnts")
-            detail[slug]["plugin_catalogue"] = {
-                name: catalogue[name] for name in counts
-                if name in catalogue
-            } if isinstance(counts, dict) else {}
+            detail[slug]["plugin_catalogue"] = (
+                {name: catalogue[name] for name in counts if name in catalogue}
+                if isinstance(counts, dict)
+                else {}
+            )
     service_accounts, service_account_errors = gather_service_accounts(client, cfg, selected)
     errors += service_account_errors
     assistant, assistant_errors = gather_assistant(client, cfg, selected)
     errors += assistant_errors
     insights_data, insights_errors = gather_insights(client, cfg, selected)
     errors += insights_errors
-    dashboard_inventory, dashboard_inventory_errors = gather_dashboard_inventory(client, cfg, selected)
+    dashboard_inventory, dashboard_inventory_errors = gather_dashboard_inventory(
+        client, cfg, selected
+    )
     errors += dashboard_inventory_errors
     datasource_query_cost, datasource_query_cost_errors = gather_datasource_query_cost(
-        client, cfg, selected,
+        client,
+        cfg,
+        selected,
     )
     errors += datasource_query_cost_errors
     adaptive_logs, adaptive_logs_errors = gather_adaptive_logs(client, cfg, selected)
@@ -1496,7 +1770,9 @@ def run_t2(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     errors += alert_routing_errors
     slo_inventory, slo_inventory_errors = gather_slo_inventory(client, cfg, selected)
     errors += slo_inventory_errors
-    synthetic_inventory, synthetic_inventory_errors = gather_synthetic_inventory(client, cfg, selected)
+    synthetic_inventory, synthetic_inventory_errors = gather_synthetic_inventory(
+        client, cfg, selected
+    )
     errors += synthetic_inventory_errors
     irm_integrations, irm_integrations_errors = gather_irm_integrations(client, cfg, selected)
     errors += irm_integrations_errors
@@ -1508,10 +1784,14 @@ def run_t2(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     errors += pdc_networks_errors
     reports_inventory, reports_inventory_errors = gather_reports_inventory(client, cfg, selected)
     errors += reports_inventory_errors
-    playlists_inventory, playlists_inventory_errors = gather_playlists_inventory(client, cfg, selected)
+    playlists_inventory, playlists_inventory_errors = gather_playlists_inventory(
+        client, cfg, selected
+    )
     errors += playlists_inventory_errors
     library_panels_inventory, library_panels_inventory_errors = gather_library_panels_inventory(
-        client, cfg, selected,
+        client,
+        cfg,
+        selected,
     )
     errors += library_panels_inventory_errors
     cloud_accounts, cloud_accounts_errors = gather_cloud_accounts(client, cfg, selected)
@@ -1524,7 +1804,9 @@ def run_t2(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
         # The datasource exists on the write stack even when a diagnostic --stack/--limit selects a
         # different target. The source still discovers that host from the full live inventory; compose
         # then left-joins the result only to the selected diagnostic population.
-        client, cfg, stacks,
+        client,
+        cfg,
+        stacks,
     )
     errors += capability_adoption_errors
     ai_billing, ai_billing_errors = gather_ai_billing(client, cfg, stacks)
@@ -1567,126 +1849,172 @@ def run_t2(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
         "rule_inventory": rule_inventory,
     }
     sources = {
-        "loki_volume": producer_source_report("loki_volume", selected, loki_volume,
-                                               enabled=getattr(cfg, "loki_volume_enabled", False)),
-        "rule_inventory": producer_source_report("rule_inventory", selected, rule_inventory,
-                                                  enabled=getattr(cfg, "rule_inventory_enabled", False)),
-        "label_inventory": (label_inventory_source_report(selected, label_inventory, label_inventory_errors)
-                            if label_inventory_enabled else
-                            {**source_report(0, {}, available=bool), "reason": "not_selected"}),
-        "label_risk": source_report(expected, label_risk, available=lambda r: bool(r.get("available"))),
+        "loki_volume": producer_source_report(
+            "loki_volume", selected, loki_volume, enabled=getattr(cfg, "loki_volume_enabled", False)
+        ),
+        "rule_inventory": producer_source_report(
+            "rule_inventory",
+            selected,
+            rule_inventory,
+            enabled=getattr(cfg, "rule_inventory_enabled", False),
+        ),
+        "label_inventory": (
+            label_inventory_source_report(selected, label_inventory, label_inventory_errors)
+            if label_inventory_enabled
+            else {**source_report(0, {}, available=bool), "reason": "not_selected"}
+        ),
+        "label_risk": source_report(
+            expected, label_risk, available=lambda r: bool(r.get("available"))
+        ),
         "stack_detail": source_report(expected, detail, available=lambda _r: True),
         "service_accounts": source_report(
-            expected, service_accounts, available=lambda r: r.get("state") == sa_src.OK,
+            expected,
+            service_accounts,
+            available=lambda r: r.get("state") == sa_src.OK,
             errors=service_account_errors,
         ),
         "assistant": source_report(
-            expected, assistant, available=lambda r: bool(r.get("available")),
+            expected,
+            assistant,
+            available=lambda r: bool(r.get("available")),
             errors=assistant_errors,
         ),
         "insights": source_report(
-            expected, insights_data, available=lambda r: bool(r.get("available")),
+            expected,
+            insights_data,
+            available=lambda r: bool(r.get("available")),
             errors=insights_errors,
         ),
         # Dashboard inventory availability is the publication floor. Activity gaps remain as explicit
         # UNKNOWN rows rather than causing known dashboard identities to disappear.
         "dashboard_inventory": source_report(
-            expected, dashboard_inventory, available=lambda r: bool(r.get("available")),
+            expected,
+            dashboard_inventory,
+            available=lambda r: bool(r.get("available")),
             errors=dashboard_inventory_errors,
         ),
         # Cost measurement is required; datasource-name resolution may fail independently and then
         # retains the UID with an explicit unresolved name rather than dropping the cost row.
         "datasource_query_cost": source_report(
-            expected, datasource_query_cost, available=lambda r: bool(r.get("available")),
+            expected,
+            datasource_query_cost,
+            available=lambda r: bool(r.get("available")),
             errors=datasource_query_cost_errors,
         ),
         "adaptive_logs": source_report(
-            expected, adaptive_logs, available=lambda r: bool(r.get("available")),
+            expected,
+            adaptive_logs,
+            available=lambda r: bool(r.get("available")),
             errors=adaptive_logs_errors,
         ),
         "adaptive_traces": source_report(
-            expected, adaptive_traces, available=lambda r: bool(r.get("available")),
+            expected,
+            adaptive_traces,
+            available=lambda r: bool(r.get("available")),
             errors=adaptive_traces_errors,
         ),
         "public_dashboards": source_report(
-            expected, pubdash, available=lambda r: bool(r.get("available")),
+            expected,
+            pubdash,
+            available=lambda r: bool(r.get("available")),
             errors=pubdash_errors,
         ),
         "alert_routing": source_report(
-            expected, alert_routing, available=lambda r: bool(r.get("available")),
+            expected,
+            alert_routing,
+            available=lambda r: bool(r.get("available")),
             errors=alert_routing_errors,
         ),
         "reports_inventory": source_report(
             expected if reports_reads_enabled() else 0,
-            reports_inventory, available=lambda r: bool(r.get("available")),
+            reports_inventory,
+            available=lambda r: bool(r.get("available")),
             errors=reports_inventory_errors,
         ),
         "library_panels_inventory": {
             **source_report(
                 expected if library_panels_reads_enabled() else 0,
-                library_panels_inventory, available=lambda r: r.get("available") is True,
+                library_panels_inventory,
+                available=lambda r: r.get("available") is True,
                 errors=library_panels_inventory_errors,
             ),
             **({"reason": "not_selected"} if not library_panels_reads_enabled() else {}),
         },
         "playlists_inventory": source_report(
             expected if playlists_reads_enabled() else 0,
-            playlists_inventory, available=lambda r: bool(r.get("available")),
+            playlists_inventory,
+            available=lambda r: bool(r.get("available")),
             errors=playlists_inventory_errors,
         ),
         "pdc_networks": source_report(
             expected if pdc_networks_reads_enabled() else 0,
-            pdc_networks, available=lambda r: bool(r.get("available")),
+            pdc_networks,
+            available=lambda r: bool(r.get("available")),
             errors=pdc_networks_errors,
         ),
         "cloud_accounts": source_report(
             expected if cloud_accounts_reads_enabled() else 0,
-            cloud_accounts, available=lambda r: bool(r.get("available")),
+            cloud_accounts,
+            available=lambda r: bool(r.get("available")),
             errors=cloud_accounts_errors,
         ),
         "ml_jobs": source_report(
             expected if ml_jobs_reads_enabled() else 0,
-            ml_jobs, available=lambda r: bool(r.get("available")),
+            ml_jobs,
+            available=lambda r: bool(r.get("available")),
             errors=ml_jobs_errors,
         ),
         "faro_apps": source_report(
             expected if faro_apps_reads_enabled() else 0,
-            faro_apps, available=lambda r: bool(r.get("available")),
+            faro_apps,
+            available=lambda r: bool(r.get("available")),
             errors=faro_apps_errors,
         ),
         "irm_integrations": source_report(
             expected if irm_integrations_reads_enabled() else 0,
-            irm_integrations, available=lambda r: bool(r.get("available")),
+            irm_integrations,
+            available=lambda r: bool(r.get("available")),
             errors=irm_integrations_errors,
         ),
         "irm_alert_groups": source_report(
             expected if irm_alert_groups_reads_enabled() else 0,
-            irm_alert_groups, available=lambda r: bool(r.get("available")),
+            irm_alert_groups,
+            available=lambda r: bool(r.get("available")),
             errors=irm_alert_groups_errors,
         ),
         "slo_inventory": source_report(
             expected if slo_reads_enabled() else 0,
-            slo_inventory, available=lambda r: bool(r.get("available")),
+            slo_inventory,
+            available=lambda r: bool(r.get("available")),
             errors=slo_inventory_errors,
         ),
         "synthetic_inventory": {
-            **synthetic_source_report(expected if synthetic_reads_enabled() else 0,
-                                      synthetic_inventory, synthetic_inventory_errors),
+            **synthetic_source_report(
+                expected if synthetic_reads_enabled() else 0,
+                synthetic_inventory,
+                synthetic_inventory_errors,
+            ),
             **({"reason": "not_selected"} if not synthetic_reads_enabled() else {}),
         },
         "signal_inventory": source_report(
-            expected, signal_inventory, available=lambda r: bool(r.get("available")),
+            expected,
+            signal_inventory,
+            available=lambda r: bool(r.get("available")),
             errors=signal_inventory_errors,
         ),
         "ai_billing": {
-            **source_report(1 if getattr(cfg, "ai_billing_enabled", False) else 0,
-                            {"org": ai_billing}, available=lambda r: bool(r.get("available")),
-                            errors=ai_billing_errors),
+            **source_report(
+                1 if getattr(cfg, "ai_billing_enabled", False) else 0,
+                {"org": ai_billing},
+                available=lambda r: bool(r.get("available")),
+                errors=ai_billing_errors,
+            ),
             "unit": "org AI aggregate response",
         },
         "capability_adoption": {
             **source_report(
-                1, {"org": capability_adoption},
+                1,
+                {"org": capability_adoption},
                 available=lambda r: bool(r.get("available")),
                 errors=capability_adoption_errors,
             ),
@@ -1712,21 +2040,32 @@ def run_t2(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     source_failures = sorted(name for name, report in sources.items() if not report["healthy"])
     publication_failures = blocking_source_failures(cfg.tier, source_failures)
     # History is not an own-input rescue. Write only after every ordinary publication guard.
-    history_admitted = (bool(stacks) and bool(selected) and not publication_failures
-                        and not coverage.should_abort and not (cfg.limit or cfg.stack)
-                        and ai_billing.get("available") is True and bool(s3emit.BUCKET))
+    history_admitted = (
+        bool(stacks)
+        and bool(selected)
+        and not publication_failures
+        and not coverage.should_abort
+        and not (cfg.limit or cfg.stack)
+        and ai_billing.get("available") is True
+        and bool(s3emit.BUCKET)
+    )
     if history_admitted:
         try:
             ai_billing["history"] = ai_history.update(
-                ai_billing, stacks, bucket=s3emit.BUCKET, dry_run=cfg.dry_run)
+                ai_billing, stacks, bucket=s3emit.BUCKET, dry_run=cfg.dry_run
+            )
         except ai_history.HistoryError:
             # Closed reason only, withhold latest input/views and preserve the prior state.
-            sources["ai_billing"] = {**source_report(1, {}, available=lambda r: False, errors=["history_unavailable"]),
-                                     "unit": "org AI aggregate response"}
+            sources["ai_billing"] = {
+                **source_report(1, {}, available=lambda r: False, errors=["history_unavailable"]),
+                "unit": "org AI aggregate response",
+            }
             gathered_inputs["ai_billing"] = {}
             ai_billing_errors.append("history_unavailable")
             errors.append("AI billing history unavailable")
-            source_failures = sorted(name for name, report in sources.items() if not report["healthy"])
+            source_failures = sorted(
+                name for name, report in sources.items() if not report["healthy"]
+            )
             publication_failures = blocking_source_failures(cfg.tier, source_failures)
     publishable_inputs, unavailable_inputs = publication_inputs(gathered_inputs, sources)
 
@@ -1741,22 +2080,31 @@ def run_t2(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     )
     rate_card = load_ratecard(bucket=s3emit.BUCKET)
     metrics, views, view_coverage = compose.build_all(
-        selected, coverage,
+        selected,
+        coverage,
         gap_first_seen=assistant_gaps(
-            cfg, selected, inputs.get("assistant"),
+            cfg,
+            selected,
+            inputs.get("assistant"),
             # This is an S3 side-write BEFORE run()'s final publication guards. Apply primary
             # coverage and non-dry-run subset refusal here too, not only source-health refusal.
             # D-LBL12 still allows a healthy full-estate Assistant update despite label failure;
             # limited dry-runs retain their read/merge computation without writing state.
-            gathered=(bool(stacks) and bool(selected) and not publication_failures and not coverage.should_abort
-                      and (cfg.dry_run or not (cfg.limit or cfg.stack))
-                      and "assistant" in publishable_inputs),
+            gathered=(
+                bool(stacks)
+                and bool(selected)
+                and not publication_failures
+                and not coverage.should_abort
+                and (cfg.dry_run or not (cfg.limit or cfg.stack))
+                and "assistant" in publishable_inputs
+            ),
         ),
         ratecard=rate_card,
         score_weights=getattr(cfg, "coverage_score_weights", None),
         expected_retention_policy=getattr(cfg, "expected_retention_policy", ()),
         fleet_default_scrape_interval_seconds=getattr(
-            cfg, "fleet_default_scrape_interval_seconds", 60.0),
+            cfg, "fleet_default_scrape_interval_seconds", 60.0
+        ),
         label_inventory_tunables=getattr(cfg, "label_inventory_tunables", None),
         **label_inventory_src.composition_inputs(inputs),
     )
@@ -1799,23 +2147,32 @@ def run_t3(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     coverage = ScanCoverage(tier=cfg.tier, total=len(stacks))
     errors: list[str] = []
     data = dataplane.probe_all(
-        client, cfg.cap, stacks, coverage, concurrency=cfg.concurrency,
+        client,
+        cfg.cap,
+        stacks,
+        coverage,
+        concurrency=cfg.concurrency,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     # The richest tier: Pillars B, D and F only become real here, and Pillar E gains Fleet Management.
     inputs, prov = hydrate.hydrate(
-        cfg.tier, {"dataplane": data}, unavailable=disabled_inputs(cfg),
-        enabled=set(hydrate.INPUT_OWNER) - disabled_inputs(cfg).keys(), bucket=s3emit.BUCKET,
+        cfg.tier,
+        {"dataplane": data},
+        unavailable=disabled_inputs(cfg),
+        enabled=set(hydrate.INPUT_OWNER) - disabled_inputs(cfg).keys(),
+        bucket=s3emit.BUCKET,
     )
     rate_card = load_ratecard(bucket=s3emit.BUCKET)
     metrics, views, view_coverage = compose.build_all(
-        stacks, coverage,
+        stacks,
+        coverage,
         gap_first_seen=assistant_gaps(cfg, stacks, inputs.get("assistant"), gathered=False),
         ratecard=rate_card,
         score_weights=getattr(cfg, "coverage_score_weights", None),
         expected_retention_policy=getattr(cfg, "expected_retention_policy", ()),
         fleet_default_scrape_interval_seconds=getattr(
-            cfg, "fleet_default_scrape_interval_seconds", 60.0),
+            cfg, "fleet_default_scrape_interval_seconds", 60.0
+        ),
         label_inventory_tunables=getattr(cfg, "label_inventory_tunables", None),
         **label_inventory_src.composition_inputs(inputs),
     )
@@ -1824,11 +2181,17 @@ def run_t3(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     scan = envelope(
         # `stacks` too, so the Loki detail events can pair inventory with the cardinality and Adaptive
         # findings  -  which is the whole point of the T3 sweep.
-        cfg, coverage, {"dataplane": data, "stacks": stacks},
+        cfg,
+        coverage,
+        {"dataplane": data, "stacks": stacks},
         inventory_evidence=inventory_evidence,
-        extra={"requests": client.attempts.requests, "retries": client.attempts.retries,
-               "by_status": client.attempts.by_status, "error_samples": errors[:10],
-               "series_emitted": len(metrics)},
+        extra={
+            "requests": client.attempts.requests,
+            "retries": client.attempts.retries,
+            "by_status": client.attempts.by_status,
+            "error_samples": errors[:10],
+            "series_emitted": len(metrics),
+        },
     )
     scan["meta"]["inputs"] = scan_inputs
     scan["_emit"] = {"metrics": metrics, "views": views, "view_coverage": view_coverage}
@@ -1861,7 +2224,9 @@ def run_t4(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
                 report = diff.diff(
                     diff.load_scan(latest[0], bucket=s3emit.BUCKET),
                     diff.load_scan(baseline[0], bucket=s3emit.BUCKET),
-                    latest[1], baseline[1], window=window,
+                    latest[1],
+                    baseline[1],
+                    window=window,
                 )
             except diff.NoBaseline as exc:
                 console_log("info", f"t4: no {window.name} baseline in {source_tier} ({exc})")
@@ -1881,9 +2246,15 @@ def run_t4(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     scan = envelope(cfg, coverage, {"diff": payload})
     # T4 does not compose optional inputs, but still reports explicit disabled policy.
     scan["meta"]["inputs"] = {
-        name: {**detail, "available": False, "source": "own", "tier": cfg.tier,
-               "age_seconds": None, "stale": False,
-               "schema_version": hydrate.INPUT_SCHEMA_VERSION[name]}
+        name: {
+            **detail,
+            "available": False,
+            "source": "own",
+            "tier": cfg.tier,
+            "age_seconds": None,
+            "stale": False,
+            "schema_version": hydrate.INPUT_SCHEMA_VERSION[name],
+        }
         for name, detail in disabled_inputs(cfg).items()
     }
     if views:
@@ -1913,11 +2284,17 @@ def run(client: ReadOnlyClient, cfg: config.Config, args: argparse.Namespace) ->
         return 2
 
     recorder = None
-    if (os.environ.get("GCINSIGHT_OUTCOME_OBSERVER_ENABLED", "0") == "1"
-            and not cfg.dry_run and not getattr(cfg, "limit", None) and not getattr(cfg, "stack", None)):
+    if (
+        os.environ.get("GCINSIGHT_OUTCOME_OBSERVER_ENABLED", "0") == "1"
+        and not cfg.dry_run
+        and not getattr(cfg, "limit", None)
+        and not getattr(cfg, "stack", None)
+    ):
         recorder = outcome_events.Recorder.start(
-            cfg.tier, cfg.deadline_seconds,
-            source_revision=os.environ.get("GCINSIGHT_SOURCE_REVISION"))
+            cfg.tier,
+            cfg.deadline_seconds,
+            source_revision=os.environ.get("GCINSIGHT_SOURCE_REVISION"),
+        )
     with outcome_events.recording(recorder):
         if recorder and cfg.tier == "t4":
             recorder.inventory("unknown", reason="not_observed")
@@ -1959,7 +2336,9 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
     scan["meta"].setdefault("scan_healthy", not primary_unhealthy and not source_failures)
     unknown_estate = cfg.tier in {"t1", "t2", "t3"} and scan["meta"].get("stacks_total") == 0
     if unknown_estate:
-        console_log("error", "REFUSING all S3, Mimir and Loki writes: empty fresh estate is unknown")
+        console_log(
+            "error", "REFUSING all S3, Mimir and Loki writes: empty fresh estate is unknown"
+        )
         return 1
     if primary_unhealthy or publication_failures:
         # Stop before EVERY publication seam for blocking inputs. D-LBL12 label_inventory
@@ -1993,7 +2372,9 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
                 f"samples={report.get('error_samples') or []}",
             )
         if cfg.dry_run:
-            print(json.dumps(scan_completion_record(scan["meta"]), separators=(",", ":"), default=str))
+            print(
+                json.dumps(scan_completion_record(scan["meta"]), separators=(",", ":"), default=str)
+            )
             console_log("info", "dry-run: no S3, Mimir or Loki writes")
         return 1
 
@@ -2032,17 +2413,24 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
         # Series that rest on an unsatisfied label_inventory must not be carried by a later tier
         # either: apply the same filter the publication seam uses before they enter the state.
         saved, _ = hydrate.filter_metrics(
-            emit["metrics"], hydrate.Provenance(scan["meta"].get("inputs") or {}))
+            emit["metrics"], hydrate.Provenance(scan["meta"].get("inputs") or {})
+        )
         console_log("info", f"  {carry.save_state(saved, 't3', bucket=s3emit.BUCKET)}")
 
     # PLAN 1.8  -  the dead-man's switch. Alerting is on the AGE of this timestamp, never on exit code:
     # a tier that cannot pull its image or reach Secrets Manager exits nothing at all, so there is no
     # code to alert on. Emitted by every tier, and it is what the dashboards' freshness banner reads.
     emit["metrics"] = list(emit["metrics"]) + [
-        ("gcinsight_scan_completed_timestamp_seconds", {"tier": cfg.tier},
-         float(int(finished.timestamp()))),
-        ("gcinsight_scan_duration_seconds", {"tier": cfg.tier},
-         round((finished - started).total_seconds(), 2)),
+        (
+            "gcinsight_scan_completed_timestamp_seconds",
+            {"tier": cfg.tier},
+            float(int(finished.timestamp())),
+        ),
+        (
+            "gcinsight_scan_duration_seconds",
+            {"tier": cfg.tier},
+            round((finished - started).total_seconds(), 2),
+        ),
     ]
     scan["meta"]["duration_seconds"] = round((finished - started).total_seconds(), 2)
     # Findings: the actionable half, derived from the views the pillars already produced. Must happen
@@ -2051,8 +2439,9 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
     # The COUNTS go to Mimir as a bounded gauge so the trend outlives log retention; the DETAIL goes
     # to Loki, because the fields that make a finding actionable are the ones banned from a label.
     # D-VOL20 permits service values only in the private input and S3 view, never finding events.
-    finding_views = {name: rows for name, rows in emit["views"].items()
-                     if name != "loki_volume_top_services"}
+    finding_views = {
+        name: rows for name, rows in emit["views"].items() if name != "loki_volume_top_services"
+    }
     derived, finding_totals = findings_mod.derive(finding_views, emit["view_coverage"])
     if finding_totals:
         emit["metrics"] = list(emit["metrics"]) + findings_mod.metrics(finding_totals)
@@ -2067,7 +2456,9 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
         emit["views"], withheld = hydrate.filter_views(emit["views"], prov)
         emit["metrics"], dropped = hydrate.filter_metrics(emit["metrics"], prov)
         if dropped:
-            console_log("warn", f"  ABSENT {dropped} maturity-dependent series: label_inventory unsatisfied")
+            console_log(
+                "warn", f"  ABSENT {dropped} maturity-dependent series: label_inventory unsatisfied"
+            )
         console_log("warn" if withheld else "info", hydrate.summarise(prov, withheld))
         for name, why in sorted(withheld.items()):
             console_log("warn", f"  WITHHELD {name}: {why}")
@@ -2079,8 +2470,9 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
     scan["meta"]["series_emitted"] = n
     console_log("info", f"label guard: {n} series pass")
 
-    for uri in s3emit.write_views(emit["views"], scan["meta"], dry_run=cfg.dry_run,
-                                  view_coverage=emit["view_coverage"]):
+    for uri in s3emit.write_views(
+        emit["views"], scan["meta"], dry_run=cfg.dry_run, view_coverage=emit["view_coverage"]
+    ):
         console_log("info", f"  {uri}")
 
     # Native remote_write to the target stack. Never the OTLP gateway (SPEC §5.3).
@@ -2127,8 +2519,7 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
         lines = lokiw.push(events)
         console_log(
             "info",
-            f"loki: {lines} lines → {cfg.write_stack} "
-            f"({'DRY-RUN' if cfg.dry_run else lokiw.url})",
+            f"loki: {lines} lines → {cfg.write_stack} ({'DRY-RUN' if cfg.dry_run else lokiw.url})",
         )
     except (loki.LokiPushFailed, loki.UnboundedStream) as exc:
         console_log("error", f"loki: PUSH FAILED  -  {exc}")
@@ -2139,8 +2530,13 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
 
     if args.out:
         diagnostic = {**scan, "meta": public_metadata(scan["meta"])}
-        payload = json.dumps(producer_diagnostic_scan(label_inventory_src.diagnostic_scan(
-            label_risk_pillar.diagnostic_scan(diagnostic))), indent=2, default=str)
+        payload = json.dumps(
+            producer_diagnostic_scan(
+                label_inventory_src.diagnostic_scan(label_risk_pillar.diagnostic_scan(diagnostic))
+            ),
+            indent=2,
+            default=str,
+        )
         with open(args.out, "w") as fh:
             fh.write(payload)
         console_log("info", f"wrote {args.out} ({len(payload):,} bytes)")
@@ -2177,10 +2573,15 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
 
 def main(argv: list[str] | None = None) -> int:
     ap = StructuredArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    ap.add_argument("--tier", required=True, choices=TIERS,
-                    help="tier to run (module defaults: T1 hourly, T2 daily, T3 six-hourly, T4 daily)")
+    ap.add_argument(
+        "--tier",
+        required=True,
+        choices=TIERS,
+        help="tier to run (module defaults: T1 hourly, T2 daily, T3 six-hourly, T4 daily)",
+    )
     ap.add_argument("--dry-run", action="store_true", help="write nothing to S3, Mimir or Loki")
     ap.add_argument("--limit", type=int, help="only scan the first N stacks")
     ap.add_argument("--stack", help="only scan this stack slug")
@@ -2189,14 +2590,16 @@ def main(argv: list[str] | None = None) -> int:
         "--deadline-seconds",
         type=float,
         help="override the tier's default deadline. ECS has no max-runtime setting, so this is the "
-             "only thing bounding a run; it must stay shorter than the tier's schedule interval.",
+        "only thing bounding a run; it must stay shorter than the tier's schedule interval.",
     )
-    ap.add_argument("--out", help="write the dry-run scan envelope to this path (requires --dry-run)")
+    ap.add_argument(
+        "--out", help="write the dry-run scan envelope to this path (requires --dry-run)"
+    )
     ap.add_argument(
         "--ignore-lock",
         action="store_true",
         help="run even if another scan of this tier holds the lock (debugging only  -  two concurrent "
-             "scans share the per-credential gcom rate-limit quota and race on latest.json)",
+        "scans share the per-credential gcom rate-limit quota and race on latest.json)",
     )
     args = ap.parse_args(argv)
 

@@ -47,7 +47,14 @@ from dataclasses import dataclass
 from typing import Mapping
 
 REQUIRED_COLUMNS = (
-    "dimension", "rate", "per", "unit", "included", "currency", "period", "billing_basis",
+    "dimension",
+    "rate",
+    "per",
+    "unit",
+    "included",
+    "currency",
+    "period",
+    "billing_basis",
 )
 OPTIONAL_COLUMNS = ("included_dpm", "notes")
 
@@ -78,7 +85,9 @@ class MetricsSavings:
 
 
 def metrics_usage(
-    active_series: float, total_dpm: float, included_dpm: float = 1.0,
+    active_series: float,
+    total_dpm: float,
+    included_dpm: float = 1.0,
 ) -> MetricsUsage:
     """Apply Grafana Cloud's DPM-aware metrics usage contract to one stack."""
     active = float(active_series)
@@ -121,27 +130,27 @@ class Dimension:
 # if it cannot, the entry does not belong.
 DIMENSIONS: Mapping[str, Dimension] = {
     "metrics_series": Dimension(
-        "series", "gcom current active series for base-rate-only; grafanacloud-usage 30-day p95 "
+        "series",
+        "gcom current active series for base-rate-only; grafanacloud-usage 30-day p95 "
         "active series / total DPM for DPM-aware panels; Adaptive savings",
-        per=1000.0, billing_basis="base_rate_only"),
-    "graphite_series": Dimension(
-        "series", "gcom hmInstanceGraphiteBillingUsage"),
-    "logs_ingest_gb": Dimension(
-        "GB", "gcom hlInstanceBillingUsage"),
+        per=1000.0,
+        billing_basis="base_rate_only",
+    ),
+    "graphite_series": Dimension("series", "gcom hmInstanceGraphiteBillingUsage"),
+    "logs_ingest_gb": Dimension("GB", "gcom hlInstanceBillingUsage"),
     "logs_retain_gb_month": Dimension(
-        "GB-mo", "gcom hlInstanceBillingUsage held for the retention period"),
-    "traces_ingest_gb": Dimension(
-        "GB", "gcom htInstanceBillingUsage"),
-    "profiles_ingest_gb": Dimension(
-        "GB", "gcom hpInstanceBillingUsage"),
+        "GB-mo", "gcom hlInstanceBillingUsage held for the retention period"
+    ),
+    "traces_ingest_gb": Dimension("GB", "gcom htInstanceBillingUsage"),
+    "profiles_ingest_gb": Dimension("GB", "gcom hpInstanceBillingUsage"),
     "grafana_users": Dimension(
-        "user", "gcom billingActiveUsers - the only user count valid for money"),
-    "irm_users": Dimension(
-        "user", "gcom billingOnCallActiveUsers"),
-    "assistant_users": Dimension(
-        "user", "grafanacloud-usage grafanacloud_assistant_active_users"),
+        "user", "gcom billingActiveUsers - the only user count valid for money"
+    ),
+    "irm_users": Dimension("user", "gcom billingOnCallActiveUsers"),
+    "assistant_users": Dimension("user", "grafanacloud-usage grafanacloud_assistant_active_users"),
     "ai_tokens": Dimension(
-        "tokens", "grafanacloud-usage grafanacloud_ai_tokens_total_tokens", per=1_000_000.0),
+        "tokens", "grafanacloud-usage grafanacloud_ai_tokens_total_tokens", per=1_000_000.0
+    ),
 }
 
 
@@ -193,8 +202,7 @@ class RateCard:
         if r.billing_basis == "base_rate_only":
             return f"{self.currency}/{r.period}; base-rate only; DPM excluded"
         if r.billing_basis == "dpm_aware" and r.included_dpm is not None:
-            return (f"{self.currency}/{r.period}; DPM-aware; "
-                    f"{r.included_dpm:g} included DPM")
+            return f"{self.currency}/{r.period}; DPM-aware; {r.included_dpm:g} included DPM"
         return f"{self.currency}/{r.period}; quantity basis"
 
     def savings(self, dimension: str, before: float, reduction: float) -> float | None:
@@ -214,7 +222,11 @@ class RateCard:
         return max(0.0, current - after)
 
     def metrics_savings(
-        self, *, active_series: float, total_dpm: float, reduction: float,
+        self,
+        *,
+        active_series: float,
+        total_dpm: float,
+        reduction: float,
     ) -> MetricsSavings | None:
         """DPM-aware marginal saving for one stack, including its before/after regimes.
 
@@ -254,9 +266,13 @@ class RateCard:
 def _suggest(name: str) -> str:
     """Closest known dimension, so a typo names its own fix."""
     import difflib
+
     m = difflib.get_close_matches(name, list(DIMENSIONS), n=1, cutoff=0.5)
-    return f" Did you mean {m[0]!r}?" if m else (
-        f" Known dimensions: {', '.join(sorted(DIMENSIONS))}.")
+    return (
+        f" Did you mean {m[0]!r}?"
+        if m
+        else (f" Known dimensions: {', '.join(sorted(DIMENSIONS))}.")
+    )
 
 
 def loads(text: str) -> RateCard:
@@ -291,7 +307,8 @@ def loads(text: str) -> RateCard:
         extra = (
             " An arbitrary DPM multiplier is not the contract. Use billing_basis='dpm_aware' and "
             "set included_dpm to the contracted divisor."
-            if "dpm_multiplier" in unsupported else ""
+            if "dpm_multiplier" in unsupported
+            else ""
         )
         raise InvalidRateCard(
             f"rate card has unsupported column(s): {', '.join(unsupported)}. "
@@ -307,9 +324,7 @@ def loads(text: str) -> RateCard:
         row_index = next_row_index
         next_row_index = reader.line_num
         if row_index >= len(retained):
-            raise InvalidRateCard(
-                "could not map a parsed CSV row to its original physical line"
-            )
+            raise InvalidRateCard("could not map a parsed CSV row to its original physical line")
         lineno = retained[row_index][0]
         if None in row:
             raise InvalidRateCard(
@@ -364,7 +379,9 @@ def loads(text: str) -> RateCard:
         unit = (row.get("unit") or "").strip()
         expected = DIMENSIONS[name].unit
         if not unit:
-            raise InvalidRateCard(f"line {lineno}: unit for {name!r} is blank; expected {expected!r}")
+            raise InvalidRateCard(
+                f"line {lineno}: unit for {name!r} is blank; expected {expected!r}"
+            )
         if unit != expected:
             raise InvalidRateCard(
                 f"line {lineno}: {name!r} is measured in {expected!r}, but the card says {unit!r}. "
@@ -388,8 +405,9 @@ def loads(text: str) -> RateCard:
             )
         billing_basis = (row.get("billing_basis") or "").strip().lower()
         expected_basis = DIMENSIONS[name].billing_basis
-        allowed_bases = ({expected_basis, "dpm_aware"}
-                         if name == "metrics_series" else {expected_basis})
+        allowed_bases = (
+            {expected_basis, "dpm_aware"} if name == "metrics_series" else {expected_basis}
+        )
         if billing_basis not in allowed_bases:
             raise InvalidRateCard(
                 f"line {lineno}: billing_basis for {name!r} is {billing_basis!r}; expected "
@@ -407,8 +425,7 @@ def loads(text: str) -> RateCard:
                 f"line {lineno}: included_dpm is only valid with billing_basis='dpm_aware', "
                 f"not {billing_basis!r}"
             )
-        included_dpm = (num("included_dpm", "1")
-                        if billing_basis == "dpm_aware" else None)
+        included_dpm = num("included_dpm", "1") if billing_basis == "dpm_aware" else None
         if billing_basis == "dpm_aware" and included != 0:
             raise InvalidRateCard(
                 f"line {lineno}: included for DPM-aware {name!r} must be 0; the documented "
@@ -422,8 +439,13 @@ def loads(text: str) -> RateCard:
             )
         currencies.add(cur)
         rates[name] = Rate(
-            rate=rate, per=per, unit=expected, included=included, period=period,
-            billing_basis=billing_basis, included_dpm=included_dpm,
+            rate=rate,
+            per=per,
+            unit=expected,
+            included=included,
+            period=period,
+            billing_basis=billing_basis,
+            included_dpm=included_dpm,
         )
 
     if not rates:

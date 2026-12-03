@@ -73,29 +73,29 @@ def _require(name: str, purpose: str) -> str:
 # `GCINSIGHT_WRITE_TOKEN` falls back to `GCINSIGHT_READ_TOKEN` so an interactive run with one credential still
 # works, but deployment must set both.
 READER_SCOPES = (
-    "stacks:read",                            # GET /instances
-    "stack-users:read",                       # GET /instances/<slug>/users
-    "stack-plugins:read",                     # GET /instances/<slug>/plugins
-    "org-members:read",                       # GET /orgs/<id>/members
-    "accesspolicies:read",                    # GET /v1/accesspolicies
+    "stacks:read",  # GET /instances
+    "stack-users:read",  # GET /instances/<slug>/users
+    "stack-plugins:read",  # GET /instances/<slug>/plugins
+    "org-members:read",  # GET /orgs/<id>/members
+    "accesspolicies:read",  # GET /v1/accesspolicies
     # Per-stack signal databases. ONE org CAP reaches all four in every region; the basic-auth user is
     # the per-signal instance id from `dataplane.AUTH_FIELD`, never the stack id.
-    "metrics:read",                           # Mimir: the cardinality API AND the whole query API
-    "logs:read",                              # Loki: /loki/api/v1/labels and label/<name>/values
-    "traces:read",                            # Tempo: /tempo/api/v2/search/tags and tag/<t>/values
-    "profiles:read",                          # Pyroscope: querier.v1.QuerierService/LabelValues
+    "metrics:read",  # Mimir: the cardinality API AND the whole query API
+    "logs:read",  # Loki: /loki/api/v1/labels and label/<name>/values
+    "traces:read",  # Tempo: /tempo/api/v2/search/tags and tag/<t>/values
+    "profiles:read",  # Pyroscope: querier.v1.QuerierService/LabelValues
     # Rule and alert inventory. Read the note below before using either.
-    "rules:read",                             # {prom}/api/prom/api/v1/{rules,alerts}, Loki ruler
-    "alerts:read",                            # {amInstanceUrl}/alertmanager/api/v2/*, user amInstanceId
+    "rules:read",  # {prom}/api/prom/api/v1/{rules,alerts}, Loki ruler
+    "alerts:read",  # {amInstanceUrl}/alertmanager/api/v2/*, user amInstanceId
     # Adaptive Metrics.
-    "adaptive-metrics-rules:read",            # /aggregations/rules
+    "adaptive-metrics-rules:read",  # /aggregations/rules
     "adaptive-metrics-recommendations:read",  # /aggregations/recommendations
-    "adaptive-metrics-config:read",           # /aggregations/recommendations/config
+    "adaptive-metrics-config:read",  # /aggregations/recommendations/config
     # adaptive-metrics-exemptions:read is DELIBERATELY ABSENT. Over forty candidate paths 404 across two
     # stacks, including one carrying 316 applied rules, auto_apply enabled and a live segment, so it is
     # not a route that appears once there is data. See CAPABILITIES.md; the exemption data itself is
     # most likely `keep_labels` on the config route, which adaptive-metrics-config:read already reaches.
-    "fleet-management:read",                  # Connect-RPC List*  -  a read scope covers the POST verb
+    "fleet-management:read",  # Connect-RPC List*  -  a read scope covers the POST verb
 )
 
 # `alerts:read` and `rules:read` are the two scopes here that reach beyond inventory, and neither is
@@ -171,27 +171,39 @@ def label_inventory_tunables(raw: str) -> dict:
                 continue
             if set(override) != set(rule["thresholds"]):
                 raise ValueError("incomplete bands")
-            if any(band["provenance"] == "published" for band in
-                   label_rules.threshold_provenance(rule["id"], catalogue).values()):
+            if any(
+                band["provenance"] == "published"
+                for band in label_rules.threshold_provenance(rule["id"], catalogue).values()
+            ):
                 raise ValueError("published limit")
             bands = [override[b] for b in ("warn", "high", "critical") if b in override]
             if any(b <= 0 for b in bands) or bands != sorted(set(bands)):
                 raise ValueError("invalid bands")
         return settings
     except (ValueError, TypeError):
-        raise MissingConfig(f"{name} must match catalogue policy bands and coverage >=0.8") from None
+        raise MissingConfig(
+            f"{name} must match catalogue policy bands and coverage >=0.8"
+        ) from None
 
 
 def label_inventory_static_names(raw: str) -> tuple[str, ...]:
     try:
         value = json.loads(raw) if raw else sorted(STATIC_NAMES)
-        if (not isinstance(value, list) or len(value) > 64 or
-                any(not isinstance(n, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.:-]{0,127}", n)
-                    for n in value) or len(set(value)) != len(value)):
+        if (
+            not isinstance(value, list)
+            or len(value) > 64
+            or any(
+                not isinstance(n, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.:-]{0,127}", n)
+                for n in value
+            )
+            or len(set(value)) != len(value)
+        ):
             raise ValueError()
         return tuple(value)
     except (ValueError, TypeError):
-        raise MissingConfig("GCINSIGHT_LABEL_INVENTORY_STATIC_NAMES must be <=64 unique label names") from None
+        raise MissingConfig(
+            "GCINSIGHT_LABEL_INVENTORY_STATIC_NAMES must be <=64 unique label names"
+        ) from None
 
 
 def label_inventory_budget(raw: str) -> float:
@@ -201,7 +213,9 @@ def label_inventory_budget(raw: str) -> float:
             raise ValueError()
         return seconds
     except ValueError:
-        raise MissingConfig("GCINSIGHT_LABEL_INVENTORY_BUDGET_SECONDS must be finite, >0 and <=900") from None
+        raise MissingConfig(
+            "GCINSIGHT_LABEL_INVENTORY_BUDGET_SECONDS must be finite, >0 and <=900"
+        ) from None
 
 
 def _retention_policy(name: str = RETENTION_POLICY_ENV) -> tuple[dict[str, str], ...]:
@@ -346,7 +360,8 @@ def load(
         # Deadlines are strictly shorter than the tier interval so a slow scan cannot overlap the next.
         # t3 dropped from 21600 when it moved to a 6-hour cadence (2026-08-19): the deadline must stay
         # strictly shorter than the interval, and 21600 WAS the new interval. Observed runtime is 22s.
-        deadline_seconds=deadline_seconds or {"t1": 900, "t2": 3600, "t3": 3600, "t4": 900}.get(tier, 900),
+        deadline_seconds=deadline_seconds
+        or {"t1": 900, "t2": 3600, "t3": 3600, "t4": 900}.get(tier, 900),
         write_stack=_require(*REQUIRED_ENV[1]),
         mimir_url=_require(*REQUIRED_ENV[2]),
         mimir_tenant=_require(*REQUIRED_ENV[3]),
@@ -360,13 +375,23 @@ def load(
         rule_inventory_enabled=_optional_bool(RULE_INVENTORY_ENV),
         outcome_observer_enabled=_optional_bool(OUTCOME_OBSERVER_ENV),
         ai_billing_enabled=_optional_bool(AI_BILLING_ENV),
-        ai_personal_allowance=ai_allowance(os.environ.get("GCINSIGHT_AI_PERSONAL_ALLOWANCE", "40000000"),
-                                          "GCINSIGHT_AI_PERSONAL_ALLOWANCE"),
-        ai_system_allowance=ai_allowance(os.environ.get("GCINSIGHT_AI_SYSTEM_ALLOWANCE", "500000000"),
-                                        "GCINSIGHT_AI_SYSTEM_ALLOWANCE"),
-        label_inventory_tunables=label_inventory_tunables(os.environ.get("GCINSIGHT_LABEL_INVENTORY_TUNABLES", "")),
-        label_inventory_static_names=label_inventory_static_names(os.environ.get("GCINSIGHT_LABEL_INVENTORY_STATIC_NAMES", "")),
-        label_inventory_budget_seconds=label_inventory_budget(os.environ.get("GCINSIGHT_LABEL_INVENTORY_BUDGET_SECONDS", "")),
+        ai_personal_allowance=ai_allowance(
+            os.environ.get("GCINSIGHT_AI_PERSONAL_ALLOWANCE", "40000000"),
+            "GCINSIGHT_AI_PERSONAL_ALLOWANCE",
+        ),
+        ai_system_allowance=ai_allowance(
+            os.environ.get("GCINSIGHT_AI_SYSTEM_ALLOWANCE", "500000000"),
+            "GCINSIGHT_AI_SYSTEM_ALLOWANCE",
+        ),
+        label_inventory_tunables=label_inventory_tunables(
+            os.environ.get("GCINSIGHT_LABEL_INVENTORY_TUNABLES", "")
+        ),
+        label_inventory_static_names=label_inventory_static_names(
+            os.environ.get("GCINSIGHT_LABEL_INVENTORY_STATIC_NAMES", "")
+        ),
+        label_inventory_budget_seconds=label_inventory_budget(
+            os.environ.get("GCINSIGHT_LABEL_INVENTORY_BUDGET_SECONDS", "")
+        ),
         expected_retention_policy=_retention_policy(),
         fleet_default_scrape_interval_seconds=_fleet_scrape_interval(),
     )

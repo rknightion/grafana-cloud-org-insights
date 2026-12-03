@@ -20,7 +20,8 @@ from unittest import mock
 from pathlib import Path
 
 _spec = importlib.util.spec_from_file_location(
-    "provision_cli", Path(__file__).resolve().parent.parent / "bin" / "provision.py")
+    "provision_cli", Path(__file__).resolve().parent.parent / "bin" / "provision.py"
+)
 cli = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cli)
 
@@ -128,32 +129,42 @@ class StackUrlAuthorityTest(unittest.TestCase):
 class SsmStoreFailClosedTest(unittest.TestCase):
     @contextlib.contextmanager
     def installed(self, client):
-        with mock.patch.object(cli.awsio, "_CLIENTS", {}), \
-                mock.patch.object(cli.awsio, "_make_client",
-                                  lambda service, region, *, single_attempt: client):
+        with (
+            mock.patch.object(cli.awsio, "_CLIENTS", {}),
+            mock.patch.object(
+                cli.awsio, "_make_client", lambda service, region, *, single_attempt: client
+            ),
+        ):
             yield client
 
     def test_a_successful_empty_store_is_a_known_bootstrap_state(self):
         from tests import aws_stub
+
         with self.installed(aws_stub.StubClient()) as client:
             self.assertEqual(cli.ssm_load_all(), {})
         self.assertEqual(client.calls[0]["Path"], pr.SSM_PREFIX)
 
     def test_a_failed_first_page_is_not_an_empty_bootstrap_store(self):
         from tests import aws_stub
+
         client = aws_stub.StubClient()
-        client.fail("get_parameters_by_path",
-                    aws_stub.client_error("AccessDenied", "GetParametersByPath", 403))
+        client.fail(
+            "get_parameters_by_path",
+            aws_stub.client_error("AccessDenied", "GetParametersByPath", 403),
+        )
         with self.installed(client):
             with self.assertRaises(cli.SsmStoreUnreadable):
                 cli.ssm_load_all()
 
     def test_a_failed_later_page_does_not_return_a_dangerous_partial_store(self):
         from tests import aws_stub
+
         client = aws_stub.StubClient()
         client.ssm_pages = [
-            {"Parameters": [{"Name": pr.ssm_path("a"), "Value": json.dumps({"token": "x"})}],
-             "NextToken": "next"},
+            {
+                "Parameters": [{"Name": pr.ssm_path("a"), "Value": json.dumps({"token": "x"})}],
+                "NextToken": "next",
+            },
             aws_stub.client_error("ExpiredToken", "GetParametersByPath", 400),
         ]
         with self.installed(client):
@@ -164,6 +175,7 @@ class SsmStoreFailClosedTest(unittest.TestCase):
         """botocore has already parsed the provider response, so the only unparseable value left is
         the credential record itself - exactly the half-finished-write state pruning must still see."""
         from tests import aws_stub
+
         client = aws_stub.StubClient()
         client.parameters = [{"Name": pr.ssm_path("a"), "Value": "not-json"}]
         with self.installed(client):
@@ -176,31 +188,51 @@ class SsmStoreFailClosedTest(unittest.TestCase):
 
             def get(self, _path):
                 self.reads += 1
-                return 200, {"items": [{"slug": "a", "status": "active",
-                                        "url": "https://authoritative-a.example"}]}
+                return 200, {
+                    "items": [
+                        {"slug": "a", "status": "active", "url": "https://authoritative-a.example"}
+                    ]
+                }
 
-        with mock.patch.dict(cli.os.environ, {"GCINSIGHT_PROVISION_TOKEN": "x",
-                                              "GCINSIGHT_ORG_ID": "900001",
-                                              "GCINSIGHT_WRITE_STACK": "a"}, clear=False), \
-             mock.patch.object(cli, "Gcom", InventoryOnlyGcom), \
-             mock.patch.object(cli, "ssm_load_all", side_effect=cli.SsmStoreUnreadable("denied")), \
-             mock.patch.object(cli, "list_sas") as list_sas, \
-             mock.patch.object(cli, "repair") as repair, \
-             mock.patch.object(cli, "ssm_delete") as delete:
+        with (
+            mock.patch.dict(
+                cli.os.environ,
+                {
+                    "GCINSIGHT_PROVISION_TOKEN": "x",
+                    "GCINSIGHT_ORG_ID": "900001",
+                    "GCINSIGHT_WRITE_STACK": "a",
+                },
+                clear=False,
+            ),
+            mock.patch.object(cli, "Gcom", InventoryOnlyGcom),
+            mock.patch.object(cli, "ssm_load_all", side_effect=cli.SsmStoreUnreadable("denied")),
+            mock.patch.object(cli, "list_sas") as list_sas,
+            mock.patch.object(cli, "repair") as repair,
+            mock.patch.object(cli, "ssm_delete") as delete,
+        ):
             self.assertEqual(cli.main([]), 1)
         list_sas.assert_not_called()
         repair.assert_not_called()
         delete.assert_not_called()
 
     def test_unknown_product_read_refuses_before_inventory_or_any_write_path(self):
-        with mock.patch.dict(cli.os.environ, {
-            "GCINSIGHT_PROVISION_TOKEN": "x", "GCINSIGHT_ORG_ID": "900001",
-            "GCINSIGHT_WRITE_STACK": "a", "GCINSIGHT_READER_PRODUCT_READS": "slo,k6",
-        }, clear=True), mock.patch.object(cli, "Gcom") as gcom, \
-                mock.patch.object(cli, "ssm_load_all") as load, \
-                mock.patch.object(cli, "sweep_leftover_admin") as sweep, \
-                mock.patch.object(cli, "repair") as repair, \
-                mock.patch.object(cli, "ssm_delete") as delete:
+        with (
+            mock.patch.dict(
+                cli.os.environ,
+                {
+                    "GCINSIGHT_PROVISION_TOKEN": "x",
+                    "GCINSIGHT_ORG_ID": "900001",
+                    "GCINSIGHT_WRITE_STACK": "a",
+                    "GCINSIGHT_READER_PRODUCT_READS": "slo,k6",
+                },
+                clear=True,
+            ),
+            mock.patch.object(cli, "Gcom") as gcom,
+            mock.patch.object(cli, "ssm_load_all") as load,
+            mock.patch.object(cli, "sweep_leftover_admin") as sweep,
+            mock.patch.object(cli, "repair") as repair,
+            mock.patch.object(cli, "ssm_delete") as delete,
+        ):
             self.assertEqual(cli.main([]), 2)
 
         gcom.assert_not_called()
@@ -232,22 +264,19 @@ class EnsureRoleScopeTest(unittest.TestCase):
         ordinary = _RoleStack([dict(p) for p in pr.DESIRED_PERMISSIONS])
         ok, _, _ = cli.ensure_role(ordinary, write_stack=True)
         self.assertTrue(ok)
-        pairs = {(p["action"], p.get("scope") or "")
-                 for p in ordinary.puts[0][1]["permissions"]}
+        pairs = {(p["action"], p.get("scope") or "") for p in ordinary.puts[0][1]["permissions"]}
         self.assertIn(("datasources:query", f"datasources:uid:{pr.USAGE_DS_UID}"), pairs)
 
         unexpected = _RoleStack([dict(p) for p in pr.desired_permissions(write_stack=True)])
         ok, _, note = cli.ensure_role(unexpected, write_stack=False)
         self.assertTrue(ok)
         self.assertIn("patched", note)
-        pairs = {(p["action"], p.get("scope") or "")
-                 for p in unexpected.puts[0][1]["permissions"]}
+        pairs = {(p["action"], p.get("scope") or "") for p in unexpected.puts[0][1]["permissions"]}
         self.assertNotIn(pr.WRITE_STACK_PAIR, pairs)
 
     def test_a_query_action_at_the_wrong_scope_is_refused_before_any_write(self):
         permissions = [
-            dict(p) for p in pr.DESIRED_PERMISSIONS
-            if p["action"] != "datasources:query"
+            dict(p) for p in pr.DESIRED_PERMISSIONS if p["action"] != "datasources:query"
         ] + [{"action": "datasources:query", "scope": "datasources:*"}]
         st = _RoleStack(permissions)
 
@@ -269,36 +298,49 @@ class EnsureRoleReconciliationTest(unittest.TestCase):
         ok, _, note = cli.ensure_role(empty, product_reads={"slo"})
         self.assertTrue(ok)
         self.assertIn("patched", note)
-        added = {(p["action"], p.get("scope") or "")
-                 for p in empty.puts[0][1]["permissions"]}
-        self.assertEqual(added - pr.DESIRED_PAIRS, frozenset({
-            ("grafana-slo-app.orgpreferences:read", ""),
-            ("grafana-slo-app.slo:read", ""),
-            ("plugins.app:access", "plugins:id:grafana-slo-app"),
-        }))
+        added = {(p["action"], p.get("scope") or "") for p in empty.puts[0][1]["permissions"]}
+        self.assertEqual(
+            added - pr.DESIRED_PAIRS,
+            frozenset(
+                {
+                    ("grafana-slo-app.orgpreferences:read", ""),
+                    ("grafana-slo-app.slo:read", ""),
+                    ("plugins.app:access", "plugins:id:grafana-slo-app"),
+                }
+            ),
+        )
 
-        all_grants = [dict(p) for p in pr.desired_permissions(
-            write_stack=False, product_reads={"slo", "synthetic-monitoring"},
-        )]
+        all_grants = [
+            dict(p)
+            for p in pr.desired_permissions(
+                write_stack=False,
+                product_reads={"slo", "synthetic-monitoring"},
+            )
+        ]
         configured = role(all_grants)
         ok, _, note = cli.ensure_role(configured, product_reads={"slo"})
         self.assertTrue(ok)
         self.assertIn("patched", note)
-        remaining = {(p["action"], p.get("scope") or "")
-                     for p in configured.puts[0][1]["permissions"]}
-        self.assertEqual(remaining - pr.DESIRED_PAIRS, frozenset({
-            ("grafana-slo-app.orgpreferences:read", ""),
-            ("grafana-slo-app.slo:read", ""),
-            ("plugins.app:access", "plugins:id:grafana-slo-app"),
-        }))
+        remaining = {
+            (p["action"], p.get("scope") or "") for p in configured.puts[0][1]["permissions"]
+        }
+        self.assertEqual(
+            remaining - pr.DESIRED_PAIRS,
+            frozenset(
+                {
+                    ("grafana-slo-app.orgpreferences:read", ""),
+                    ("grafana-slo-app.slo:read", ""),
+                    ("plugins.app:access", "plugins:id:grafana-slo-app"),
+                }
+            ),
+        )
 
         unset = role(all_grants)
         ok, _, note = cli.ensure_role(unset)
         self.assertTrue(ok)
         self.assertIn("patched", note)
         self.assertEqual(
-            {(p["action"], p.get("scope") or "")
-             for p in unset.puts[0][1]["permissions"]},
+            {(p["action"], p.get("scope") or "") for p in unset.puts[0][1]["permissions"]},
             pr.DESIRED_PAIRS,
         )
 
@@ -316,8 +358,7 @@ class EnsureRoleReconciliationTest(unittest.TestCase):
 
     def test_a_broad_query_is_not_preserved_beside_a_benign_extra(self):
         permissions = [
-            dict(p) for p in pr.DESIRED_PERMISSIONS
-            if p["action"] != "datasources:query"
+            dict(p) for p in pr.DESIRED_PERMISSIONS if p["action"] != "datasources:query"
         ] + [
             {"action": "datasources:query", "scope": "datasources:*"},
             {"action": "annotations:read", "scope": "annotations:*"},
@@ -348,8 +389,11 @@ class EnsureRoleReconciliationTest(unittest.TestCase):
         Pruning arbitrary access would make this project an authority on someone else's RBAC. The role
         is rewritten here because one declared pair is missing, which is the only trigger.
         """
-        incomplete = [dict(p) for p in pr.DESIRED_PERMISSIONS
-                      if p["action"] != "grafana-adaptivetraces-app.policies:read"]
+        incomplete = [
+            dict(p)
+            for p in pr.DESIRED_PERMISSIONS
+            if p["action"] != "grafana-adaptivetraces-app.policies:read"
+        ]
         st = _RoleStack(incomplete + [{"action": "annotations:read", "scope": "annotations:*"}])
 
         ok, _, _ = cli.ensure_role(st)
@@ -362,8 +406,10 @@ class EnsureRoleReconciliationTest(unittest.TestCase):
 
     def test_a_role_already_carrying_every_declared_pair_is_not_rewritten(self):
         """273 needless Admin identities per run would be the cost of rewriting a healthy role."""
-        st = _RoleStack([dict(p) for p in pr.DESIRED_PERMISSIONS]
-                        + [{"action": "annotations:read", "scope": "annotations:*"}])
+        st = _RoleStack(
+            [dict(p) for p in pr.DESIRED_PERMISSIONS]
+            + [{"action": "annotations:read", "scope": "annotations:*"}]
+        )
 
         ok, _, _ = cli.ensure_role(st)
 
@@ -411,28 +457,48 @@ class _RepairStack:
 
 class RepairVerificationTest(unittest.TestCase):
     def _presence(self, **updates):
-        values = dict(sa_exists=True, secret_exists=True, token_status=200,
-                      basic_role="None", role_exists=True,
-                      role_actions=pr.DESIRED_ACTIONS, assigned=True)
+        values = dict(
+            sa_exists=True,
+            secret_exists=True,
+            token_status=200,
+            basic_role="None",
+            role_exists=True,
+            role_actions=pr.DESIRED_ACTIONS,
+            assigned=True,
+        )
         values.update(updates)
         return pr.Presence(**values)
 
     def _repair(self, presence, stack_cls=_RepairStack):
         sas = [{"id": 12, "name": pr.READER_SA_NAME, "role": presence.basic_role}]
-        with mock.patch.object(cli, "Stack", stack_cls), \
-             mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "unchanged")), \
-             mock.patch.object(cli, "verify_reader", return_value=(True, "verified")):
+        with (
+            mock.patch.object(cli, "Stack", stack_cls),
+            mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "unchanged")),
+            mock.patch.object(cli, "verify_reader", return_value=(True, "verified")),
+        ):
             return cli.repair(
-                _RepairGcom(), cli.Ledger(), "a", "https://real-a.example", sas, False,
-                presence=presence, existing_token="reader-token",
+                _RepairGcom(),
+                cli.Ledger(),
+                "a",
+                "https://real-a.example",
+                sas,
+                False,
+                presence=presence,
+                existing_token="reader-token",
             )
 
     def test_missing_presence_fails_before_any_write(self):
         g = mock.Mock()
         with self.assertRaises(TypeError):
             cli.repair(
-                g, cli.Ledger(), "a", "https://real-a.example", [], False,
-                presence=None, existing_token=None,
+                g,
+                cli.Ledger(),
+                "a",
+                "https://real-a.example",
+                [],
+                False,
+                presence=None,
+                existing_token=None,
             )
         g.post.assert_not_called()
 
@@ -440,7 +506,12 @@ class RepairVerificationTest(unittest.TestCase):
         g = mock.Mock()
         with self.assertRaises(TypeError):
             cli.repair(
-                g, cli.Ledger(), "a", "https://real-a.example", [], False,
+                g,
+                cli.Ledger(),
+                "a",
+                "https://real-a.example",
+                [],
+                False,
                 presence=self._presence(),
             )
         g.post.assert_not_called()
@@ -452,22 +523,43 @@ class RepairVerificationTest(unittest.TestCase):
             def post(self, path, body):
                 if path.endswith("/api/serviceaccounts"):
                     sa_id = 90 if body["role"] == "Admin" else 12
-                    return 200, {"id": sa_id, "uid": "u", "name": body["name"], "login": "sa-1",
-                                 "orgId": 1, "isDisabled": False, "role": body["role"]}
+                    return 200, {
+                        "id": sa_id,
+                        "uid": "u",
+                        "name": body["name"],
+                        "login": "sa-1",
+                        "orgId": 1,
+                        "isDisabled": False,
+                        "role": body["role"],
+                    }
                 if path.endswith("/serviceaccounts/12/tokens"):
                     return 200, {"id": 7, "key": "reader-key"}
                 return super().post(path, body)
 
-        presence = self._presence(sa_exists=False, secret_exists=False, token_status=None,
-                                  basic_role=None, role_exists=False, assigned=False)
+        presence = self._presence(
+            sa_exists=False,
+            secret_exists=False,
+            token_status=None,
+            basic_role=None,
+            role_exists=False,
+            assigned=False,
+        )
         g = OkGcom()
-        with mock.patch.object(cli, "Stack", _RepairStack), \
-             mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "created")), \
-             mock.patch.object(cli, "ssm_put", return_value=True) as put, \
-             mock.patch.object(cli, "verify_reader", return_value=(True, "verified")):
+        with (
+            mock.patch.object(cli, "Stack", _RepairStack),
+            mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "created")),
+            mock.patch.object(cli, "ssm_put", return_value=True) as put,
+            mock.patch.object(cli, "verify_reader", return_value=(True, "verified")),
+        ):
             outcome = cli.repair(
-                g, cli.Ledger(), "a", "https://real-a.example", [], False,
-                presence=presence, existing_token=None,
+                g,
+                cli.Ledger(),
+                "a",
+                "https://real-a.example",
+                [],
+                False,
+                presence=presence,
+                existing_token=None,
             )
 
         self.assertEqual(outcome.action, pr.OK, outcome.detail)
@@ -483,24 +575,44 @@ class RepairVerificationTest(unittest.TestCase):
 
         g = WrongGcom()
         outcome = cli.repair(
-            g, cli.Ledger(), "a", "https://real-a.example", [], False,
-            presence=self._presence(), existing_token="reader-token",
+            g,
+            cli.Ledger(),
+            "a",
+            "https://real-a.example",
+            [],
+            False,
+            presence=self._presence(),
+            existing_token="reader-token",
         )
         self.assertEqual(outcome.action, "admin_sa_failed")
         self.assertIn("HTTP 200", outcome.detail)
         self.assertEqual(g.deleted, [])
 
     def test_a_dry_run_repair_still_walks_the_plan_past_the_stub_creates(self):
-        presence = self._presence(sa_exists=False, secret_exists=False, token_status=None,
-                                  basic_role=None, role_exists=False, assigned=False)
+        presence = self._presence(
+            sa_exists=False,
+            secret_exists=False,
+            token_status=None,
+            basic_role=None,
+            role_exists=False,
+            assigned=False,
+        )
         g = cli.Gcom("fake-token", dry_run=True)
-        with mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "created")), \
-             mock.patch.object(cli, "ssm_put", return_value=True), \
-             mock.patch.object(cli.Ledger, "created_here", return_value=True), \
-             mock.patch("sys.stdout"):
+        with (
+            mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "created")),
+            mock.patch.object(cli, "ssm_put", return_value=True),
+            mock.patch.object(cli.Ledger, "created_here", return_value=True),
+            mock.patch("sys.stdout"),
+        ):
             outcome = cli.repair(
-                g, cli.Ledger(), "a", "https://real-a.example", [], True,
-                presence=presence, existing_token=None,
+                g,
+                cli.Ledger(),
+                "a",
+                "https://real-a.example",
+                [],
+                True,
+                presence=presence,
+                existing_token=None,
             )
         self.assertEqual(outcome.action, pr.OK, outcome.detail)
         self.assertEqual(g.writes, 0)
@@ -513,12 +625,19 @@ class RepairVerificationTest(unittest.TestCase):
 
         g = DeleteGcom()
         sas = [{"id": 12, "name": pr.READER_SA_NAME, "role": "None"}]
-        with mock.patch.object(cli, "Stack", _RepairStack), \
-             mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "patched")), \
-             mock.patch.object(cli, "verify_reader", return_value=(True, "verified")), \
-             mock.patch("sys.stderr"):
+        with (
+            mock.patch.object(cli, "Stack", _RepairStack),
+            mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "patched")),
+            mock.patch.object(cli, "verify_reader", return_value=(True, "verified")),
+            mock.patch("sys.stderr"),
+        ):
             outcome = cli.repair(
-                g, cli.Ledger(), "a", "https://real-a.example", sas, False,
+                g,
+                cli.Ledger(),
+                "a",
+                "https://real-a.example",
+                sas,
+                False,
                 presence=self._presence(role_actions=frozenset({"serviceaccounts:read"})),
                 existing_token="reader-token",
             )
@@ -557,12 +676,20 @@ class RepairVerificationTest(unittest.TestCase):
         presence = self._presence(role_actions=frozenset({"serviceaccounts:read"}))
         sas = [{"id": 12, "name": pr.READER_SA_NAME, "role": "None"}]
         g = CaptureGcom()
-        with mock.patch.object(cli, "Stack", _RepairStack), \
-             mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "patched")), \
-             mock.patch.object(cli, "verify_reader", return_value=(True, "verified")):
+        with (
+            mock.patch.object(cli, "Stack", _RepairStack),
+            mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "patched")),
+            mock.patch.object(cli, "verify_reader", return_value=(True, "verified")),
+        ):
             outcome = cli.repair(
-                g, cli.Ledger(), "a", "https://real-a.example", sas, False,
-                presence=presence, existing_token="reader-token",
+                g,
+                cli.Ledger(),
+                "a",
+                "https://real-a.example",
+                sas,
+                False,
+                presence=presence,
+                existing_token="reader-token",
             )
 
         self.assertEqual(outcome.action, pr.OK)
@@ -580,12 +707,20 @@ class RepairVerificationTest(unittest.TestCase):
 
         presence = self._presence(secret_exists=False, token_status=None)
         sas = [{"id": 12, "name": pr.READER_SA_NAME, "role": "None"}]
-        with mock.patch.object(cli, "Stack", _RepairStack), \
-             mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "unchanged")), \
-             mock.patch.object(cli, "verify_reader") as verify:
+        with (
+            mock.patch.object(cli, "Stack", _RepairStack),
+            mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "unchanged")),
+            mock.patch.object(cli, "verify_reader") as verify,
+        ):
             outcome = cli.repair(
-                ConflictGcom(), cli.Ledger(), "a", "https://real-a.example", sas, False,
-                presence=presence, existing_token=None,
+                ConflictGcom(),
+                cli.Ledger(),
+                "a",
+                "https://real-a.example",
+                sas,
+                False,
+                presence=presence,
+                existing_token=None,
             )
 
         self.assertEqual(outcome.action, "token_failed")
@@ -608,13 +743,21 @@ class RepairVerificationTest(unittest.TestCase):
 
         presence = self._presence(secret_exists=False, token_status=None)
         sas = [{"id": 12, "name": pr.READER_SA_NAME, "role": "None"}]
-        with mock.patch.object(cli, "Stack", CleanupStack), \
-             mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "unchanged")), \
-             mock.patch.object(cli, "ssm_put", return_value=False), \
-             mock.patch.object(cli, "verify_reader") as verify:
+        with (
+            mock.patch.object(cli, "Stack", CleanupStack),
+            mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "unchanged")),
+            mock.patch.object(cli, "ssm_put", return_value=False),
+            mock.patch.object(cli, "verify_reader") as verify,
+        ):
             outcome = cli.repair(
-                MintGcom(), cli.Ledger(), "a", "https://real-a.example", sas, False,
-                presence=presence, existing_token=None,
+                MintGcom(),
+                cli.Ledger(),
+                "a",
+                "https://real-a.example",
+                sas,
+                False,
+                presence=presence,
+                existing_token=None,
             )
 
         self.assertEqual(outcome.action, "ssm_write_failed")
@@ -637,13 +780,21 @@ class RepairVerificationTest(unittest.TestCase):
 
         presence = self._presence(secret_exists=False, token_status=None)
         sas = [{"id": 12, "name": pr.READER_SA_NAME, "role": "None"}]
-        with mock.patch.object(cli, "Stack", CleanupStack), \
-             mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "unchanged")), \
-             mock.patch.object(cli, "ssm_put", side_effect=RuntimeError("aws unavailable")), \
-             mock.patch.object(cli, "verify_reader") as verify:
+        with (
+            mock.patch.object(cli, "Stack", CleanupStack),
+            mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "unchanged")),
+            mock.patch.object(cli, "ssm_put", side_effect=RuntimeError("aws unavailable")),
+            mock.patch.object(cli, "verify_reader") as verify,
+        ):
             outcome = cli.repair(
-                MintGcom(), cli.Ledger(), "a", "https://real-a.example", sas, False,
-                presence=presence, existing_token=None,
+                MintGcom(),
+                cli.Ledger(),
+                "a",
+                "https://real-a.example",
+                sas,
+                False,
+                presence=presence,
+                existing_token=None,
             )
 
         self.assertEqual(outcome.action, "ssm_write_failed")
@@ -667,20 +818,30 @@ class RepairVerificationTest(unittest.TestCase):
 
     def test_a_failed_final_probe_cannot_return_ok(self):
         sas = [{"id": 12, "name": pr.READER_SA_NAME, "role": "None"}]
-        with mock.patch.object(cli, "Stack", _RepairStack), \
-             mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "unchanged")), \
-             mock.patch.object(cli, "verify_reader", return_value=(False, "token still refused")):
+        with (
+            mock.patch.object(cli, "Stack", _RepairStack),
+            mock.patch.object(cli, "ensure_role", return_value=(True, "role-1", "unchanged")),
+            mock.patch.object(cli, "verify_reader", return_value=(False, "token still refused")),
+        ):
             outcome = cli.repair(
-                _RepairGcom(), cli.Ledger(), "a", "https://real-a.example", sas, False,
-                presence=self._presence(), existing_token="reader-token",
+                _RepairGcom(),
+                cli.Ledger(),
+                "a",
+                "https://real-a.example",
+                sas,
+                False,
+                presence=self._presence(),
+                existing_token="reader-token",
             )
         self.assertEqual(outcome.action, "verification_failed")
 
 
 class MainExitStatusTest(unittest.TestCase):
     def test_missing_org_id_is_refused_before_inventory(self):
-        with mock.patch.dict(cli.os.environ, {"GCINSIGHT_PROVISION_TOKEN": "x"}, clear=True), \
-             mock.patch.object(cli, "Gcom") as gcom:
+        with (
+            mock.patch.dict(cli.os.environ, {"GCINSIGHT_PROVISION_TOKEN": "x"}, clear=True),
+            mock.patch.object(cli, "Gcom") as gcom,
+        ):
             self.assertEqual(cli.main(["--dry-run"]), 2)
         gcom.assert_not_called()
 
@@ -692,11 +853,19 @@ class MainExitStatusTest(unittest.TestCase):
             def get(self, _path):
                 return 200, {"items": [{"slug": "a", "status": "active"}]}
 
-        with mock.patch.dict(cli.os.environ, {
-            "GCINSIGHT_PROVISION_TOKEN": "x", "GCINSIGHT_ORG_ID": "900001",
-            "GCINSIGHT_WRITE_STACK": "missing",
-        }, clear=True), mock.patch.object(cli, "Gcom", InventoryGcom), \
-                mock.patch.object(cli, "ssm_load_all") as load:
+        with (
+            mock.patch.dict(
+                cli.os.environ,
+                {
+                    "GCINSIGHT_PROVISION_TOKEN": "x",
+                    "GCINSIGHT_ORG_ID": "900001",
+                    "GCINSIGHT_WRITE_STACK": "missing",
+                },
+                clear=True,
+            ),
+            mock.patch.object(cli, "Gcom", InventoryGcom),
+            mock.patch.object(cli, "ssm_load_all") as load,
+        ):
             self.assertEqual(cli.main(["--dry-run"]), 2)
         load.assert_not_called()
 
@@ -707,19 +876,30 @@ class MainExitStatusTest(unittest.TestCase):
 
             def get(self, _path):
                 self.reads += 1
-                return 200, {"items": [{"slug": "a", "status": "active",
-                                        "url": "https://authoritative-a.example"}]}
+                return 200, {
+                    "items": [
+                        {"slug": "a", "status": "active", "url": "https://authoritative-a.example"}
+                    ]
+                }
 
         presence = pr.Presence(False, False)
-        with mock.patch.dict(cli.os.environ, {"GCINSIGHT_PROVISION_TOKEN": "x",
-                                              "GCINSIGHT_ORG_ID": "900001",
-                                              "GCINSIGHT_WRITE_STACK": "a"}, clear=False), \
-             mock.patch.object(cli, "Gcom", OneStackGcom), \
-             mock.patch.object(cli, "ssm_load_all", return_value={}), \
-             mock.patch.object(cli, "list_sas", return_value=(200, [])), \
-             mock.patch.object(cli, "sweep_leftover_admin", return_value=0), \
-             mock.patch.object(cli, "probe", return_value=presence), \
-             mock.patch.object(cli, "repair", return_value=outcome):
+        with (
+            mock.patch.dict(
+                cli.os.environ,
+                {
+                    "GCINSIGHT_PROVISION_TOKEN": "x",
+                    "GCINSIGHT_ORG_ID": "900001",
+                    "GCINSIGHT_WRITE_STACK": "a",
+                },
+                clear=False,
+            ),
+            mock.patch.object(cli, "Gcom", OneStackGcom),
+            mock.patch.object(cli, "ssm_load_all", return_value={}),
+            mock.patch.object(cli, "list_sas", return_value=(200, [])),
+            mock.patch.object(cli, "sweep_leftover_admin", return_value=0),
+            mock.patch.object(cli, "probe", return_value=presence),
+            mock.patch.object(cli, "repair", return_value=outcome),
+        ):
             return cli.main(["--no-prune"])
 
     def test_any_failed_repair_makes_the_process_fail(self):
@@ -744,32 +924,56 @@ class RolePatchDoesNotChurnTokensTest(unittest.TestCase):
     """
 
     def test_a_working_token_is_not_reminted_when_only_the_role_drifted(self):
-        p = pr.Presence(sa_exists=True, secret_exists=True, token_status=200,
-                        basic_role="None", role_exists=True,
-                        role_actions=frozenset({"serviceaccounts:read"}), assigned=True)
+        p = pr.Presence(
+            sa_exists=True,
+            secret_exists=True,
+            token_status=200,
+            basic_role="None",
+            role_exists=True,
+            role_actions=frozenset({"serviceaccounts:read"}),
+            assigned=True,
+        )
         self.assertEqual(pr.plan_action(p), pr.PATCH_ROLE)
-        self.assertFalse(pr.needs_token_mint(p),
-                         "a 200 credential must survive a role patch untouched")
+        self.assertFalse(
+            pr.needs_token_mint(p), "a 200 credential must survive a role patch untouched"
+        )
 
     def test_a_dead_token_is_still_reminted(self):
-        p = pr.Presence(sa_exists=True, secret_exists=True, token_status=401,
-                        basic_role="None", role_exists=True,
-                        role_actions=pr.DESIRED_ACTIONS, assigned=True)
+        p = pr.Presence(
+            sa_exists=True,
+            secret_exists=True,
+            token_status=401,
+            basic_role="None",
+            role_exists=True,
+            role_actions=pr.DESIRED_ACTIONS,
+            assigned=True,
+        )
         self.assertEqual(pr.plan_action(p), pr.MINT_TOKEN)
         self.assertTrue(pr.needs_token_mint(p))
 
     def test_a_missing_secret_is_still_minted(self):
-        p = pr.Presence(sa_exists=True, secret_exists=False, role_exists=True,
-                        role_actions=pr.DESIRED_ACTIONS, assigned=True, basic_role="None")
+        p = pr.Presence(
+            sa_exists=True,
+            secret_exists=False,
+            role_exists=True,
+            role_actions=pr.DESIRED_ACTIONS,
+            assigned=True,
+            basic_role="None",
+        )
         self.assertTrue(pr.needs_token_mint(p))
 
     def test_a_403_never_triggers_a_mint(self):
         """403 means the credential is fine and the permissions are not. Re-minting would loop."""
-        p = pr.Presence(sa_exists=True, secret_exists=True, token_status=403,
-                        basic_role="None", role_exists=True,
-                        role_actions=pr.DESIRED_ACTIONS, assigned=True)
+        p = pr.Presence(
+            sa_exists=True,
+            secret_exists=True,
+            token_status=403,
+            basic_role="None",
+            role_exists=True,
+            role_actions=pr.DESIRED_ACTIONS,
+            assigned=True,
+        )
         self.assertFalse(pr.needs_token_mint(p))
-
 
 
 class VerifyReaderBackoffTest(unittest.TestCase):
@@ -783,7 +987,13 @@ class VerifyReaderBackoffTest(unittest.TestCase):
         return outcome, waits
 
     def test_a_late_propagation_is_verified_without_failing_the_run(self):
-        outcome, waits = self._run([(False, "post-repair probe still needs pairs (sa=True)"), (False, "post-repair probe still needs pairs (sa=True)"), (True, "verified")])
+        outcome, waits = self._run(
+            [
+                (False, "post-repair probe still needs pairs (sa=True)"),
+                (False, "post-repair probe still needs pairs (sa=True)"),
+                (True, "verified"),
+            ]
+        )
         self.assertEqual(outcome, (True, "verified"))
         self.assertEqual(len(waits), 2)
 
@@ -794,7 +1004,9 @@ class VerifyReaderBackoffTest(unittest.TestCase):
         self.assertEqual(waits, [])
 
     def test_persistent_drift_fails_after_a_bounded_number_of_probes(self):
-        results = [(False, "post-repair probe still needs pairs (sa=True)")] * (len(cli.VERIFY_BACKOFF_SECONDS) + 1)
+        results = [(False, "post-repair probe still needs pairs (sa=True)")] * (
+            len(cli.VERIFY_BACKOFF_SECONDS) + 1
+        )
         outcome, waits = self._run(results)
         self.assertEqual(outcome, (False, "post-repair probe still needs pairs (sa=True)"))
         self.assertEqual(waits, list(cli.VERIFY_BACKOFF_SECONDS))
@@ -803,7 +1015,9 @@ class VerifyReaderBackoffTest(unittest.TestCase):
 class EndOfRunReverifyTest(unittest.TestCase):
     """GCI-0050. A mass role update can outlast the in-run backoff; the final probe decides."""
 
-    PROPAGATING = "post-repair probe still needs patch_role (sa=True secret=True token=200 basic_role=None)"
+    PROPAGATING = (
+        "post-repair probe still needs patch_role (sa=True secret=True token=200 basic_role=None)"
+    )
 
     def _main(self, final_probe, slugs=("a", "b")):
         class InventoryGcom:
@@ -812,8 +1026,12 @@ class EndOfRunReverifyTest(unittest.TestCase):
 
             def get(self, _path):
                 self.reads += 1
-                return 200, {"items": [{"slug": s, "status": "active",
-                                        "url": f"https://authoritative-{s}.example"} for s in slugs]}
+                return 200, {
+                    "items": [
+                        {"slug": s, "status": "active", "url": f"https://authoritative-{s}.example"}
+                        for s in slugs
+                    ]
+                }
 
         stored = {s: {"token": f"token-{s}"} for s in slugs}
         probed = []
@@ -823,21 +1041,40 @@ class EndOfRunReverifyTest(unittest.TestCase):
             return final_probe[slug]
 
         out = io.StringIO()
-        with mock.patch.dict(cli.os.environ, {"GCINSIGHT_PROVISION_TOKEN": "x",
-                                              "GCINSIGHT_ORG_ID": "900001",
-                                              "GCINSIGHT_WRITE_STACK": slugs[0]}, clear=False), \
-             mock.patch.object(cli, "Gcom", InventoryGcom), \
-             mock.patch.object(cli, "ssm_load_all", return_value=stored), \
-             mock.patch.object(cli, "list_sas", return_value=(200, [])), \
-             mock.patch.object(cli, "sweep_leftover_admin", return_value=0), \
-             mock.patch.object(cli, "probe", return_value=pr.Presence(sa_exists=True, secret_exists=True, token_status=200, basic_role=None)), \
-             mock.patch.object(cli.pr, "needs_repair", return_value=True), \
-             mock.patch.object(cli.pr, "plan_action", return_value="patch_role"), \
-             mock.patch.object(cli, "repair", side_effect=lambda _g, _l, slug, *a, **k: cli.pr.Outcome(
-                 slug, cli.pr.PROVISIONABLE, "verification_failed", self.PROPAGATING)), \
-             mock.patch.object(cli, "_verify_reader_once", side_effect=once), \
-             mock.patch.object(cli.time, "sleep"), \
-             mock.patch("sys.stdout", out):
+        with (
+            mock.patch.dict(
+                cli.os.environ,
+                {
+                    "GCINSIGHT_PROVISION_TOKEN": "x",
+                    "GCINSIGHT_ORG_ID": "900001",
+                    "GCINSIGHT_WRITE_STACK": slugs[0],
+                },
+                clear=False,
+            ),
+            mock.patch.object(cli, "Gcom", InventoryGcom),
+            mock.patch.object(cli, "ssm_load_all", return_value=stored),
+            mock.patch.object(cli, "list_sas", return_value=(200, [])),
+            mock.patch.object(cli, "sweep_leftover_admin", return_value=0),
+            mock.patch.object(
+                cli,
+                "probe",
+                return_value=pr.Presence(
+                    sa_exists=True, secret_exists=True, token_status=200, basic_role=None
+                ),
+            ),
+            mock.patch.object(cli.pr, "needs_repair", return_value=True),
+            mock.patch.object(cli.pr, "plan_action", return_value="patch_role"),
+            mock.patch.object(
+                cli,
+                "repair",
+                side_effect=lambda _g, _l, slug, *a, **k: cli.pr.Outcome(
+                    slug, cli.pr.PROVISIONABLE, "verification_failed", self.PROPAGATING
+                ),
+            ),
+            mock.patch.object(cli, "_verify_reader_once", side_effect=once),
+            mock.patch.object(cli.time, "sleep"),
+            mock.patch("sys.stdout", out),
+        ):
             code = cli.main(["--no-prune"])
         return code, out.getvalue(), probed
 
@@ -861,13 +1098,16 @@ class EndOfRunReverifyTest(unittest.TestCase):
             waits.append(seconds)
             now[0] += seconds
 
-        outcomes = [cli.pr.Outcome(s, cli.pr.PROVISIONABLE, "verification_failed", self.PROPAGATING)
-                    for s in ("a", "b", "c")]
+        outcomes = [
+            cli.pr.Outcome(s, cli.pr.PROVISIONABLE, "verification_failed", self.PROPAGATING)
+            for s in ("a", "b", "c")
+        ]
         pending = {"a": ("u", False, 0.0), "b": ("u", False, 100.0), "c": ("u", False, 150.0)}
         stored = {s: {"token": "t"} for s in pending}
         with mock.patch.object(cli, "_verify_reader_once", return_value=(True, "verified")):
-            result = cli.reverify_pending(None, outcomes, pending, stored,
-                                          clock=lambda: now[0], sleep=sleep)
+            result = cli.reverify_pending(
+                None, outcomes, pending, stored, clock=lambda: now[0], sleep=sleep
+            )
         self.assertEqual(waits, [50.0, 100.0, 50.0])
         self.assertLessEqual(sum(waits), cli.FINAL_VERIFY_MIN_AGE_SECONDS)
         self.assertTrue(all(o.action == cli.pr.OK for o in result))
@@ -883,20 +1123,31 @@ def test_synthetic_deselection_discovers_once_across_real_main_repair_and_verify
     """Repeated phases must reuse this run's exact SM witness, never repeat absent-token lookup."""
     selected = {"slo", "synthetic-monitoring"}
     permissions = list(pr.desired_permissions(write_stack=True, product_reads=selected))
-    permissions += [{"action": a, **({"scope": s} if s else {})}
-                    for a, s in pr.synthetic_pairs("synthetic-sm")]
+    permissions += [
+        {"action": a, **({"scope": s} if s else {})} for a, s in pr.synthetic_pairs("synthetic-sm")
+    ]
     paths, writes = [], []
     reader = {"id": 20001, "name": pr.READER_SA_NAME, "role": "None"}
+
     class Gcom:
         def __init__(self, *args, **kwargs):
             self.reads = self.writes = 0
             self.dry_run = False
+
         def get(self, path):
             self.reads += 1
             if "serviceaccounts" in path:
                 return 200, {"serviceAccounts": [reader]}
-            return 200, {"items": [{"slug": "synthetic", "url": "https://inventory.example.test",
-                                    "status": "active"}]}
+            return 200, {
+                "items": [
+                    {
+                        "slug": "synthetic",
+                        "url": "https://inventory.example.test",
+                        "status": "active",
+                    }
+                ]
+            }
+
         def post(self, path, body):
             self.writes += 1
             writes.append(path)
@@ -904,18 +1155,23 @@ def test_synthetic_deselection_discovers_once_across_real_main_repair_and_verify
                 assert "/20001/" not in path, "working reader credential must not be minted"
                 return 200, {"key": "admin"}
             return 201, {"id": 20002, "name": body["name"]}
+
         def delete(self, path):
             self.writes += 1
             writes.append(path)
             assert path.endswith("/20002")
             return 200, {}
+
     class Stack:
         NOT_INSPECTED = 0
+
         def __init__(self, *args, **kwargs):
             pass
+
         def get_synthetic_datasources(self):
             paths.append("/api/datasources")
             return 200, [{"type": pr.SM_PLUGIN_TYPE, "uid": "synthetic-sm"}]
+
         def get(self, path):
             paths.append(path)
             if path == "/api/access-control/user/permissions":
@@ -926,22 +1182,36 @@ def test_synthetic_deselection_discovers_once_across_real_main_repair_and_verify
             if path.endswith("?includeHidden=true"):
                 return 200, [{"name": pr.ROLE_NAME, "uid": "synthetic-role", "version": 1}]
             return 200, {"permissions": permissions}
+
         def put(self, path, body):
             permissions[:] = body["permissions"]
             return 200, {}
+
         def post(self, path, body):
             assert path.endswith("/roles")
             return 200, {}
-    with mock.patch.dict(cli.os.environ, {"GCINSIGHT_PROVISION_TOKEN": "fake", "GCINSIGHT_ORG_ID": "900001",
-                                          "GCINSIGHT_WRITE_STACK": "synthetic", pr.PRODUCT_READS_ENV: "slo,synthetic-monitoring"}), \
-         mock.patch.object(cli, "Gcom", Gcom), mock.patch.object(cli, "Stack", Stack), \
-         mock.patch.object(cli, "ssm_load_all", return_value={"synthetic": {"token": "reader"}}), \
-         mock.patch.object(cli, "ssm_put") as store:
+
+    with (
+        mock.patch.dict(
+            cli.os.environ,
+            {
+                "GCINSIGHT_PROVISION_TOKEN": "fake",
+                "GCINSIGHT_ORG_ID": "900001",
+                "GCINSIGHT_WRITE_STACK": "synthetic",
+                pr.PRODUCT_READS_ENV: "slo,synthetic-monitoring",
+            },
+        ),
+        mock.patch.object(cli, "Gcom", Gcom),
+        mock.patch.object(cli, "Stack", Stack),
+        mock.patch.object(cli, "ssm_load_all", return_value={"synthetic": {"token": "reader"}}),
+        mock.patch.object(cli, "ssm_put") as store,
+    ):
         assert cli.main(["--no-prune"]) == 0
     store.assert_not_called()
     assert paths.count("/api/datasources") == 1, paths
-    assert pr.permission_pairs(permissions) == pr.permission_pairs(pr.desired_permissions(
-        write_stack=True, product_reads=selected))
+    assert pr.permission_pairs(permissions) == pr.permission_pairs(
+        pr.desired_permissions(write_stack=True, product_reads=selected)
+    )
 
 
 def test_synthetic_discovery_redirect_cannot_forward_token_or_choose_query_grant():
@@ -972,16 +1242,22 @@ def test_synthetic_discovery_redirect_cannot_forward_token_or_choose_query_grant
         return response
 
     opener = urllib.request.build_opener()
-    with mock.patch.object(urllib.request.HTTPSHandler, "https_open", edge), \
-         mock.patch.object(httpclient._GuardedHTTPSHandler, "https_open", edge), \
-         mock.patch.object(cli.urllib.request, "urlopen", opener.open):
+    with (
+        mock.patch.object(urllib.request.HTTPSHandler, "https_open", edge),
+        mock.patch.object(httpclient._GuardedHTTPSHandler, "https_open", edge),
+        mock.patch.object(cli.urllib.request, "urlopen", opener.open),
+    ):
         ok, _, _ = cli.ensure_role(
             cli.Stack("https://inventory.example.test", "fake-admin", dry_run=False),
-            product_reads={"synthetic-monitoring", "synthetic-monitoring-query"})
+            product_reads={"synthetic-monitoring", "synthetic-monitoring-query"},
+        )
     assert ok
     # Independently pin grant safety, no second request, and no bearer forwarding.
-    assert all(("datasources:query", "datasources:uid:customer-database") not in
-               pr.permission_pairs(body["permissions"]) for body in puts), puts
+    assert all(
+        ("datasources:query", "datasources:uid:customer-database")
+        not in pr.permission_pairs(body["permissions"])
+        for body in puts
+    ), puts
     assert [url for url, _ in seen].count("https://inventory.example.test/api/datasources") == 1
     assert not any(url == foreign for url, _ in seen), seen
     assert not any(url == foreign and auth for url, auth in seen), seen
@@ -991,26 +1267,39 @@ def test_synthetic_discovery_validates_inventory_origin_before_sending_credentia
     from collector import httpclient
 
     seen = []
+
     def edge(_handler, req):
         seen.append((req.full_url, req.get_method(), req.get_header("Authorization")))
-        response = addinfourl(io.BytesIO(json.dumps([
-            {"type": pr.SM_PLUGIN_TYPE, "uid": "synthetic-sm"}
-        ]).encode()), Message(), req.full_url, 200)
+        response = addinfourl(
+            io.BytesIO(json.dumps([{"type": pr.SM_PLUGIN_TYPE, "uid": "synthetic-sm"}]).encode()),
+            Message(),
+            req.full_url,
+            200,
+        )
         response.msg = "test response"
         return response
 
     tokens = {"synthetic-monitoring", "synthetic-monitoring-query"}
     with mock.patch.object(httpclient._GuardedHTTPSHandler, "https_open", edge):
-        for url in ("https://user@inventory.example.test", "https://inventory.example.test/path",
-                    "https://inventory.example.test?query=yes", "https://inventory.example.test#fragment",
-                    "https://inventory.example.test:bad", "https://inventory.example.test///"):
-            permissions, _, state = cli.reader_policy(cli.Stack(url, "fake-reader", False), {},
-                                                       product_reads=tokens)
+        for url in (
+            "https://user@inventory.example.test",
+            "https://inventory.example.test/path",
+            "https://inventory.example.test?query=yes",
+            "https://inventory.example.test#fragment",
+            "https://inventory.example.test:bad",
+            "https://inventory.example.test///",
+        ):
+            permissions, _, state = cli.reader_policy(
+                cli.Stack(url, "fake-reader", False), {}, product_reads=tokens
+            )
             assert state == "unreadable"
             assert not (pr.synthetic_pairs("synthetic-sm") & pr.permission_pairs(permissions))
         assert seen == []
         permissions, _, state = cli.reader_policy(
-            cli.Stack("https://inventory.example.test/", "fake-reader", False), {}, product_reads=tokens)
+            cli.Stack("https://inventory.example.test/", "fake-reader", False),
+            {},
+            product_reads=tokens,
+        )
     assert state == "available"
     assert pr.synthetic_pairs("synthetic-sm") <= pr.permission_pairs(permissions)
     assert seen == [("https://inventory.example.test/api/datasources", "GET", "Bearer fake-reader")]
@@ -1020,8 +1309,9 @@ def test_synthetic_bootstrap_without_reader_is_not_inspected():
     """Bootstrap must not send unauthenticated SM discovery before Admin repair."""
     st = cli.Stack("https://inventory.example.test", "dry-run", dry_run=True)
     with mock.patch.object(cli.urllib.request, "urlopen") as transport:
-        permissions, removable, state = cli.reader_policy(st, {}, product_reads={
-            "synthetic-monitoring", "synthetic-monitoring-query"})
+        permissions, removable, state = cli.reader_policy(
+            st, {}, product_reads={"synthetic-monitoring", "synthetic-monitoring-query"}
+        )
     transport.assert_not_called()
     assert state == "not_inspected"
     assert not (pr.synthetic_pairs("synthetic-sm") & pr.permission_pairs(permissions))
@@ -1029,7 +1319,9 @@ def test_synthetic_bootstrap_without_reader_is_not_inspected():
 
 def test_legacy_synthetic_customer_safety():
     """Original-source golden catches permission drift and unnecessary discovery on either stack role."""
-    golden = json.loads((Path(__file__).parent / "fixtures/synthetic_legacy_permissions.json").read_text())
+    golden = json.loads(
+        (Path(__file__).parent / "fixtures/synthetic_legacy_permissions.json").read_text()
+    )
     for case in golden["cases"]:
         held = {}
         for p in case["desired"]:
@@ -1037,7 +1329,8 @@ def test_legacy_synthetic_customer_safety():
         st = mock.Mock()
         st.get.return_value = (200, [{"type": pr.SM_PLUGIN_TYPE, "uid": "synthetic-sm"}])
         permissions, removable, state = cli.reader_policy(
-            st, held, write_stack=case["write_stack"], product_reads=case["tokens"])
+            st, held, write_stack=case["write_stack"], product_reads=case["tokens"]
+        )
         assert list(permissions) == case["desired"]
         # The legacy golden stays immutable; separately approved, unselected families add only
         # their literal retirement candidates, not grants or a Synthetic discovery exception.
@@ -1066,8 +1359,14 @@ def test_legacy_synthetic_customer_safety():
         sas = [{"name": pr.READER_SA_NAME, "role": "None"}]
         with mock.patch.object(cli, "Stack") as stack:
             stack.return_value.get.return_value = (200, held)
-            presence = cli.probe("synthetic", "https://inventory.example.test", sas,
-                                 {"synthetic": {"token": "fake"}}, desired=wanted, removable=removable)
+            presence = cli.probe(
+                "synthetic",
+                "https://inventory.example.test",
+                sas,
+                {"synthetic": {"token": "fake"}},
+                desired=wanted,
+                removable=removable,
+            )
             stack.return_value.get.assert_called_once_with("/api/access-control/user/permissions")
         assert not pr.needs_repair(presence, wanted, removable=removable)
 
@@ -1077,10 +1376,12 @@ def test_synthetic_policy_exact_discovery_deselection_and_wrong_stack_usage():
     query = ("datasources:query", "datasources:uid:synthetic-sm")
     unrelated = ("datasources:query", "datasources:uid:customer-database")
     selected = {"synthetic-monitoring", "synthetic-monitoring-query"}
-    for body, state in (([], "no_datasource"),
-                        ([{"type": pr.SM_PLUGIN_TYPE, "uid": "synthetic-sm"}] * 2, "ambiguous"),
-                        ([{"type": pr.SM_PLUGIN_TYPE, "uid": "bad:*"}], "invalid_uid"),
-                        ([{"type": pr.SM_PLUGIN_TYPE, "uid": "synthetic-sm"}], "available")):
+    for body, state in (
+        ([], "no_datasource"),
+        ([{"type": pr.SM_PLUGIN_TYPE, "uid": "synthetic-sm"}] * 2, "ambiguous"),
+        ([{"type": pr.SM_PLUGIN_TYPE, "uid": "bad:*"}], "invalid_uid"),
+        ([{"type": pr.SM_PLUGIN_TYPE, "uid": "synthetic-sm"}], "available"),
+    ):
         for tokens in ((), selected):
             st = mock.Mock()
             st.get_synthetic_datasources.return_value = (200, body)
@@ -1097,7 +1398,10 @@ def test_synthetic_policy_exact_discovery_deselection_and_wrong_stack_usage():
                 assert query in pr.dangerous_extra_pairs(have, wanted, removable)
                 assert not (pr.synthetic_pairs("synthetic-sm") & removable)
     st = mock.Mock()
-    st.get_synthetic_datasources.return_value = (200, [{"type": pr.SM_PLUGIN_TYPE, "uid": "synthetic-sm"}])
+    st.get_synthetic_datasources.return_value = (
+        200,
+        [{"type": pr.SM_PLUGIN_TYPE, "uid": "synthetic-sm"}],
+    )
     wrong = {"datasources:query": [pr.WRITE_STACK_PAIR[1]]}
     permissions, removable, _ = cli.reader_policy(st, wrong, write_stack=False)
     st.get_synthetic_datasources.assert_called_once_with()
@@ -1116,6 +1420,7 @@ class DeferredRoleVerificationTest(unittest.TestCase):
 
     def _repair(self, cleanup=True, stored_sa=12, basic="None", role_uid="role-1"):
         events = []
+
         class Gcom(_RepairGcom):
             def delete(self, path):
                 events.append("cleanup")
@@ -1125,23 +1430,48 @@ class DeferredRoleVerificationTest(unittest.TestCase):
 
         class Stack(_RoleStack):
             NOT_INSPECTED = cli.Stack.NOT_INSPECTED
+
             def __init__(self, *args, **kwargs):
                 super().__init__([dict(p) for p in pr.DESIRED_PERMISSIONS][1:])
+
             def put(self, path, body):
                 events.append("role")
                 return super().put(path, body)
+
             def post(self, path, body):
                 events.append("assignment")
                 return 200, {}
 
-        p = pr.Presence(sa_exists=True, secret_exists=True, token_status=200,
-                        basic_role=basic, role_exists=True, role_actions={}, assigned=False)
-        with mock.patch.object(cli, "Stack", Stack), \
-             mock.patch.object(cli, "verify_reader", side_effect=lambda *a, **k: (events.append("sync") or True, "verified")):
-            result = cli.repair(Gcom(), cli.Ledger(), "a", "https://a.example",
-                [{"id":12,"name":pr.READER_SA_NAME,"role":basic}], False,
-                presence=p, existing_token="stored-token", existing_sa_id=stored_sa,
-                existing_role_uid=role_uid, defer_role_verification=True)
+        p = pr.Presence(
+            sa_exists=True,
+            secret_exists=True,
+            token_status=200,
+            basic_role=basic,
+            role_exists=True,
+            role_actions={},
+            assigned=False,
+        )
+        with (
+            mock.patch.object(cli, "Stack", Stack),
+            mock.patch.object(
+                cli,
+                "verify_reader",
+                side_effect=lambda *a, **k: (events.append("sync") or True, "verified"),
+            ),
+        ):
+            result = cli.repair(
+                Gcom(),
+                cli.Ledger(),
+                "a",
+                "https://a.example",
+                [{"id": 12, "name": pr.READER_SA_NAME, "role": basic}],
+                False,
+                presence=p,
+                existing_token="stored-token",
+                existing_sa_id=stored_sa,
+                existing_role_uid=role_uid,
+                defer_role_verification=True,
+            )
         return result, events
 
     def test_role_only_repairs_clean_admin_before_pending_without_serial_verification(self):
@@ -1150,7 +1480,7 @@ class DeferredRoleVerificationTest(unittest.TestCase):
         self.assertEqual(events, ["role", "assignment", "cleanup"])
 
     def test_identity_role_and_cleanup_failures_cannot_be_deferred_success(self):
-        for kwargs in ({"stored_sa":99}, {"basic":None}, {"role_uid":"other-role"}):
+        for kwargs in ({"stored_sa": 99}, {"basic": None}, {"role_uid": "other-role"}):
             with self.subTest(kwargs=kwargs):
                 result, events = self._repair(**kwargs)
                 self.assertNotEqual(result.action, "verification_pending")
@@ -1165,22 +1495,32 @@ class DeferredRoleVerificationTest(unittest.TestCase):
         slugs = ("a", "b", "c")
         events = []
         now = [0.0]
-        current = {s: [dict(p) for p in pr.desired_permissions(write_stack=s == "a")][:-1]
-                   for s in slugs}
+        current = {
+            s: [dict(p) for p in pr.desired_permissions(write_stack=s == "a")][:-1] for s in slugs
+        }
         before = {s: [dict(p) for p in ps] for s, ps in current.items()}
-        stored = {s: {"token": f"reader-{s}", "sa_id":12, "role_uid":"role-1"} for s in slugs}
+        stored = {s: {"token": f"reader-{s}", "sa_id": 12, "role_uid": "role-1"} for s in slugs}
 
         class Gcom(_RepairGcom):
             def __init__(self, *args, **kwargs):
                 super().__init__()
                 self.reads = self.writes = 0
+
             def get(self, route):
                 self.reads += 1
                 if route.startswith("/instances?"):
-                    return 200, {"items":[{"slug":s,"status":"active","url":f"https://{s}.example"} for s in slugs]}
+                    return 200, {
+                        "items": [
+                            {"slug": s, "status": "active", "url": f"https://{s}.example"}
+                            for s in slugs
+                        ]
+                    }
                 if "serviceaccounts/search" in route:
-                    return 200, {"serviceAccounts":[{"id":12,"name":pr.READER_SA_NAME,"role":"None"}]}
+                    return 200, {
+                        "serviceAccounts": [{"id": 12, "name": pr.READER_SA_NAME, "role": "None"}]
+                    }
                 raise AssertionError(route)
+
             def post(self, route, body):
                 self.writes += 1
                 if route.endswith("/tokens"):
@@ -1188,6 +1528,7 @@ class DeferredRoleVerificationTest(unittest.TestCase):
                 else:
                     assert body["role"] == "Admin", "existing reader must not be recreated"
                 return super().post(route, body)
+
             def delete(self, route):
                 self.writes += 1
                 events.append(("cleanup", route.split("/")[2]))
@@ -1195,13 +1536,15 @@ class DeferredRoleVerificationTest(unittest.TestCase):
 
         class Stack:
             NOT_INSPECTED = cli.Stack.NOT_INSPECTED
+
             def __init__(self, url, token, **kwargs):
                 self.slug = url.split("//")[1].split(".")[0]
+
             def get(self, route):
                 if "roles?" in route:
-                    return 200, [{"name":pr.ROLE_NAME,"uid":"role-1"}]
+                    return 200, [{"name": pr.ROLE_NAME, "uid": "role-1"}]
                 if route.endswith("/roles/role-1"):
-                    return 200, {"permissions":current[self.slug], "version":1}
+                    return 200, {"permissions": current[self.slug], "version": 1}
                 if route.endswith("/user/permissions"):
                     events.append(("effective", self.slug, now[0]))
                     pairs = before[self.slug] if now[0] < 300 else current[self.slug]
@@ -1210,48 +1553,88 @@ class DeferredRoleVerificationTest(unittest.TestCase):
                         body.setdefault(p["action"], []).append(p.get("scope") or "")
                     return 200, body
                 raise AssertionError(route)
+
             def put(self, route, body):
-                events.append(("role", self.slug)); current[self.slug] = body["permissions"]
+                events.append(("role", self.slug))
+                current[self.slug] = body["permissions"]
                 return 200, {}
+
             def post(self, route, body):
-                events.append(("assignment", self.slug)); return 200, {}
+                events.append(("assignment", self.slug))
+                return 200, {}
 
         actual_verify_reader = cli.verify_reader
 
         def sleep(seconds):
-            events.append(("wait", seconds)); now[0] += seconds
-        with mock.patch.dict(cli.os.environ, {"GCINSIGHT_PROVISION_TOKEN":"x",
-                "GCINSIGHT_ORG_ID":"900001","GCINSIGHT_WRITE_STACK":"a",
-                "GCINSIGHT_READER_PRODUCT_READS":"","GCINSIGHT_OPT_OUT":""}), \
-             mock.patch.object(cli,"Gcom",Gcom), mock.patch.object(cli,"Stack",Stack), \
-             mock.patch.object(cli,"ssm_load_all",return_value=stored), \
-             mock.patch.object(cli.time,"monotonic",side_effect=lambda:now[0]), \
-             mock.patch.object(cli.time,"sleep",side_effect=sleep), \
-             mock.patch.object(cli,"verify_reader",side_effect=lambda *a, **k: actual_verify_reader(*a, **k, sleep=sleep)), \
-             mock.patch("sys.stdout",io.StringIO()):
+            events.append(("wait", seconds))
+            now[0] += seconds
+
+        with (
+            mock.patch.dict(
+                cli.os.environ,
+                {
+                    "GCINSIGHT_PROVISION_TOKEN": "x",
+                    "GCINSIGHT_ORG_ID": "900001",
+                    "GCINSIGHT_WRITE_STACK": "a",
+                    "GCINSIGHT_READER_PRODUCT_READS": "",
+                    "GCINSIGHT_OPT_OUT": "",
+                },
+            ),
+            mock.patch.object(cli, "Gcom", Gcom),
+            mock.patch.object(cli, "Stack", Stack),
+            mock.patch.object(cli, "ssm_load_all", return_value=stored),
+            mock.patch.object(cli.time, "monotonic", side_effect=lambda: now[0]),
+            mock.patch.object(cli.time, "sleep", side_effect=sleep),
+            mock.patch.object(
+                cli,
+                "verify_reader",
+                side_effect=lambda *a, **k: actual_verify_reader(*a, **k, sleep=sleep),
+            ),
+            mock.patch("sys.stdout", io.StringIO()),
+        ):
             code = cli.main(["--no-prune"])
-        self.assertEqual(code,0)
-        first_wait = next(i for i,event in enumerate(events) if event[0]=="wait")
-        self.assertEqual({e[1] for e in events[:first_wait] if e[0]=="cleanup"},set(slugs))
-        self.assertEqual([e for e in events if e[0]=="wait"],[("wait",300.0)])
-        self.assertEqual({e[1] for e in events[first_wait:] if e[0]=="effective"},set(slugs))
-        self.assertTrue(all(e[2]>=300 for e in events[first_wait:] if e[0]=="effective"))
+        self.assertEqual(code, 0)
+        first_wait = next(i for i, event in enumerate(events) if event[0] == "wait")
+        self.assertEqual({e[1] for e in events[:first_wait] if e[0] == "cleanup"}, set(slugs))
+        self.assertEqual([e for e in events if e[0] == "wait"], [("wait", 300.0)])
+        self.assertEqual({e[1] for e in events[first_wait:] if e[0] == "effective"}, set(slugs))
+        self.assertTrue(all(e[2] >= 300 for e in events[first_wait:] if e[0] == "effective"))
 
     def test_pending_stays_failed_until_bound_final_verification_passes(self):
         now = [0.0]
         waits = []
+
         def sleep(seconds):
-            waits.append(seconds); now[0] += seconds
-        pending = {s:(f"https://{s}.example", False, 0.0, 12) for s in ("a","b","c")}
-        outcomes = [pr.Outcome(s,pr.PROVISIONABLE,"verification_pending","awaiting propagation") for s in pending]
-        stored = {s:{"token":"stored-token","sa_id":12} for s in pending}
-        with mock.patch.object(cli,"_verify_reader_once",return_value=(True,"verified")) as verify:
-            result = cli.reverify_pending(None,outcomes,pending,stored,clock=lambda:now[0],sleep=sleep)
-        self.assertEqual(waits,[300.0])
-        self.assertTrue(all(x.action==pr.OK for x in result))
-        self.assertTrue(all(x.kwargs["expected_sa_id"]==12 for x in verify.call_args_list))
-        for final in ({}, {"a":{"token":"stored-token","sa_id":99}}):
-            with self.subTest(final=bool(final)), mock.patch.object(cli,"_verify_reader_once") as verify:
-                result=cli.reverify_pending(None,[outcomes[0]],{"a":pending["a"]},final,clock=lambda:now[0],sleep=sleep)
-                self.assertNotEqual(result[0].action,pr.OK)
+            waits.append(seconds)
+            now[0] += seconds
+
+        pending = {s: (f"https://{s}.example", False, 0.0, 12) for s in ("a", "b", "c")}
+        outcomes = [
+            pr.Outcome(s, pr.PROVISIONABLE, "verification_pending", "awaiting propagation")
+            for s in pending
+        ]
+        stored = {s: {"token": "stored-token", "sa_id": 12} for s in pending}
+        with mock.patch.object(
+            cli, "_verify_reader_once", return_value=(True, "verified")
+        ) as verify:
+            result = cli.reverify_pending(
+                None, outcomes, pending, stored, clock=lambda: now[0], sleep=sleep
+            )
+        self.assertEqual(waits, [300.0])
+        self.assertTrue(all(x.action == pr.OK for x in result))
+        self.assertTrue(all(x.kwargs["expected_sa_id"] == 12 for x in verify.call_args_list))
+        for final in ({}, {"a": {"token": "stored-token", "sa_id": 99}}):
+            with (
+                self.subTest(final=bool(final)),
+                mock.patch.object(cli, "_verify_reader_once") as verify,
+            ):
+                result = cli.reverify_pending(
+                    None,
+                    [outcomes[0]],
+                    {"a": pending["a"]},
+                    final,
+                    clock=lambda: now[0],
+                    sleep=sleep,
+                )
+                self.assertNotEqual(result[0].action, pr.OK)
                 verify.assert_not_called()

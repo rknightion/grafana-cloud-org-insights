@@ -3,6 +3,7 @@
 This process has no inventory authority. Conditional writes protect the distinct
 status prefix; recorded acknowledgements are not remote storage receipts.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -17,7 +18,15 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from collector import awsio
-from collector.outcome_events import EVENT_KIND, MAX_EVENT_BYTES, MAX_SEQUENCE, RECEIPT_VIEWS, parse_event, parse_timestamp, validate_event
+from collector.outcome_events import (
+    EVENT_KIND,
+    MAX_EVENT_BYTES,
+    MAX_SEQUENCE,
+    RECEIPT_VIEWS,
+    parse_event,
+    parse_timestamp,
+    validate_event,
+)
 from collector.runtime_identity import verified_ecs_runtime
 
 TIERS = ("t1", "t2", "t3", "t4")
@@ -31,9 +40,42 @@ MAX_RECORDS = 10000
 MAX_ATTEMPTS = 128
 STREAM = re.compile(r"^(t[1-4])/collector/([0-9a-f]{32})$")
 TASK = re.compile(r"^[0-9a-f]{32}$")
-META_KEYS = {"version", "tier", "generated_at", "observation_started_at", "observation_completed_at", "observation_state", "reason", "status_freshness_seconds", "evidence_max_age_seconds", "authority", "visibility", "current_membership", "actual_latest_outcome"}
-ROW_KEYS = {"kind", "view", "attempt_id", "started_at", "observed_at", "state", "reason", "count", "sha256", "last_success_at", "last_success_count", "storage_service_at", "remote_snapshot_at"}
-STATE_KEYS = {"attempts", "last_inventory_success", "last_view_success", "observation_high_watermark"}
+META_KEYS = {
+    "version",
+    "tier",
+    "generated_at",
+    "observation_started_at",
+    "observation_completed_at",
+    "observation_state",
+    "reason",
+    "status_freshness_seconds",
+    "evidence_max_age_seconds",
+    "authority",
+    "visibility",
+    "current_membership",
+    "actual_latest_outcome",
+}
+ROW_KEYS = {
+    "kind",
+    "view",
+    "attempt_id",
+    "started_at",
+    "observed_at",
+    "state",
+    "reason",
+    "count",
+    "sha256",
+    "last_success_at",
+    "last_success_count",
+    "storage_service_at",
+    "remote_snapshot_at",
+}
+STATE_KEYS = {
+    "attempts",
+    "last_inventory_success",
+    "last_view_success",
+    "observation_high_watermark",
+}
 
 
 class ObserverError(Exception):
@@ -56,8 +98,10 @@ def strict_json(raw: bytes | str):
                 raise ValueError("duplicate")
             result[key] = value
         return result
+
     def nonfinite(_):
         raise ValueError("nonfinite")
+
     return json.loads(raw, object_pairs_hook=pairs, parse_constant=nonfinite)
 
 
@@ -71,10 +115,21 @@ def _time(value, now, *, nullable=False):
 
 
 def _row(kind, view=None):
-    return dict(kind=kind, view=view, attempt_id=None, started_at=None,
-                observed_at=None, state="unknown", reason="not_observed", count=None,
-                sha256=None, last_success_at=None, last_success_count=None,
-                storage_service_at=None, remote_snapshot_at=None)
+    return dict(
+        kind=kind,
+        view=view,
+        attempt_id=None,
+        started_at=None,
+        observed_at=None,
+        state="unknown",
+        reason="not_observed",
+        count=None,
+        sha256=None,
+        last_success_at=None,
+        last_success_count=None,
+        storage_service_at=None,
+        remote_snapshot_at=None,
+    )
 
 
 def _identity(event):
@@ -115,11 +170,17 @@ def _legal_prefix(attempt):
             inventory = event
         elif name == "view_write_result":
             payload = event["payload"]
-            if inventory is None or inventory["payload"]["state"] == "failed" or payload["view"] in views:
+            if (
+                inventory is None
+                or inventory["payload"]["state"] == "failed"
+                or payload["view"] in views
+            ):
                 return [], "conflict"
             views.add(payload["view"])
         elif name == "attempt_finished":
-            if inventory is None or (event["payload"]["state"] == "success" and inventory["payload"]["state"] == "failed"):
+            if inventory is None or (
+                event["payload"]["state"] == "success" and inventory["payload"]["state"] == "failed"
+            ):
                 return [], "conflict"
             finished = True
         else:
@@ -132,52 +193,127 @@ def _legal_prefix(attempt):
 def validate_projection(value, tier, now):
     """Validate all private replay material before any conditional update."""
     try:
-        if type(value) is not dict or set(value) != {"meta", "rows", "_state"} or len(encode(value)) > MAX_OBJECT_BYTES:
+        if (
+            type(value) is not dict
+            or set(value) != {"meta", "rows", "_state"}
+            or len(encode(value)) > MAX_OBJECT_BYTES
+        ):
             raise ObserverError("invalid_prior")
         meta, rows, state = value["meta"], value["rows"], value["_state"]
-        if type(meta) is not dict or set(meta) != META_KEYS or type(meta["version"]) is not int or meta["version"] != 1 or meta["tier"] != tier:
+        if (
+            type(meta) is not dict
+            or set(meta) != META_KEYS
+            or type(meta["version"]) is not int
+            or meta["version"] != 1
+            or meta["tier"] != tier
+        ):
             raise ObserverError("invalid_prior")
-        if type(meta["status_freshness_seconds"]) is not int or type(meta["evidence_max_age_seconds"]) is not int or meta["status_freshness_seconds"] != FRESHNESS_SECONDS or meta["evidence_max_age_seconds"] != LOOKBACK_SECONDS:
+        if (
+            type(meta["status_freshness_seconds"]) is not int
+            or type(meta["evidence_max_age_seconds"]) is not int
+            or meta["status_freshness_seconds"] != FRESHNESS_SECONDS
+            or meta["evidence_max_age_seconds"] != LOOKBACK_SECONDS
+        ):
             raise ObserverError("invalid_prior")
-        if any(meta[k] != "unknown" for k in ("authority", "visibility", "current_membership", "actual_latest_outcome")):
+        if any(
+            meta[k] != "unknown"
+            for k in ("authority", "visibility", "current_membership", "actual_latest_outcome")
+        ):
             raise ObserverError("invalid_prior")
         generated = _time(meta["generated_at"], now)
         started = _time(meta["observation_started_at"], now)
         completed = _time(meta["observation_completed_at"], now, nullable=True)
-        if started > generated or (completed is not None and (completed < started or completed > generated)):
+        if started > generated or (
+            completed is not None and (completed < started or completed > generated)
+        ):
             raise ObserverError("invalid_prior")
-        if meta["observation_state"] not in {"complete", "partial", "unavailable"} or meta["reason"] not in {"none", "cap", "read_failed", "invalid_event", "conflict"}:
+        if meta["observation_state"] not in {"complete", "partial", "unavailable"} or meta[
+            "reason"
+        ] not in {"none", "cap", "read_failed", "invalid_event", "conflict"}:
             raise ObserverError("invalid_prior")
-        if meta["observation_state"] == "complete" and (completed is None or meta["reason"] != "none"):
+        if meta["observation_state"] == "complete" and (
+            completed is None or meta["reason"] != "none"
+        ):
             raise ObserverError("invalid_prior")
         if type(rows) is not list or len(rows) != 2 + len(RECEIPT_VIEWS):
             raise ObserverError("invalid_prior")
-        for row, expected in zip(rows, [_row("attempt"), _row("inventory")] + [_row("view", v) for v in RECEIPT_VIEWS]):
-            if type(row) is not dict or set(row) != ROW_KEYS or row["kind"] != expected["kind"] or row["view"] != expected["view"]:
+        for row, expected in zip(
+            rows, [_row("attempt"), _row("inventory")] + [_row("view", v) for v in RECEIPT_VIEWS]
+        ):
+            if (
+                type(row) is not dict
+                or set(row) != ROW_KEYS
+                or row["kind"] != expected["kind"]
+                or row["view"] != expected["view"]
+            ):
                 raise ObserverError("invalid_prior")
-            if row["state"] not in {"unknown", "running", "incomplete", "ambiguous", "success", "failed", "acknowledged"} or row["reason"] not in {"none", "not_observed", "expired", "gap", "conflict", "read_failed", "empty", "scan_failed", "exception", "cap"}:
+            if row["state"] not in {
+                "unknown",
+                "running",
+                "incomplete",
+                "ambiguous",
+                "success",
+                "failed",
+                "acknowledged",
+            } or row["reason"] not in {
+                "none",
+                "not_observed",
+                "expired",
+                "gap",
+                "conflict",
+                "read_failed",
+                "empty",
+                "scan_failed",
+                "exception",
+                "cap",
+            }:
                 raise ObserverError("invalid_prior")
             for key in ("started_at", "observed_at", "last_success_at"):
                 _time(row[key], now, nullable=True)
             if row["storage_service_at"] is not None or row["remote_snapshot_at"] is not None:
                 raise ObserverError("invalid_prior")
             for key in ("count", "last_success_count"):
-                if row[key] is not None and (row["kind"] != "inventory" or type(row[key]) is not int or not 1 <= row[key] <= 2147483647):
+                if row[key] is not None and (
+                    row["kind"] != "inventory"
+                    or type(row[key]) is not int
+                    or not 1 <= row[key] <= 2147483647
+                ):
                     raise ObserverError("invalid_prior")
-            if row["sha256"] is not None and (row["kind"] != "view" or not isinstance(row["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", row["sha256"])):
+            if row["sha256"] is not None and (
+                row["kind"] != "view"
+                or not isinstance(row["sha256"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", row["sha256"])
+            ):
                 raise ObserverError("invalid_prior")
-            if row["attempt_id"] is not None and not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", str(row["attempt_id"])):
+            if row["attempt_id"] is not None and not re.fullmatch(
+                r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+                str(row["attempt_id"]),
+            ):
                 raise ObserverError("invalid_prior")
-        if type(state) is not dict or set(state) != STATE_KEYS or type(state["attempts"]) is not list or len(state["attempts"]) > MAX_ATTEMPTS:
+        if (
+            type(state) is not dict
+            or set(state) != STATE_KEYS
+            or type(state["attempts"]) is not list
+            or len(state["attempts"]) > MAX_ATTEMPTS
+        ):
             raise ObserverError("invalid_prior")
         watermark = _time(state["observation_high_watermark"], now, nullable=True)
         if completed != watermark:
             raise ObserverError("invalid_prior")
         seen = set()
         for attempt in state["attempts"]:
-            if type(attempt) is not dict or set(attempt) != {"task_id", "events", "conflict"} or type(attempt["task_id"]) is not str or not TASK.fullmatch(attempt["task_id"]) or type(attempt["conflict"]) is not bool:
+            if (
+                type(attempt) is not dict
+                or set(attempt) != {"task_id", "events", "conflict"}
+                or type(attempt["task_id"]) is not str
+                or not TASK.fullmatch(attempt["task_id"])
+                or type(attempt["conflict"]) is not bool
+            ):
                 raise ObserverError("invalid_prior")
-            if type(attempt["events"]) is not list or not 1 <= len(attempt["events"]) <= MAX_SEQUENCE:
+            if (
+                type(attempt["events"]) is not list
+                or not 1 <= len(attempt["events"]) <= MAX_SEQUENCE
+            ):
                 raise ObserverError("invalid_prior")
             identity = None
             seqs = []
@@ -198,10 +334,21 @@ def validate_projection(value, tier, now):
         view_cache = state["last_view_success"]
         if type(view_cache) is not dict or set(view_cache) - set(RECEIPT_VIEWS):
             raise ObserverError("invalid_prior")
-        if inventory is not None and (validate_event(inventory, now=now) is None or inventory["event"] != "inventory_result" or inventory["payload"]["state"] != "success" or inventory["tier"] != tier):
+        if inventory is not None and (
+            validate_event(inventory, now=now) is None
+            or inventory["event"] != "inventory_result"
+            or inventory["payload"]["state"] != "success"
+            or inventory["tier"] != tier
+        ):
             raise ObserverError("invalid_prior")
         for view, event in view_cache.items():
-            if validate_event(event, now=now) is None or event["event"] != "view_write_result" or event["payload"]["state"] != "acknowledged" or event["payload"]["view"] != view or event["tier"] != tier:
+            if (
+                validate_event(event, now=now) is None
+                or event["event"] != "view_write_result"
+                or event["payload"]["state"] != "acknowledged"
+                or event["payload"]["view"] != view
+                or event["tier"] != tier
+            ):
                 raise ObserverError("invalid_prior")
         # Caches deliberately aren't independent evidence. Unsupported references
         # are discarded during reduction rather than trusted as replay records.
@@ -220,11 +367,23 @@ def _latest(candidates):
     return max(latest, key=lambda e: e["sequence"]), False
 
 
-def reduce_projections(records, priors, *, now, observation_started_at=None,
-                       observation_completed_at=None, observation_state="complete", reason="none"):
+def reduce_projections(
+    records,
+    priors,
+    *,
+    now,
+    observation_started_at=None,
+    observation_completed_at=None,
+    observation_state="complete",
+    reason="none",
+):
     """Merge all four tiers before deriving revocable success references."""
     start = observation_started_at or now - timedelta(seconds=LOOKBACK_SECONDS)
-    completed = observation_completed_at if observation_completed_at is not None else (now if observation_state != "unavailable" else None)
+    completed = (
+        observation_completed_at
+        if observation_completed_at is not None
+        else (now if observation_state != "unavailable" else None)
+    )
     groups = {}
     trusted_refs = set()
     for tier, prior in priors.items():
@@ -236,9 +395,14 @@ def reduce_projections(records, priors, *, now, observation_started_at=None,
             groups[key] = copy.deepcopy(attempt)
             prefix, integrity = _legal_prefix(attempt)
             if integrity != "conflict":
-                cached = [validated["_state"]["last_inventory_success"], *validated["_state"]["last_view_success"].values()]
+                cached = [
+                    validated["_state"]["last_inventory_success"],
+                    *validated["_state"]["last_view_success"].values(),
+                ]
                 for event in prefix:
-                    if validated["meta"]["observation_state"] == "complete" or any(event == c for c in cached):
+                    if validated["meta"]["observation_state"] == "complete" or any(
+                        event == c for c in cached
+                    ):
                         trusted_refs.add(_event_ref(event))
     invalid = False
     if len(records) > MAX_RECORDS:
@@ -272,7 +436,11 @@ def reduce_projections(records, priors, *, now, observation_started_at=None,
             for key in keys:
                 groups[key]["conflict"] = True
     cutoff = now - timedelta(seconds=LOOKBACK_SECONDS)
-    groups = {key: a for key, a in groups.items() if parse_timestamp(a["events"][0]["started_at"]) >= cutoff}
+    groups = {
+        key: a
+        for key, a in groups.items()
+        if parse_timestamp(a["events"][0]["started_at"]) >= cutoff
+    }
     for tier in TIERS:
         if sum(k[1] == tier for k in groups) > MAX_ATTEMPTS:
             # No truncated success: retain remote state rather than discard
@@ -287,7 +455,10 @@ def reduce_projections(records, priors, *, now, observation_started_at=None,
     allow_new = observation_state == "complete" and not invalid
     results = {}
     for tier in TIERS:
-        attempts = sorted([a for k, a in groups.items() if k[1] == tier], key=lambda a: (parse_timestamp(a["events"][0]["started_at"]), a["task_id"]))
+        attempts = sorted(
+            [a for k, a in groups.items() if k[1] == tier],
+            key=lambda a: (parse_timestamp(a["events"][0]["started_at"]), a["task_id"]),
+        )
         valid = []
         successes = []
         for attempt in attempts:
@@ -297,29 +468,58 @@ def reduce_projections(records, priors, *, now, observation_started_at=None,
             valid.extend(prefix)
             for event in prefix:
                 if allow_new or _event_ref(event) in trusted_refs:
-                    if event["event"] == "inventory_result" and event["payload"]["state"] == "success":
+                    if (
+                        event["event"] == "inventory_result"
+                        and event["payload"]["state"] == "success"
+                    ):
                         successes.append(event)
-                    elif event["event"] == "view_write_result" and event["payload"]["state"] == "acknowledged":
+                    elif (
+                        event["event"] == "view_write_result"
+                        and event["payload"]["state"] == "acknowledged"
+                    ):
                         successes.append(event)
         inventory_success, _ = _latest([e for e in successes if e["event"] == "inventory_result"])
         view_success = {}
         for view in RECEIPT_VIEWS:
-            candidate, _ = _latest([e for e in successes if e["event"] == "view_write_result" and e["payload"]["view"] == view])
+            candidate, _ = _latest(
+                [
+                    e
+                    for e in successes
+                    if e["event"] == "view_write_result" and e["payload"]["view"] == view
+                ]
+            )
             if candidate is not None:
                 view_success[view] = candidate
         rows = [_row("attempt"), _row("inventory")] + [_row("view", view) for view in RECEIPT_VIEWS]
         if attempts:
             latest_start = max(parse_timestamp(a["events"][0]["started_at"]) for a in attempts)
-            newest = [a for a in attempts if parse_timestamp(a["events"][0]["started_at"]) == latest_start]
+            newest = [
+                a for a in attempts if parse_timestamp(a["events"][0]["started_at"]) == latest_start
+            ]
             chosen = newest[0]
             prefix, integrity = _legal_prefix(chosen)
             first = chosen["events"][0]
             # Concurrent incompatible traces do not establish a newest outcome.
-            overlaps = [a for a in attempts if a is not chosen and parse_timestamp(a["events"][0]["started_at"]) < latest_start and
-                        (not _legal_prefix(a)[0] or _legal_prefix(a)[0][-1]["event"] != "attempt_finished" or parse_timestamp(_legal_prefix(a)[0][-1]["at"]) >= latest_start) and
-                        parse_timestamp(a["events"][0]["started_at"]) + timedelta(seconds=(a["events"][0]["payload"].get("deadline_seconds", 3600) + 300)) >= latest_start]
+            overlaps = [
+                a
+                for a in attempts
+                if a is not chosen
+                and parse_timestamp(a["events"][0]["started_at"]) < latest_start
+                and (
+                    not _legal_prefix(a)[0]
+                    or _legal_prefix(a)[0][-1]["event"] != "attempt_finished"
+                    or parse_timestamp(_legal_prefix(a)[0][-1]["at"]) >= latest_start
+                )
+                and parse_timestamp(a["events"][0]["started_at"])
+                + timedelta(seconds=(a["events"][0]["payload"].get("deadline_seconds", 3600) + 300))
+                >= latest_start
+            ]
             row = rows[0]
-            row.update(attempt_id=first["attempt_id"], started_at=first["started_at"], observed_at=chosen["events"][-1]["at"])
+            row.update(
+                attempt_id=first["attempt_id"],
+                started_at=first["started_at"],
+                observed_at=chosen["events"][-1]["at"],
+            )
             if len(newest) > 1 or overlaps or integrity == "conflict":
                 row.update(state="ambiguous", reason="conflict")
             elif integrity == "gap":
@@ -327,43 +527,98 @@ def reduce_projections(records, priors, *, now, observation_started_at=None,
             elif prefix and prefix[-1]["event"] == "attempt_finished":
                 terminal = prefix[-1]
                 if terminal["payload"]["state"] == "success" and (effective_state != "complete"):
-                    row.update(state="incomplete", reason="cap" if effective_reason == "cap" else "gap")
+                    row.update(
+                        state="incomplete", reason="cap" if effective_reason == "cap" else "gap"
+                    )
                 else:
-                    row.update(state=terminal["payload"]["state"], reason=terminal["payload"]["reason"])
+                    row.update(
+                        state=terminal["payload"]["state"], reason=terminal["payload"]["reason"]
+                    )
             else:
-                deadline = first["payload"].get("deadline_seconds", 0) if first["event"] == "attempt_started" else 0
-                expired = now > parse_timestamp(first["started_at"]) + timedelta(seconds=deadline + 300)
-                row.update(state="incomplete" if expired else "running", reason="expired" if expired else "none")
+                deadline = (
+                    first["payload"].get("deadline_seconds", 0)
+                    if first["event"] == "attempt_started"
+                    else 0
+                )
+                expired = now > parse_timestamp(first["started_at"]) + timedelta(
+                    seconds=deadline + 300
+                )
+                row.update(
+                    state="incomplete" if expired else "running",
+                    reason="expired" if expired else "none",
+                )
             current_inventory = next((e for e in prefix if e["event"] == "inventory_result"), None)
             if current_inventory:
-                rows[1].update(attempt_id=current_inventory["attempt_id"], started_at=current_inventory["started_at"], observed_at=current_inventory["at"], state=current_inventory["payload"]["state"], reason=current_inventory["payload"]["reason"], count=current_inventory["payload"]["count"])
-                if rows[1]["state"] == "success" and not (allow_new or _event_ref(current_inventory) in trusted_refs):
-                    rows[1].update(state="unknown", reason="cap" if effective_reason == "cap" else "gap", count=None)
+                rows[1].update(
+                    attempt_id=current_inventory["attempt_id"],
+                    started_at=current_inventory["started_at"],
+                    observed_at=current_inventory["at"],
+                    state=current_inventory["payload"]["state"],
+                    reason=current_inventory["payload"]["reason"],
+                    count=current_inventory["payload"]["count"],
+                )
+                if rows[1]["state"] == "success" and not (
+                    allow_new or _event_ref(current_inventory) in trusted_refs
+                ):
+                    rows[1].update(
+                        state="unknown",
+                        reason="cap" if effective_reason == "cap" else "gap",
+                        count=None,
+                    )
             elif integrity == "conflict":
                 rows[1].update(state="unknown", reason="conflict")
             if len(newest) > 1 or overlaps:
                 rows[1] = _row("inventory")
                 rows[1].update(state="ambiguous", reason="conflict")
         if inventory_success:
-            rows[1].update(last_success_at=inventory_success["at"], last_success_count=inventory_success["payload"]["count"])
+            rows[1].update(
+                last_success_at=inventory_success["at"],
+                last_success_count=inventory_success["payload"]["count"],
+            )
         for row, view in zip(rows[2:], RECEIPT_VIEWS):
-            all_events = [e for a in attempts for e in a["events"] if e["event"] == "view_write_result" and e["payload"]["view"] == view]
+            all_events = [
+                e
+                for a in attempts
+                for e in a["events"]
+                if e["event"] == "view_write_result" and e["payload"]["view"] == view
+            ]
             candidate, ambiguous = _latest(all_events)
             if ambiguous:
                 row.update(state="ambiguous", reason="conflict")
             elif candidate is not None:
                 supporting = next(a for a in attempts if candidate in a["events"])
                 prefix, integrity = _legal_prefix(supporting)
-                row.update(attempt_id=candidate["attempt_id"], started_at=candidate["started_at"], observed_at=candidate["at"])
+                row.update(
+                    attempt_id=candidate["attempt_id"],
+                    started_at=candidate["started_at"],
+                    observed_at=candidate["at"],
+                )
                 if candidate not in prefix or integrity == "conflict":
-                    row.update(state="unknown", reason="conflict" if integrity == "conflict" else "gap")
-                elif candidate["payload"]["state"] == "acknowledged" and not (allow_new or _event_ref(candidate) in trusted_refs):
-                    row.update(state="unknown", reason="cap" if effective_reason == "cap" else "gap")
+                    row.update(
+                        state="unknown", reason="conflict" if integrity == "conflict" else "gap"
+                    )
+                elif candidate["payload"]["state"] == "acknowledged" and not (
+                    allow_new or _event_ref(candidate) in trusted_refs
+                ):
+                    row.update(
+                        state="unknown", reason="cap" if effective_reason == "cap" else "gap"
+                    )
                 else:
-                    row.update(state=candidate["payload"]["state"], reason="none" if candidate["payload"]["state"] == "acknowledged" else "read_failed", sha256=candidate["payload"]["sha256"])
+                    row.update(
+                        state=candidate["payload"]["state"],
+                        reason="none"
+                        if candidate["payload"]["state"] == "acknowledged"
+                        else "read_failed",
+                        sha256=candidate["payload"]["sha256"],
+                    )
             if view in view_success:
                 row["last_success_at"] = view_success[view]["at"]
-        selected_start, selected_completed, selected_state, selected_reason = start, completed, effective_state, effective_reason
+        selected_start, selected_completed, selected_state, selected_reason = (
+            start,
+            completed,
+            effective_state,
+            effective_reason,
+        )
         prior = priors.get(tier)
         if prior is not None:
             old_end = parse_timestamp(prior["_state"]["observation_high_watermark"])
@@ -373,15 +628,41 @@ def reduce_projections(records, priors, *, now, observation_started_at=None,
                 selected_state = prior["meta"]["observation_state"]
                 selected_reason = prior["meta"]["reason"]
                 if has_conflict or invalid:
-                    selected_state, selected_reason = "partial", "conflict" if has_conflict else "invalid_event"
+                    selected_state, selected_reason = (
+                        "partial",
+                        "conflict" if has_conflict else "invalid_event",
+                    )
         # Preserve a newer writer's admitted clock label during a slower-clock CAS merge.
         # Otherwise the carried interval can end after generated_at and our next read rejects it.
-        generated = now if prior is None else max(now, parse_timestamp(prior["meta"]["generated_at"]))
-        projection = {"meta": dict(version=1, tier=tier, generated_at=stamp(generated), observation_started_at=stamp(selected_start), observation_completed_at=stamp(selected_completed) if selected_completed else None,
-                                   observation_state=selected_state, reason=selected_reason, status_freshness_seconds=FRESHNESS_SECONDS, evidence_max_age_seconds=LOOKBACK_SECONDS,
-                                   authority="unknown", visibility="unknown", current_membership="unknown", actual_latest_outcome="unknown"),
-                      "rows": rows, "_state": dict(attempts=attempts, last_inventory_success=inventory_success, last_view_success=view_success,
-                                                 observation_high_watermark=stamp(selected_completed) if selected_completed else None)}
+        generated = (
+            now if prior is None else max(now, parse_timestamp(prior["meta"]["generated_at"]))
+        )
+        projection = {
+            "meta": dict(
+                version=1,
+                tier=tier,
+                generated_at=stamp(generated),
+                observation_started_at=stamp(selected_start),
+                observation_completed_at=stamp(selected_completed) if selected_completed else None,
+                observation_state=selected_state,
+                reason=selected_reason,
+                status_freshness_seconds=FRESHNESS_SECONDS,
+                evidence_max_age_seconds=LOOKBACK_SECONDS,
+                authority="unknown",
+                visibility="unknown",
+                current_membership="unknown",
+                actual_latest_outcome="unknown",
+            ),
+            "rows": rows,
+            "_state": dict(
+                attempts=attempts,
+                last_inventory_success=inventory_success,
+                last_view_success=view_success,
+                observation_high_watermark=stamp(selected_completed)
+                if selected_completed
+                else None,
+            ),
+        }
         if len(encode(projection)) > MAX_OBJECT_BYTES:
             raise ObserverError("state_cap")
         results[tier] = projection
@@ -395,6 +676,7 @@ class AwsScope:
     Every call is a single attempt because the deadline, not the SDK's retry loop, owns the time
     budget. `awsio` maps provider codes to typed failures; this module never parses prose.
     """
+
     region: str
     deadline: float
 
@@ -409,15 +691,22 @@ class Prior:
 
 def read_prior(scope, bucket, tier, now):
     try:
-        fetched = awsio.get_object(bucket, f"views/outcomes/{tier}.json", region=scope.region,
-                                   max_bytes=MAX_OBJECT_BYTES, deadline=scope.deadline,
-                                   single_attempt=True)
+        fetched = awsio.get_object(
+            bucket,
+            f"views/outcomes/{tier}.json",
+            region=scope.region,
+            max_bytes=MAX_OBJECT_BYTES,
+            deadline=scope.deadline,
+            single_attempt=True,
+        )
     except awsio.NotFound:
         return Prior("missing")
     except awsio.AccessDenied as exc:
         # Only the exact denial proves the object exists but is unreadable. Any other auth failure
         # (an expired token, for example) proves nothing about existence and must not bootstrap.
-        return Prior("existence_unknown") if exc.code in {"AccessDenied", "403"} else Prior("failed")
+        return (
+            Prior("existence_unknown") if exc.code in {"AccessDenied", "403"} else Prior("failed")
+        )
     except awsio.AwsError:
         return Prior("failed")
     try:
@@ -431,7 +720,11 @@ def read_prior(scope, bucket, tier, now):
 
 
 def query(scope, log_group, now, *, observation_started_at=None):
-    start = observation_started_at if observation_started_at is not None else now - timedelta(seconds=LOOKBACK_SECONDS)
+    start = (
+        observation_started_at
+        if observation_started_at is not None
+        else now - timedelta(seconds=LOOKBACK_SECONDS)
+    )
     expression = '{ $.kind = "' + EVENT_KIND + '" }'
     records, tokens, event_ids = [], set(), set()
     total_bytes = 0
@@ -439,10 +732,16 @@ def query(scope, log_group, now, *, observation_started_at=None):
     for _ in range(MAX_PAGES):
         try:
             page = awsio.filter_log_events(
-                log_group, region=scope.region,
-                start_ms=int(start.timestamp() * 1000), end_ms=int(now.timestamp() * 1000),
-                filter_pattern=expression, limit=10000, next_token=token,
-                deadline=scope.deadline, single_attempt=True)
+                log_group,
+                region=scope.region,
+                start_ms=int(start.timestamp() * 1000),
+                end_ms=int(now.timestamp() * 1000),
+                filter_pattern=expression,
+                limit=10000,
+                next_token=token,
+                deadline=scope.deadline,
+                single_attempt=True,
+            )
         except awsio.ResponseTooLarge:
             return records, "partial" if records else "unavailable", "cap"
         except awsio.AwsError:
@@ -473,7 +772,9 @@ def query(scope, log_group, now, *, observation_started_at=None):
                     event_ids.add(key)
                 if len(records) >= MAX_RECORDS:
                     return records, "partial", "cap"
-                records.append({"logStreamName": record.get("logStreamName"), "message": record.get("message")})
+                records.append(
+                    {"logStreamName": record.get("logStreamName"), "message": record.get("message")}
+                )
             token = page.get("nextToken")
             if token is None:
                 return records, "complete", "none"
@@ -507,24 +808,37 @@ def publish(scope, bucket, tier, current, records, priors, now, observation):
         create = current.state != "present"
         try:
             awsio.put_object(
-                bucket, f"views/outcomes/{tier}.json", raw, region=scope.region,
+                bucket,
+                f"views/outcomes/{tier}.json",
+                raw,
+                region=scope.region,
                 content_type="application/json",
                 if_none_match="*" if create else None,
                 if_match=None if create else current.etag,
-                deadline=scope.deadline, single_attempt=True)
+                deadline=scope.deadline,
+                single_attempt=True,
+            )
         except awsio.PreconditionFailed:
             initialized = initialized or create
             current = read_prior(scope, bucket, tier, now)
             if current.state != "present":
                 # Bootstrap collision permits only a readable current object.
-                return False, "prior_read_denied" if current.state == "existence_unknown" else "prior_read_failed"
+                return (
+                    False,
+                    "prior_read_denied"
+                    if current.state == "existence_unknown"
+                    else "prior_read_failed",
+                )
             continue
         except awsio.AwsError:
             return False, "write_failed"
         priors[tier] = projection
         if create:
             verified = read_prior(scope, bucket, tier, now)
-            if verified.state != "present" or hashlib.sha256(verified.raw).digest() != hashlib.sha256(raw).digest():
+            if (
+                verified.state != "present"
+                or hashlib.sha256(verified.raw).digest() != hashlib.sha256(raw).digest()
+            ):
                 return False, "created_but_readback_unverified"
         return True, "published"
     return False, "write_conflict"
@@ -537,16 +851,41 @@ def _fixture(args):
         if len(raw) > MAX_QUERY_BYTES:
             raise ObserverError("fixture_cap")
         fixture = strict_json(raw)
-        if type(fixture) is not dict or set(fixture) - {"events", "priors", "now", "observation_state", "reason"}:
+        if type(fixture) is not dict or set(fixture) - {
+            "events",
+            "priors",
+            "now",
+            "observation_state",
+            "reason",
+        }:
             raise ObserverError("invalid_fixture")
-        now = parse_timestamp(fixture.get("now")) if "now" in fixture else datetime.now(timezone.utc)
-        if now is None or type(fixture.get("events")) is not list or type(fixture.get("priors", {})) is not dict or set(fixture.get("priors", {})) - set(TIERS):
+        now = (
+            parse_timestamp(fixture.get("now")) if "now" in fixture else datetime.now(timezone.utc)
+        )
+        if (
+            now is None
+            or type(fixture.get("events")) is not list
+            or type(fixture.get("priors", {})) is not dict
+            or set(fixture.get("priors", {})) - set(TIERS)
+        ):
             raise ObserverError("invalid_fixture")
         state = fixture.get("observation_state", "complete")
         reason = fixture.get("reason", "none")
-        if state not in {"complete", "partial", "unavailable"} or reason not in {"none", "cap", "read_failed", "invalid_event", "conflict"}:
+        if state not in {"complete", "partial", "unavailable"} or reason not in {
+            "none",
+            "cap",
+            "read_failed",
+            "invalid_event",
+            "conflict",
+        }:
             raise ObserverError("invalid_fixture")
-        projections = reduce_projections(fixture["events"], fixture.get("priors", {}), now=now, observation_state=state, reason=reason)
+        projections = reduce_projections(
+            fixture["events"],
+            fixture.get("priors", {}),
+            now=now,
+            observation_state=state,
+            reason=reason,
+        )
         directory = Path(args.output_dir)
         directory.mkdir(mode=0o700, parents=False, exist_ok=False)
         for tier, projection in projections.items():
@@ -566,7 +905,9 @@ def _main(argv=None):
     parser.add_argument("--bucket")
     parser.add_argument("--region")
     parser.add_argument("--log-group")
-    parser.add_argument("--recording-since", help="Witnessed original recording capability birth in UTC")
+    parser.add_argument(
+        "--recording-since", help="Witnessed original recording capability birth in UTC"
+    )
     parser.add_argument("--deadline-seconds", type=int, default=180)
     parser.add_argument("--fixture")
     parser.add_argument("--output-dir")
@@ -574,8 +915,14 @@ def _main(argv=None):
     if not 1 <= args.deadline_seconds <= 180:
         parser.error("deadline must be between 1 and 180 seconds")
     if args.fixture or args.output_dir:
-        if not (args.fixture and args.output_dir) or any((args.bucket, args.region, args.log_group)) or args.recording_since is not None:
-            parser.error("fixture mode requires fixture/output-dir and excludes production arguments")
+        if (
+            not (args.fixture and args.output_dir)
+            or any((args.bucket, args.region, args.log_group))
+            or args.recording_since is not None
+        ):
+            parser.error(
+                "fixture mode requires fixture/output-dir and excludes production arguments"
+            )
         return _fixture(args)
     if not all((args.bucket, args.region, args.log_group)):
         parser.error("production requires bucket, region and log-group")
@@ -596,14 +943,21 @@ def _main(argv=None):
     scope = AwsScope(args.region, time.monotonic() + args.deadline_seconds)
     records, state, reason = query(scope, args.log_group, now, observation_started_at=start)
     end = now if state != "unavailable" else None
-    observation = dict(observation_started_at=start, observation_completed_at=end, observation_state=state, reason=reason)
+    observation = dict(
+        observation_started_at=start,
+        observation_completed_at=end,
+        observation_state=state,
+        reason=reason,
+    )
     current = {tier: read_prior(scope, args.bucket, tier, now) for tier in TIERS}
     priors = {tier: value.projection for tier, value in current.items() if value.state == "present"}
     if any(value.state != "present" for value in current.values()) and state == "complete":
         observation.update(observation_state="partial", reason="read_failed")
     results = []
     for tier in TIERS:
-        success, diagnostic = publish(scope, args.bucket, tier, current[tier], records, priors, now, observation)
+        success, diagnostic = publish(
+            scope, args.bucket, tier, current[tier], records, priors, now, observation
+        )
         print(f"observer_{tier}_{diagnostic}")
         results.append(success)
     return 0 if all(results) else 1

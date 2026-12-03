@@ -94,6 +94,7 @@ def build_payload(
 
 # --- event builders -------------------------------------------------------------------------------
 
+
 def stack_detail_events(
     tier: str, stacks: Sequence[Mapping[str, Any]], dataplane: Mapping[str, Any] | None = None
 ) -> list[tuple[dict[str, str], dict[str, Any]]]:
@@ -154,33 +155,50 @@ def stack_identity_events(
         users = (detail or {}).get("users") or []
         accounts = (detail or {}).get("service_accounts") or []
         plugins = (detail or {}).get("plugins") or []
-        out.append((
-            {"tier": tier, "pillar": "E", "event": "stack_detail"},
-            {
-                "stack": slug,
-                "users": [
-                    {"login": u.get("login"), "name": u.get("name"),
-                     "email_domain": u.get("email_domain"), "role": u.get("role"),
-                     "last_seen_at": u.get("lastSeenAt")}
-                    for u in users
-                ],
-                "user_count": len(users),
-                "admin_count": len([u for u in users if u.get("role") == "Admin"]),
-                "service_accounts": [
-                    {"name": a.get("name"), "kind": a.get("kind"), "role": a.get("role"),
-                     "tokens": a.get("tokens"), "disabled": bool(a.get("isDisabled"))}
-                    for a in accounts
-                ],
-                "service_account_tokens": sum(a.get("tokens") or 0 for a in accounts),
-                "plugins": [
-                    {"slug": p.get("pluginSlug"), "version": p.get("version"),
-                     "latest_version": p.get("latestVersion"),
-                     "drift": bool(p.get("version") and p.get("latestVersion")
-                                   and p["version"] != p["latestVersion"])}
-                    for p in plugins
-                ],
-            },
-        ))
+        out.append(
+            (
+                {"tier": tier, "pillar": "E", "event": "stack_detail"},
+                {
+                    "stack": slug,
+                    "users": [
+                        {
+                            "login": u.get("login"),
+                            "name": u.get("name"),
+                            "email_domain": u.get("email_domain"),
+                            "role": u.get("role"),
+                            "last_seen_at": u.get("lastSeenAt"),
+                        }
+                        for u in users
+                    ],
+                    "user_count": len(users),
+                    "admin_count": len([u for u in users if u.get("role") == "Admin"]),
+                    "service_accounts": [
+                        {
+                            "name": a.get("name"),
+                            "kind": a.get("kind"),
+                            "role": a.get("role"),
+                            "tokens": a.get("tokens"),
+                            "disabled": bool(a.get("isDisabled")),
+                        }
+                        for a in accounts
+                    ],
+                    "service_account_tokens": sum(a.get("tokens") or 0 for a in accounts),
+                    "plugins": [
+                        {
+                            "slug": p.get("pluginSlug"),
+                            "version": p.get("version"),
+                            "latest_version": p.get("latestVersion"),
+                            "drift": bool(
+                                p.get("version")
+                                and p.get("latestVersion")
+                                and p["version"] != p["latestVersion"]
+                            ),
+                        }
+                        for p in plugins
+                    ],
+                },
+            )
+        )
     return out
 
 
@@ -223,20 +241,26 @@ def retention_change_events(
     ]
 
 
-def summary_event(
-    tier: str, meta: Mapping[str, Any]
-) -> tuple[dict[str, str], dict[str, Any]]:
+def summary_event(tier: str, meta: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, Any]]:
     line = {**dict(meta), "level": "error" if meta.get("scan_healthy") is False else "info"}
     return ({"tier": tier, "pillar": "scan", "event": "scan_summary"}, line)
 
 
 # --- the pusher -----------------------------------------------------------------------------------
 
+
 class LokiWriter:
     """POSTs to exactly one configured Loki push endpoint. Same narrow-write contract as Mimir's."""
 
-    def __init__(self, base_url: str, tenant: str, token: str, *, dry_run: bool = False,
-                 timeout: float = 60.0) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        tenant: str,
+        token: str,
+        *,
+        dry_run: bool = False,
+        timeout: float = 60.0,
+    ) -> None:
         base = base_url.rstrip("/")
         if not base.startswith("https://"):
             raise LokiPushRefused(f"Loki push must be https, got {base_url!r}")

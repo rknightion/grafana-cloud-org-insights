@@ -21,29 +21,31 @@ from typing import Iterable, Mapping
 from collector import observability_score
 
 # Label keys any metric may carry. Adding to this list is a deliberate cardinality decision.
-ALLOWED_LABELS = frozenset({
-    "stack",      # 271 values, the primary key
-    "region",     # 8
-    "cluster",    # 10
-    "tier",       # 4
-    "reason",     # closed failure vocabulary
-    "role",       # admin/editor/viewer
-    "signal",     # metrics/logs/traces/profiles/alerts/grafana
-    "status",     # active/paused/total
-    "severity",
-    "kind",
-    "version",    # the maturity-rubric version, NOT a Grafana build string
-    "dimension",  # 9, the maturity RUBRIC keys - a closed set defined in code, not from the estate
-    "component",  # 8, the seven coverage-score components plus the row-level eligibility decision
-    "input",      # 4, emit/hydrate.py INPUT_OWNER - a closed set defined in code
-    # Assistant's own chat taxonomy, and ONLY on the estate-wide rollup that carries no `stack` label
-    # (pillars/ai.py). Observed 2026-08-20: 6 categories x 6 surfaces in 21 real combinations, declared
-    # at 8 x 8. Neither value is tenant-authored, so the set is bounded by the product, and
-    # `gcinsight_ai_estate_category_combos` makes any expansion visible. The per-stack cross product
-    # would be 273 x 21 and is deliberately a view (`ai_category_surface`) instead.
-    "category",   # Dashboard / Investigate / Learn / Observe / Other / Errors
-    "surface",    # web / automation / a2a / cli / slack / lodestone
-})
+ALLOWED_LABELS = frozenset(
+    {
+        "stack",  # 271 values, the primary key
+        "region",  # 8
+        "cluster",  # 10
+        "tier",  # 4
+        "reason",  # closed failure vocabulary
+        "role",  # admin/editor/viewer
+        "signal",  # metrics/logs/traces/profiles/alerts/grafana
+        "status",  # active/paused/total
+        "severity",
+        "kind",
+        "version",  # the maturity-rubric version, NOT a Grafana build string
+        "dimension",  # 9, the maturity RUBRIC keys - a closed set defined in code, not from the estate
+        "component",  # 8, the seven coverage-score components plus the row-level eligibility decision
+        "input",  # 4, emit/hydrate.py INPUT_OWNER - a closed set defined in code
+        # Assistant's own chat taxonomy, and ONLY on the estate-wide rollup that carries no `stack` label
+        # (pillars/ai.py). Observed 2026-08-20: 6 categories x 6 surfaces in 21 real combinations, declared
+        # at 8 x 8. Neither value is tenant-authored, so the set is bounded by the product, and
+        # `gcinsight_ai_estate_category_combos` makes any expansion visible. The per-stack cross product
+        # would be 273 x 21 and is deliberately a view (`ai_category_surface`) instead.
+        "category",  # Dashboard / Investigate / Learn / Observe / Other / Errors
+        "surface",  # web / automation / a2a / cli / slack / lodestone
+    }
+)
 
 # Values that betray an unbounded dimension having leaked into a label.
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+")

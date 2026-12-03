@@ -50,64 +50,110 @@ def _n(stack: dict, field: str) -> float:
 class Trace(NamedTuple):
     metric: str
     labels: dict[str, str]
-    source: str                                   # the named source field(s), for the audit table
+    source: str  # the named source field(s), for the audit table
     derive: Callable[[list[dict[str, Any]]], float]
-    money: bool = False                           # must be sourced from billingActiveUsers
+    money: bool = False  # must be sourced from billingActiveUsers
     note: str = ""
 
 
 # Ordered as a reader would want them: estate size, then people, then money.
 TRACES: list[Trace] = [
-    Trace("gcinsight_estate_stacks", {"status": "total"},
-          "count of records in /instances",
-          lambda st: float(len(st))),
-    Trace("gcinsight_estate_stacks", {"status": "active"},
-          "status == 'active'",
-          lambda st: float(len([s for s in st if s.get("status") == "active"]))),
-    Trace("gcinsight_estate_stacks", {"status": "paused"},
-          "status != 'active'",
-          lambda st: float(len([s for s in st if s.get("status") != "active"])),
-          note="The estate's 4 paused stacks. Skipped by a scan, never counted as failures."),
-    Trace("gcinsight_estate_dashboards", {},
-          "sum(dashboardCnt)",
-          lambda st: sum(_n(s, "dashboardCnt") for s in st)),
-    Trace("gcinsight_estate_alert_rules", {},
-          "sum(alertCnt)",
-          lambda st: sum(_n(s, "alertCnt") for s in st)),
-    Trace("gcinsight_estate_active_users", {},
-          "sum(currentActiveUsers)",
-          lambda st: sum(_n(s, "currentActiveUsers") for s in st),
-          note="NOT valid for money - the billed line is lower; see the money rule below."),
-    Trace("gcinsight_estate_daily_users", {},
-          "sum(dailyUserCnt)",
-          lambda st: sum(_n(s, "dailyUserCnt") for s in st)),
-    Trace("gcinsight_estate_users_by_role", {"role": "admin"},
-          "sum(currentActiveAdminUsers)",
-          lambda st: sum(_n(s, "currentActiveAdminUsers") for s in st)),
-    Trace("gcinsight_estate_users_by_role", {"role": "editor"},
-          "sum(currentActiveEditorUsers)",
-          lambda st: sum(_n(s, "currentActiveEditorUsers") for s in st)),
-    Trace("gcinsight_estate_users_by_role", {"role": "viewer"},
-          "sum(currentActiveViewerUsers)",
-          lambda st: sum(_n(s, "currentActiveViewerUsers") for s in st)),
-    Trace("gcinsight_estate_us_region_stacks", {},
-          "regionSlug starts with prod-us / us-",
-          lambda st: float(len([s for s in st
-                                if str(s.get("regionSlug") or "").startswith(("prod-us", "us-"))])),
-          note="Data-residency question. Read from regionSlug, never munged from the hostname."),
+    Trace(
+        "gcinsight_estate_stacks",
+        {"status": "total"},
+        "count of records in /instances",
+        lambda st: float(len(st)),
+    ),
+    Trace(
+        "gcinsight_estate_stacks",
+        {"status": "active"},
+        "status == 'active'",
+        lambda st: float(len([s for s in st if s.get("status") == "active"])),
+    ),
+    Trace(
+        "gcinsight_estate_stacks",
+        {"status": "paused"},
+        "status != 'active'",
+        lambda st: float(len([s for s in st if s.get("status") != "active"])),
+        note="The estate's 4 paused stacks. Skipped by a scan, never counted as failures.",
+    ),
+    Trace(
+        "gcinsight_estate_dashboards",
+        {},
+        "sum(dashboardCnt)",
+        lambda st: sum(_n(s, "dashboardCnt") for s in st),
+    ),
+    Trace(
+        "gcinsight_estate_alert_rules",
+        {},
+        "sum(alertCnt)",
+        lambda st: sum(_n(s, "alertCnt") for s in st),
+    ),
+    Trace(
+        "gcinsight_estate_active_users",
+        {},
+        "sum(currentActiveUsers)",
+        lambda st: sum(_n(s, "currentActiveUsers") for s in st),
+        note="NOT valid for money - the billed line is lower; see the money rule below.",
+    ),
+    Trace(
+        "gcinsight_estate_daily_users",
+        {},
+        "sum(dailyUserCnt)",
+        lambda st: sum(_n(s, "dailyUserCnt") for s in st),
+    ),
+    Trace(
+        "gcinsight_estate_users_by_role",
+        {"role": "admin"},
+        "sum(currentActiveAdminUsers)",
+        lambda st: sum(_n(s, "currentActiveAdminUsers") for s in st),
+    ),
+    Trace(
+        "gcinsight_estate_users_by_role",
+        {"role": "editor"},
+        "sum(currentActiveEditorUsers)",
+        lambda st: sum(_n(s, "currentActiveEditorUsers") for s in st),
+    ),
+    Trace(
+        "gcinsight_estate_users_by_role",
+        {"role": "viewer"},
+        "sum(currentActiveViewerUsers)",
+        lambda st: sum(_n(s, "currentActiveViewerUsers") for s in st),
+    ),
+    Trace(
+        "gcinsight_estate_us_region_stacks",
+        {},
+        "regionSlug starts with prod-us / us-",
+        lambda st: float(
+            len([s for s in st if str(s.get("regionSlug") or "").startswith(("prod-us", "us-"))])
+        ),
+        note="Data-residency question. Read from regionSlug, never munged from the hostname.",
+    ),
     # --- Money. Only billingActiveUsers is valid here. -----------------------------------------------
-    Trace("gcinsight_cost_billed_users", {},
-          "sum(billingActiveUsers)",
-          lambda st: sum(_n(s, "billingActiveUsers") for s in st),
-          money=True,
-          note="THE billed line. Lower than currentActiveUsers; the spread is computed below."),
-    Trace("gcinsight_cost_series_per_billed_user", {},
-          "sum(hmInstancePromCurrentActiveSeries) / sum(billingActiveUsers)",
-          lambda st: round(sum(_n(s, "hmInstancePromCurrentActiveSeries") for s in st)
-                           / sum(_n(s, "billingActiveUsers") for s in st), 1)
-          if sum(_n(s, "billingActiveUsers") for s in st) else 0.0,
-          money=True,
-          note="Unit-cost denominator. Uses the billed figure on BOTH halves of the ratio."),
+    Trace(
+        "gcinsight_cost_billed_users",
+        {},
+        "sum(billingActiveUsers)",
+        lambda st: sum(_n(s, "billingActiveUsers") for s in st),
+        money=True,
+        note="THE billed line. Lower than currentActiveUsers; the spread is computed below.",
+    ),
+    Trace(
+        "gcinsight_cost_series_per_billed_user",
+        {},
+        "sum(hmInstancePromCurrentActiveSeries) / sum(billingActiveUsers)",
+        lambda st: (
+            round(
+                sum(_n(s, "hmInstancePromCurrentActiveSeries") for s in st)
+                / sum(_n(s, "billingActiveUsers") for s in st),
+                1,
+            )
+            if sum(_n(s, "billingActiveUsers") for s in st)
+            else 0.0
+        ),
+        money=True,
+        note="Unit-cost denominator. Uses the billed figure on BOTH halves of the ratio.",
+    ),
 ]
 
 MONEY_SOURCE = "billingActiveUsers"
@@ -122,7 +168,9 @@ def load_scan(key: str | None, local: str | None) -> dict:
         raise SystemExit("GCINSIGHT_S3_BUCKET is required when --scan is not supplied")
     out = subprocess.run(
         ["aws", "s3", "cp", f"s3://{bucket}/{key or DEFAULT_KEY}", "-"],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     )
     return json.loads(out.stdout)
 
@@ -153,9 +201,27 @@ def live_values(names: set[str], context: str) -> dict[tuple[str, tuple], float]
     selector = "|".join(sorted(n.removeprefix("gcinsight_") for n in names))
     expr = f'{{__name__=~"gcinsight_({selector})"}}'
     out = subprocess.run(
-        ["gcx", "metrics", "query", expr, "--context", context, "-d", "grafanacloud-prom",
-         "--from", "now-6h", "--to", "now", "--step", "5m", "-o", "json"],
-        capture_output=True, text=True, check=True,
+        [
+            "gcx",
+            "metrics",
+            "query",
+            expr,
+            "--context",
+            context,
+            "-d",
+            "grafanacloud-prom",
+            "--from",
+            "now-6h",
+            "--to",
+            "now",
+            "--step",
+            "5m",
+            "-o",
+            "json",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
     )
     body = "\n".join(l for l in out.stdout.splitlines() if not l.startswith('{"class"'))
     result = json.loads(body)["data"]["result"]
@@ -181,8 +247,14 @@ def run(scan: dict, *, check_live: bool, context: str = "") -> tuple[list[dict],
         recomputed = t.derive(stacks)
         pillar = published.get(key)
         row = {
-            "metric": t.metric, "labels": t.labels, "source": t.source, "money": t.money,
-            "note": t.note, "recomputed": recomputed, "pillar": pillar, "live": live.get(key),
+            "metric": t.metric,
+            "labels": t.labels,
+            "source": t.source,
+            "money": t.money,
+            "note": t.note,
+            "recomputed": recomputed,
+            "pillar": pillar,
+            "live": live.get(key),
             "status": "ok",
         }
 
@@ -227,13 +299,18 @@ def render(rows: list[dict], scan: dict, *, check_live: bool) -> str:
         "independently of the pillar that publishes it. `Recomputed` and `Published` disagreeing is a "
         "defect in one of the two.",
         "",
-        "| Number | Source field | Recomputed | Published |" + (" On stack |" if check_live else "")
+        "| Number | Source field | Recomputed | Published |"
+        + (" On stack |" if check_live else "")
         + " Status |",
         "|---|---|---:|---:|" + ("---:|" if check_live else "") + "---|",
     ]
     for r in rows:
         money = " **£**" if r["money"] else ""
-        live = f" {r['live']:,.1f} |" if check_live and r["live"] is not None else (" - |" if check_live else "")
+        live = (
+            f" {r['live']:,.1f} |"
+            if check_live and r["live"] is not None
+            else (" - |" if check_live else "")
+        )
         ok = "ok" if r["status"] == "ok" else r["status"]
         out.append(
             f"| `{r['metric']}`{_label_str(r['labels'])}{money} | `{r['source']}` | "
@@ -243,8 +320,12 @@ def render(rows: list[dict], scan: dict, *, check_live: bool) -> str:
     if notes:
         out += ["", "## Notes", ""]
         out += [f"- `{r['metric']}` - {r['note']}" for r in notes]
-    billed = next((r["recomputed"] for r in rows if r["metric"] == "gcinsight_cost_billed_users"), 0)
-    active = next((r["recomputed"] for r in rows if r["metric"] == "gcinsight_estate_active_users"), 0)
+    billed = next(
+        (r["recomputed"] for r in rows if r["metric"] == "gcinsight_cost_billed_users"), 0
+    )
+    active = next(
+        (r["recomputed"] for r in rows if r["metric"] == "gcinsight_estate_active_users"), 0
+    )
     spread = (active - billed) / billed * 100 if billed else 0
     out += [
         "",
@@ -260,13 +341,19 @@ def render(rows: list[dict], scan: dict, *, check_live: bool) -> str:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--scan", help="local scan object instead of S3")
     ap.add_argument("--key", help=f"S3 key to read (default {DEFAULT_KEY})")
-    ap.add_argument("--live", action="store_true", help="also compare against the configured write stack")
-    ap.add_argument("--context", default=os.environ.get("GCINSIGHT_GCX_CONTEXT", ""),
-                    help="gcx context for --live; defaults to GCINSIGHT_GCX_CONTEXT")
+    ap.add_argument(
+        "--live", action="store_true", help="also compare against the configured write stack"
+    )
+    ap.add_argument(
+        "--context",
+        default=os.environ.get("GCINSIGHT_GCX_CONTEXT", ""),
+        help="gcx context for --live; defaults to GCINSIGHT_GCX_CONTEXT",
+    )
     ap.add_argument("--markdown", help="write the delivery-pack table to this path")
     args = ap.parse_args()
 

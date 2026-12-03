@@ -37,44 +37,78 @@ AI_BILLING_DEFAULTS = {
     "GCINSIGHT_AI_PERSONAL_ALLOWANCE": "40000000",
     "GCINSIGHT_AI_SYSTEM_ALLOWANCE": "500000000",
 }
-ADDITIVE_SCAN_DEFAULTS = {**PRODUCER_RULE_DEFAULTS, **OUTCOME_OBSERVER_DEFAULTS,
-                          **AI_BILLING_DEFAULTS}
+ADDITIVE_SCAN_DEFAULTS = {
+    **PRODUCER_RULE_DEFAULTS,
+    **OUTCOME_OBSERVER_DEFAULTS,
+    **AI_BILLING_DEFAULTS,
+}
 
 SCAN_ENV = (
-    "GCINSIGHT_ORG_ID", "GCINSIGHT_WRITE_STACK", "GCINSIGHT_MIMIR_URL",
-    "GCINSIGHT_MIMIR_TENANT", "GCINSIGHT_LOKI_URL", "GCINSIGHT_LOKI_TENANT",
-    "GCINSIGHT_S3_BUCKET", "GCINSIGHT_S3_REGION", "GCINSIGHT_SSM_REGION",
-    "GCINSIGHT_STACK_TOKEN_PREFIX", "GCINSIGHT_METRIC_PREFIX", "GCINSIGHT_LOKI_JOB",
-    "GCINSIGHT_USER_AGENT", "GCINSIGHT_OPT_OUT", "GCINSIGHT_COVERAGE_SCORE_WEIGHTS",
+    "GCINSIGHT_ORG_ID",
+    "GCINSIGHT_WRITE_STACK",
+    "GCINSIGHT_MIMIR_URL",
+    "GCINSIGHT_MIMIR_TENANT",
+    "GCINSIGHT_LOKI_URL",
+    "GCINSIGHT_LOKI_TENANT",
+    "GCINSIGHT_S3_BUCKET",
+    "GCINSIGHT_S3_REGION",
+    "GCINSIGHT_SSM_REGION",
+    "GCINSIGHT_STACK_TOKEN_PREFIX",
+    "GCINSIGHT_METRIC_PREFIX",
+    "GCINSIGHT_LOKI_JOB",
+    "GCINSIGHT_USER_AGENT",
+    "GCINSIGHT_OPT_OUT",
+    "GCINSIGHT_COVERAGE_SCORE_WEIGHTS",
     "GCINSIGHT_DASHBOARD_DETAIL_ENABLED",
     "GCINSIGHT_EXPECTED_RETENTION_POLICY",
     "GCINSIGHT_FLEET_DEFAULT_SCRAPE_INTERVAL",
     "GCINSIGHT_READER_PRODUCT_READS",
-    "GCINSIGHT_LABEL_INVENTORY_ENABLED", "GCINSIGHT_LABEL_INVENTORY_TUNABLES",
-    "GCINSIGHT_LABEL_INVENTORY_STATIC_NAMES", "GCINSIGHT_LABEL_INVENTORY_BUDGET_SECONDS",
-    "GCINSIGHT_LOKI_VOLUME_ENABLED", "GCINSIGHT_RULE_INVENTORY_ENABLED",
+    "GCINSIGHT_LABEL_INVENTORY_ENABLED",
+    "GCINSIGHT_LABEL_INVENTORY_TUNABLES",
+    "GCINSIGHT_LABEL_INVENTORY_STATIC_NAMES",
+    "GCINSIGHT_LABEL_INVENTORY_BUDGET_SECONDS",
+    "GCINSIGHT_LOKI_VOLUME_ENABLED",
+    "GCINSIGHT_RULE_INVENTORY_ENABLED",
     "GCINSIGHT_OUTCOME_OBSERVER_ENABLED",
-    "GCINSIGHT_AI_BILLING_ENABLED", "GCINSIGHT_AI_PERSONAL_ALLOWANCE",
+    "GCINSIGHT_AI_BILLING_ENABLED",
+    "GCINSIGHT_AI_PERSONAL_ALLOWANCE",
     "GCINSIGHT_AI_SYSTEM_ALLOWANCE",
 )
 PROVISIONER_ENV = (
-    "GCINSIGHT_ORG_ID", "GCINSIGHT_SSM_REGION", "GCINSIGHT_STACK_TOKEN_PREFIX",
-    "GCINSIGHT_ROLE_NAME", "GCINSIGHT_ROLE_DISPLAY", "GCINSIGHT_ROLE_GROUP",
-    "GCINSIGHT_READER_SA_NAME", "GCINSIGHT_ADMIN_SA_NAME",
-    "GCINSIGHT_TOKEN_NAME_PREFIX", "GCINSIGHT_OPT_OUT",
+    "GCINSIGHT_ORG_ID",
+    "GCINSIGHT_SSM_REGION",
+    "GCINSIGHT_STACK_TOKEN_PREFIX",
+    "GCINSIGHT_ROLE_NAME",
+    "GCINSIGHT_ROLE_DISPLAY",
+    "GCINSIGHT_ROLE_GROUP",
+    "GCINSIGHT_READER_SA_NAME",
+    "GCINSIGHT_ADMIN_SA_NAME",
+    "GCINSIGHT_TOKEN_NAME_PREFIX",
+    "GCINSIGHT_OPT_OUT",
     "GCINSIGHT_READER_PRODUCT_READS",
 )
 DASHBOARD_ENV = (
-    "GCINSIGHT_WRITE_STACK_ID", "GCINSIGHT_WRITE_STACK_URL", "GCINSIGHT_S3_BUCKET",
-    "GCINSIGHT_S3_REGION", "GCINSIGHT_METRIC_PREFIX", "GCINSIGHT_DASHBOARD_UID_PREFIX",
-    "GCINSIGHT_DASHBOARD_TITLE_PREFIX", "GCINSIGHT_DASHBOARD_DS_NAME",
-    "GCINSIGHT_DASHBOARD_FOLDER_TITLE", "GCINSIGHT_DASHBOARD_TAG",
+    "GCINSIGHT_WRITE_STACK_ID",
+    "GCINSIGHT_WRITE_STACK_URL",
+    "GCINSIGHT_S3_BUCKET",
+    "GCINSIGHT_S3_REGION",
+    "GCINSIGHT_METRIC_PREFIX",
+    "GCINSIGHT_DASHBOARD_UID_PREFIX",
+    "GCINSIGHT_DASHBOARD_TITLE_PREFIX",
+    "GCINSIGHT_DASHBOARD_DS_NAME",
+    "GCINSIGHT_DASHBOARD_FOLDER_TITLE",
+    "GCINSIGHT_DASHBOARD_TAG",
     "GCINSIGHT_INSIGHTS_FOLDER_UID",
 )
 ALERT_ENV = (
-    "GCINSIGHT_WRITE_STACK_URL", "GCINSIGHT_INSIGHTS_FOLDER_UID", "GCINSIGHT_PROM_DS_UID",
-    "GCINSIGHT_METRIC_PREFIX", "GCINSIGHT_ALERT_RULE_GROUP", "GCINSIGHT_ALERT_RULE_UIDS_JSON",
-    "GCINSIGHT_ALERT_TITLE_PREFIX", "GCINSIGHT_ALERT_TITLE_SEPARATOR",
+    "GCINSIGHT_WRITE_STACK_URL",
+    "GCINSIGHT_INSIGHTS_FOLDER_UID",
+    "GCINSIGHT_PROM_DS_UID",
+    "GCINSIGHT_METRIC_PREFIX",
+    "GCINSIGHT_ALERT_RULE_GROUP",
+    "GCINSIGHT_ALERT_RULE_UIDS_JSON",
+    "GCINSIGHT_ALERT_TITLE_PREFIX",
+    "GCINSIGHT_ALERT_TITLE_SEPARATOR",
     "GCINSIGHT_ALERT_SERVICE_LABEL",
 )
 PROJECTION_ENVS = {
@@ -83,10 +117,13 @@ PROJECTION_ENVS = {
     "dashboards": DASHBOARD_ENV,
     "alerts": ALERT_ENV,
 }
-OPTIONAL_EMPTY_ENV = frozenset({
-    "GCINSIGHT_OPT_OUT", "GCINSIGHT_EXPECTED_RETENTION_POLICY",
-    "GCINSIGHT_READER_PRODUCT_READS",
-})
+OPTIONAL_EMPTY_ENV = frozenset(
+    {
+        "GCINSIGHT_OPT_OUT",
+        "GCINSIGHT_EXPECTED_RETENTION_POLICY",
+        "GCINSIGHT_READER_PRODUCT_READS",
+    }
+)
 
 
 class InvalidIdentity(ValueError):
@@ -113,13 +150,13 @@ def external_metric_name(name: str) -> str:
         if metric_prefix() == CANONICAL_METRIC_PREFIX:
             return name
         raise InvalidIdentity(f"metric {name!r} is outside the canonical {canonical!r} namespace")
-    return f"{metric_prefix()}_{name[len(canonical):]}"
+    return f"{metric_prefix()}_{name[len(canonical) :]}"
 
 
 def canonical_metric_name(name: str) -> str:
     external = f"{metric_prefix()}_"
     if name.startswith(external):
-        return f"{CANONICAL_METRIC_PREFIX}_{name[len(external):]}"
+        return f"{CANONICAL_METRIC_PREFIX}_{name[len(external) :]}"
     return name
 
 
@@ -144,11 +181,15 @@ def map_tree(value: Any) -> Any:
 # sorts object keys, drops whitespace and writes an integral float as an integer. The manifest holds
 # whatever a person typed. Hashing the raw strings made the same policy produce two digests and every
 # task refuse to start (GCI-0045), so both sides hash the value in this one canonical form instead.
-JSON_VALUED_ENV = frozenset({
-    "GCINSIGHT_COVERAGE_SCORE_WEIGHTS", "GCINSIGHT_EXPECTED_RETENTION_POLICY",
-    "GCINSIGHT_ALERT_RULE_UIDS_JSON",
-    "GCINSIGHT_LABEL_INVENTORY_TUNABLES", "GCINSIGHT_LABEL_INVENTORY_STATIC_NAMES",
-})
+JSON_VALUED_ENV = frozenset(
+    {
+        "GCINSIGHT_COVERAGE_SCORE_WEIGHTS",
+        "GCINSIGHT_EXPECTED_RETENTION_POLICY",
+        "GCINSIGHT_ALERT_RULE_UIDS_JSON",
+        "GCINSIGHT_LABEL_INVENTORY_TUNABLES",
+        "GCINSIGHT_LABEL_INVENTORY_STATIC_NAMES",
+    }
+)
 
 
 def _integral(value: Any) -> Any:
@@ -183,16 +224,20 @@ def canonical_projection(kind: str, environ: Mapping[str, str] | None = None) ->
     if kind == "scan" and not any(name in source for name in LABEL_INVENTORY_DEFAULTS):
         names = tuple(name for name in names if name not in LABEL_INVENTORY_DEFAULTS)
     if kind == "scan":
-        names = tuple(name for name in names
-                      if name not in ADDITIVE_SCAN_DEFAULTS or name in source)
+        names = tuple(
+            name for name in names if name not in ADDITIVE_SCAN_DEFAULTS or name in source
+        )
     out = {name: str(source.get(name, "")).strip() for name in names}
-    return {name: canonical_json_text(value) if name in JSON_VALUED_ENV and value else value
-            for name, value in out.items()}
+    return {
+        name: canonical_json_text(value) if name in JSON_VALUED_ENV and value else value
+        for name, value in out.items()
+    }
 
 
 def projection_digest(kind: str, environ: Mapping[str, str] | None = None) -> str:
-    payload = json.dumps(canonical_projection(kind, environ), sort_keys=True,
-                         separators=(",", ":")).encode()
+    payload = json.dumps(
+        canonical_projection(kind, environ), sort_keys=True, separators=(",", ":")
+    ).encode()
     return hashlib.sha256(payload).hexdigest()
 
 
@@ -211,8 +256,10 @@ def verify_runtime_projection(kind: str, *, environ: Mapping[str, str] | None = 
         legacy_candidates = [dict(source)]
         for name, default in ADDITIVE_SCAN_DEFAULTS.items():
             if str(source.get(name, default)).strip() == default:
-                legacy_candidates += [{key: value for key, value in candidate.items() if key != name}
-                                      for candidate in list(legacy_candidates)]
+                legacy_candidates += [
+                    {key: value for key, value in candidate.items() if key != name}
+                    for candidate in list(legacy_candidates)
+                ]
         for legacy in legacy_candidates:
             legacy_digest = projection_digest(kind, legacy)
             if legacy_digest == expected:
@@ -222,14 +269,19 @@ def verify_runtime_projection(kind: str, *, environ: Mapping[str, str] | None = 
         # Old immutable consumers can run the default-off additive interface. Never accept an old
         # digest for a changed policy: every new field must render the exact canonical default.
         defaults_match = all(
-            canonical_json_text(str(source.get(name, default)).strip()) == canonical_json_text(default)
-            if name in JSON_VALUED_ENV else str(source.get(name, default)).strip() == default
+            canonical_json_text(str(source.get(name, default)).strip())
+            == canonical_json_text(default)
+            if name in JSON_VALUED_ENV
+            else str(source.get(name, default)).strip() == default
             for name, default in LABEL_INVENTORY_DEFAULTS.items()
         )
         if defaults_match:
             for candidate in legacy_candidates:
-                legacy = {name: value for name, value in candidate.items()
-                          if name not in LABEL_INVENTORY_DEFAULTS}
+                legacy = {
+                    name: value
+                    for name, value in candidate.items()
+                    if name not in LABEL_INVENTORY_DEFAULTS
+                }
                 legacy_digest = projection_digest(kind, legacy)
                 if legacy_digest == expected:
                     actual = legacy_digest
@@ -239,11 +291,14 @@ def verify_runtime_projection(kind: str, *, environ: Mapping[str, str] | None = 
             f"{kind} runtime projection digest mismatch: expected {expected}, resolved {actual}"
         )
     missing = [
-        name for name, value in canonical_projection(kind, source).items()
+        name
+        for name, value in canonical_projection(kind, source).items()
         if not value and name not in OPTIONAL_EMPTY_ENV
     ]
     if required and missing:
-        raise InvalidIdentity(f"{kind} runtime projection has empty required fields: {', '.join(missing)}")
+        raise InvalidIdentity(
+            f"{kind} runtime projection has empty required fields: {', '.join(missing)}"
+        )
     return actual
 
 
@@ -255,8 +310,9 @@ def json_mapping(name: str, default: Mapping[str, str]) -> dict[str, str]:
         body = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise InvalidIdentity(f"{name} is not valid JSON: {exc}") from exc
-    if not isinstance(body, dict) or not all(isinstance(k, str) and isinstance(v, str)
-                                             for k, v in body.items()):
+    if not isinstance(body, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in body.items()
+    ):
         raise InvalidIdentity(f"{name} must be a JSON object of string values")
     if set(body) != set(default):
         raise InvalidIdentity(

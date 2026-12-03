@@ -77,16 +77,19 @@ SERVICE_LABEL = identity.env("GCINSIGHT_ALERT_SERVICE_LABEL", "gcinsight")
 # values, so later title edits remain ordinary in-place PUTs.
 # Keep the registry keyed by the rule's logical purpose rather than by its current display title: doing
 # the latter would quietly turn a title rename back into an identity migration.
-RULE_UIDS: dict[str, str] = identity.json_mapping("GCINSIGHT_ALERT_RULE_UIDS_JSON", {
-    "coverage": "gcinsight-coverage",
-    "staleness_t1": "gcinsight-stale-t1",
-    "staleness_t2": "gcinsight-stale-t2",
-    "staleness_t3": "gcinsight-stale-t3",
-    "staleness_t4": "gcinsight-stale-t4",
-    "input": "gcinsight-input",
-    "credential_gap": "gcinsight-credential-gap",
-    "fleet_fast_scrape": "gcinsight-fleet-fast-scrape",
-})
+RULE_UIDS: dict[str, str] = identity.json_mapping(
+    "GCINSIGHT_ALERT_RULE_UIDS_JSON",
+    {
+        "coverage": "gcinsight-coverage",
+        "staleness_t1": "gcinsight-stale-t1",
+        "staleness_t2": "gcinsight-stale-t2",
+        "staleness_t3": "gcinsight-stale-t3",
+        "staleness_t4": "gcinsight-stale-t4",
+        "input": "gcinsight-input",
+        "credential_gap": "gcinsight-credential-gap",
+        "fleet_fast_scrape": "gcinsight-fleet-fast-scrape",
+    },
+)
 
 # How often the group is evaluated. One minute would be waste: the fastest tier writes hourly, so
 # nothing these rules watch can change more than once an hour.
@@ -148,7 +151,9 @@ def _expr_node(expr: str, ref: str = "query") -> dict:
     }
 
 
-def _threshold_node(on: str, gt: float | None = None, lt: float | None = None, ref: str = "threshold") -> dict:
+def _threshold_node(
+    on: str, gt: float | None = None, lt: float | None = None, ref: str = "threshold"
+) -> dict:
     evaluator = {"type": "gt", "params": [gt]} if gt is not None else {"type": "lt", "params": [lt]}
     return {
         "refId": ref,
@@ -196,7 +201,7 @@ def staleness_rule(tier: str, *, paused: bool = True, receiver: str | None = Non
         "annotations": {
             "summary": f"The {cadence} {tier} estate scan has not completed for over {hours:.0f}h.",
             "description": (
-                f"`gcinsight_scan_completed_timestamp_seconds{{tier=\"{tier}\"}}` has not advanced "
+                f'`gcinsight_scan_completed_timestamp_seconds{{tier="{tier}"}}` has not advanced '
                 f"in more than {hours:.0f}h, so the {tier} tier is not running. Nothing on the "
                 "dashboards for this tier is current, and the panels will keep showing the last good "
                 "values rather than going blank.\n\n"
@@ -302,7 +307,7 @@ def input_rule(*, paused: bool = True, receiver: str | None = None) -> dict:
         "labels": {"service": SERVICE_LABEL, "severity": "warning"},
         "annotations": {
             "summary": "A tier could not obtain one of its composable inputs, so the views that depend "
-                       "on it were not republished.",
+            "on it were not republished.",
             "description": (
                 "`gcinsight_input_available` is 0 for the tier and input in this alert's labels.\n\n"
                 "Each tier composes from the FULL input set: `access_policies` from the hourly tier, "
@@ -361,7 +366,7 @@ def credential_gap_rule(*, paused: bool = True, receiver: str | None = None) -> 
         "labels": {"service": SERVICE_LABEL, "severity": "warning"},
         "annotations": {
             "summary": "The longest-standing per-stack Assistant credential gap has passed two days, "
-                       "so the nightly provisioner is not fixing it on its own.",
+            "so the nightly provisioner is not fixing it on its own.",
             "description": (
                 "`gcinsight_missing_credential_age_seconds` is the age of the OLDEST individual gap, "
                 "not a count. A count above zero is normal and clears at the next 03:15 UTC provisioner "
@@ -416,7 +421,7 @@ def fleet_fast_scrape_rule(*, paused: bool = True, receiver: str | None = None) 
         "labels": {"service": SERVICE_LABEL, "severity": "warning"},
         "annotations": {
             "summary": "A stack has an enabled Fleet Management pipeline, reaching live collectors, "
-                       "that scrapes faster than the organisation's default interval and so raises DPM.",
+            "that scrapes faster than the organisation's default interval and so raises DPM.",
             "description": (
                 "`gcinsight_stack_fleet_fast_scrape_pipelines` counts, for the stack in this alert's "
                 "labels, enabled pipelines whose shortest declared `scrape_interval` (or explicit OTel "
@@ -435,8 +440,9 @@ def fleet_fast_scrape_rule(*, paused: bool = True, receiver: str | None = None) 
             ),
         },
         "data": [
-            _expr_node("max by (stack) "
-                       "(last_over_time(gcinsight_stack_fleet_fast_scrape_pipelines[3h]))"),
+            _expr_node(
+                "max by (stack) (last_over_time(gcinsight_stack_fleet_fast_scrape_pipelines[3h]))"
+            ),
             _threshold_node("query", gt=0),
         ],
     }
@@ -515,13 +521,16 @@ def _rule_indexes(token: str) -> tuple[dict[str, dict], dict[str, dict], dict[st
             if not isinstance(value, str) or not value:
                 raise SystemExit(f"REFUSED: {scope} rule has no usable {field}: {str(rule)[:300]}")
             if value in out:
-                raise SystemExit(f"REFUSED: duplicate {field} {value!r} in {scope} alert-rule state")
+                raise SystemExit(
+                    f"REFUSED: duplicate {field} {value!r} in {scope} alert-rule state"
+                )
             out[value] = rule
         return out
 
     all_by_uid = unique(body, "uid", "live")
     ours = [
-        rule for rule in body
+        rule
+        for rule in body
         if rule.get("folderUID") == FOLDER_UID and rule.get("ruleGroup") == RULE_GROUP
     ]
     # Pause and routing are customer-blast-radius state. Treat an incomplete live payload as unknown,
@@ -581,10 +590,8 @@ RENAMED_TITLES: dict[str, str] = {
     "Estate insights - t3 scan is stale": "Estate insights: t3 scan is stale",
     "Estate insights - t4 scan is stale": "Estate insights: t4 scan is stale",
     "Estate insights - scan coverage below floor": "Estate insights: scan coverage below floor",
-    "Estate insights - an input is unavailable and views are being withheld":
-        "Estate insights: an input is unavailable and views are being withheld",
-    "Estate insights - a stack has been without its Assistant credential for 48h":
-        "Estate insights: a stack has been without its Assistant credential for 48h",
+    "Estate insights - an input is unavailable and views are being withheld": "Estate insights: an input is unavailable and views are being withheld",
+    "Estate insights - a stack has been without its Assistant credential for 48h": "Estate insights: a stack has been without its Assistant credential for 48h",
 }
 
 
@@ -603,19 +610,25 @@ def migrate_titles(token: str, *, dry_run: bool = False) -> int:
         if new in have:
             # Both titles live means a --publish already created the new one. Renaming now would collide,
             # and silently deleting either is not this tool's call.
-            print(f"  REFUSED: both {old!r} and {new!r} exist. A --publish has already created the new "
-                  f"rule; delete whichever is wrong by hand and re-run.", file=sys.stderr)
+            print(
+                f"  REFUSED: both {old!r} and {new!r} exist. A --publish has already created the new "
+                f"rule; delete whichever is wrong by hand and re-run.",
+                file=sys.stderr,
+            )
             failures += 1
             continue
         live = have[old]
         uid = live["uid"]
         if dry_run:
-            print(f"  would rename {uid}: {old!r} -> {new!r} "
-                  f"(isPaused={live.get('isPaused')}, routing="
-                  f"{(live.get('notification_settings') or {}).get('receiver')})")
+            print(
+                f"  would rename {uid}: {old!r} -> {new!r} "
+                f"(isPaused={live.get('isPaused')}, routing="
+                f"{(live.get('notification_settings') or {}).get('receiver')})"
+            )
             continue
-        code, body = _api("PUT", f"/api/v1/provisioning/alert-rules/{uid}", token,
-                          {**live, "title": new})
+        code, body = _api(
+            "PUT", f"/api/v1/provisioning/alert-rules/{uid}", token, {**live, "title": new}
+        )
         if code in (200, 201, 202):
             print(f"  renamed {uid}: {old!r} -> {new!r}")
         else:
@@ -624,8 +637,13 @@ def migrate_titles(token: str, *, dry_run: bool = False) -> int:
     return failures
 
 
-def publish(token: str, *, paused: bool = True, receiver: str | None = None,
-            preserve_live_state: bool = False) -> int:
+def publish(
+    token: str,
+    *,
+    paused: bool = True,
+    receiver: str | None = None,
+    preserve_live_state: bool = False,
+) -> int:
     """Create or update every rule. `preserve_live_state` keeps an EXISTING rule's pause and routing.
 
     That flag exists because of a real regression, caused on 2026-08-20 by this tool. A plain
@@ -669,7 +687,8 @@ def publish(token: str, *, paused: bool = True, receiver: str | None = None,
     foreign = sorted(uid for uid in expected_by_uid if uid in all_by_uid and uid not in have)
     if foreign:
         raise SystemExit(
-            "REFUSED: expected alert-rule uid(s) exist outside our folder/group: " + ", ".join(foreign)
+            "REFUSED: expected alert-rule uid(s) exist outside our folder/group: "
+            + ", ".join(foreign)
         )
     unexpected = sorted(set(have) - set(expected_by_uid))
     if unexpected:
@@ -684,9 +703,13 @@ def publish(token: str, *, paused: bool = True, receiver: str | None = None,
         if rule["title"] in have_by_title and have_by_title[rule["title"]]["uid"] != uid
     ]
     if wrong_uid:
-        details = ", ".join(f"{title!r}: live {live_uid}, expected {expected_uid}"
-                            for title, live_uid, expected_uid in wrong_uid)
-        raise SystemExit("REFUSED: rule title exists at the wrong uid; explicit adoption required: " + details)
+        details = ", ".join(
+            f"{title!r}: live {live_uid}, expected {expected_uid}"
+            for title, live_uid, expected_uid in wrong_uid
+        )
+        raise SystemExit(
+            "REFUSED: rule title exists at the wrong uid; explicit adoption required: " + details
+        )
 
     failures = 0
     kept: list[str] = []
@@ -700,10 +723,14 @@ def publish(token: str, *, paused: bool = True, receiver: str | None = None,
                 # Indexing rather than `.get()` keeps that invariant visible at the use site.
                 was_paused = live["isPaused"]
                 was_routing = live["notification_settings"]
-                if was_paused != rule["isPaused"] or was_routing != rule.get("notification_settings"):
+                if was_paused != rule["isPaused"] or was_routing != rule.get(
+                    "notification_settings"
+                ):
                     kept.append(title)
                 rule = {**rule, "isPaused": was_paused, "notification_settings": was_routing}
-            code, body = _api("PUT", f"/api/v1/provisioning/alert-rules/{uid}", token, {**rule, "uid": uid})
+            code, body = _api(
+                "PUT", f"/api/v1/provisioning/alert-rules/{uid}", token, {**rule, "uid": uid}
+            )
             verb = "updated"
         else:
             code, body = _api("POST", "/api/v1/provisioning/alert-rules", token, rule)
@@ -715,8 +742,10 @@ def publish(token: str, *, paused: bool = True, receiver: str | None = None,
             print(f"  FAILED ({code}): {title}\n    {str(body)[:400]}", file=sys.stderr)
 
     if kept:
-        print(f"  kept the live pause/routing state of {len(kept)} existing rule(s): "
-              f"{', '.join(sorted(kept))}")
+        print(
+            f"  kept the live pause/routing state of {len(kept)} existing rule(s): "
+            f"{', '.join(sorted(kept))}"
+        )
     if not failures:
         # The evaluation interval belongs to the GROUP, not the rule, so it needs its own call. Left at
         # Grafana's default the group evaluates every minute, which is 60x more often than the fastest
@@ -730,27 +759,38 @@ def publish(token: str, *, paused: bool = True, receiver: str | None = None,
         if code in (200, 202):
             print(f"  group interval: {GROUP_INTERVAL_SECONDS}s")
         else:
-            print(f"  WARNING: could not set group interval ({code}): {str(body)[:200]}", file=sys.stderr)
+            print(
+                f"  WARNING: could not set group interval ({code}): {str(body)[:200]}",
+                file=sys.stderr,
+            )
     return failures
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--list", action="store_true", help="print titles and expressions, publish nothing")
-    ap.add_argument("--contact-points", action="store_true", help="list the stack's contact points and exit")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "--list", action="store_true", help="print titles and expressions, publish nothing"
+    )
+    ap.add_argument(
+        "--contact-points", action="store_true", help="list the stack's contact points and exit"
+    )
     ap.add_argument("--out", help="write the rule JSON to this directory, publish nothing")
-    ap.add_argument("--publish", action="store_true", help="create or update the rules on the stack (PAUSED)")
+    ap.add_argument(
+        "--publish", action="store_true", help="create or update the rules on the stack (PAUSED)"
+    )
     ap.add_argument(
         "--activate",
         action="store_true",
         help="publish the rules UNPAUSED. Requires --receiver. Only after the schedules are enabled and "
-             "one run of each tier has landed - before that every rule is legitimately in breach.",
+        "one run of each tier has landed - before that every rule is legitimately in breach.",
     )
     ap.add_argument(
         "--migrate-titles",
         action="store_true",
         help="run the historical pre-RULE_UIDS title migration, keyed on uid and preserving pause and "
-             "routing. New title changes are handled safely by an ordinary uid-keyed --publish.",
+        "routing. New title changes are handled safely by an ordinary uid-keyed --publish.",
     )
     ap.add_argument(
         "--dry-run",
@@ -761,14 +801,14 @@ def main(argv: list[str] | None = None) -> int:
         "--deactivate",
         action="store_true",
         help="publish the rules PAUSED and UNROUTED, including ones that are currently live. The "
-             "deliberate opposite of --activate; a plain --publish leaves an existing rule's live state "
-             "alone.",
+        "deliberate opposite of --activate; a plain --publish leaves an existing rule's live state "
+        "alone.",
     )
     ap.add_argument(
         "--receiver",
         help="contact point these rules notify. Mandatory with --activate: leaving it unset makes the "
-             "rules inherit the stack's notification policy, which may reach unrelated ticketing or "
-             "on-call receivers.",
+        "rules inherit the stack's notification policy, which may reach unrelated ticketing or "
+        "on-call receivers.",
     )
     args = ap.parse_args(argv)
 
@@ -815,10 +855,13 @@ def main(argv: list[str] | None = None) -> int:
             ("GCINSIGHT_WRITE_STACK_URL", BASE, "e.g. https://<slug>.grafana.net"),
         ]
         if args.publish or args.migrate_titles:
-            required.append((
-                "GCINSIGHT_INSIGHTS_FOLDER_UID", FOLDER_UID,
-                "uid of the folder these rules live in",
-            ))
+            required.append(
+                (
+                    "GCINSIGHT_INSIGHTS_FOLDER_UID",
+                    FOLDER_UID,
+                    "uid of the folder these rules live in",
+                )
+            )
         for var, value, purpose in required:
             if not value:
                 print(f"error: {var} is not set ({purpose})", file=sys.stderr)
@@ -847,12 +890,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  labels    {r['labels']}")
             print(f"  noData    {r['noDataState']}   for {r['for']}")
             ns = r.get("notification_settings")
-            print(f"  routing   {ns['receiver'] if ns else 'NONE (rule stays paused; would inherit the stack policy if unpaused)'}")
+            print(
+                f"  routing   {ns['receiver'] if ns else 'NONE (rule stays paused; would inherit the stack policy if unpaused)'}"
+            )
             print(f"  expr      {r['data'][0]['model']['expr']}")
             cond = r["data"][1]["model"]["conditions"][0]["evaluator"]
             print(f"  condition {cond['type']} {cond['params'][0]}")
         print(f"\n{len(rules)} rules, folder {FOLDER_UID}, group {RULE_GROUP}")
-        print(f"paused: {paused}" + ("" if paused else "  <-- these will fire immediately if stale"))
+        print(
+            f"paused: {paused}" + ("" if paused else "  <-- these will fire immediately if stale")
+        )
         return 0
 
     if args.out:
@@ -861,15 +908,17 @@ def main(argv: list[str] | None = None) -> int:
         for r in rules:
             # Drop title separators BEFORE collapsing spaces. Doing it afterwards leaves punctuation
             # embedded in filenames because there are no spaces left to match on.
-            slug = (r["title"].lower().replace(" - ", " ").replace(": ", " ")
-                    .replace(" ", "-"))
+            slug = r["title"].lower().replace(" - ", " ").replace(": ", " ").replace(" ", "-")
             (d / f"{slug}.json").write_text(json.dumps(r, indent=2))
         print(f"wrote {len(rules)} rules to {d}")
         return 0
 
     token = os.environ.get("GCINSIGHT_GRAFANA_TOKEN", "").strip()
     if not token:
-        print("error: GCINSIGHT_GRAFANA_TOKEN is not set (build-time Grafana token, alerting write)", file=sys.stderr)
+        print(
+            "error: GCINSIGHT_GRAFANA_TOKEN is not set (build-time Grafana token, alerting write)",
+            file=sys.stderr,
+        )
         return 2
     if args.receiver:
         available = contact_points(token)
@@ -883,8 +932,12 @@ def main(argv: list[str] | None = None) -> int:
     # A plain `--publish` must not change the live state of a rule that already exists - it silently
     # paused and unrouted five live rules once. `--activate` and `--deactivate` are the commands that
     # change live state, and they pass through here with the flag off.
-    rc = publish(token, paused=paused, receiver=args.receiver,
-                 preserve_live_state=paused and not args.deactivate)
+    rc = publish(
+        token,
+        paused=paused,
+        receiver=args.receiver,
+        preserve_live_state=paused and not args.deactivate,
+    )
     if paused:
         print(
             "\nNEW rules published PAUSED and UNROUTED; existing rules kept whatever pause and routing "

@@ -63,7 +63,11 @@ def state_key(tier: str) -> str:
 
 
 def save_state(
-    metrics: Sequence[Metric], tier: str, *, bucket: str, now: dt.datetime | None = None,
+    metrics: Sequence[Metric],
+    tier: str,
+    *,
+    bucket: str,
+    now: dt.datetime | None = None,
     dry_run: bool = False,
 ) -> str:
     """Persist a tier's batch so a faster tier can republish it."""
@@ -78,8 +82,13 @@ def save_state(
     if dry_run:
         return f"DRY-RUN {uri}"
     try:
-        awsio.put_object(bucket, key, json.dumps(payload).encode(), region=REGION,
-                         content_type="application/json")
+        awsio.put_object(
+            bucket,
+            key,
+            json.dumps(payload).encode(),
+            region=REGION,
+            content_type="application/json",
+        )
     except awsio.AwsError as exc:
         raise RuntimeError(f"{uri}: {exc}") from exc
     return uri
@@ -124,8 +133,13 @@ def carry_forward(
     """
     now = now or dt.datetime.now(dt.timezone.utc)
     report: dict[str, Any] = {
-        "available": False, "age_seconds": None, "carried": 0, "skipped_live": 0,
-        "dropped_absent": 0, "source_tier": None, "too_old": False,
+        "available": False,
+        "age_seconds": None,
+        "carried": 0,
+        "skipped_live": 0,
+        "dropped_absent": 0,
+        "source_tier": None,
+        "too_old": False,
     }
     if not state:
         return [], report
@@ -140,11 +154,16 @@ def carry_forward(
 
     age = now - generated
     if age < -MAX_FUTURE_SKEW:
-        report.update({
-            "available": False, "state": "future_timestamp",
-            "reason": (f"generated_at is {-age.total_seconds():g}s in the future, "
-                       f"cap is {MAX_FUTURE_SKEW.total_seconds():g}s"),
-        })
+        report.update(
+            {
+                "available": False,
+                "state": "future_timestamp",
+                "reason": (
+                    f"generated_at is {-age.total_seconds():g}s in the future, "
+                    f"cap is {MAX_FUTURE_SKEW.total_seconds():g}s"
+                ),
+            }
+        )
         return [], report
     age = max(age, dt.timedelta(0))
     report["age_seconds"] = round(age.total_seconds())
@@ -177,12 +196,14 @@ def report_metrics(report: Mapping[str, Any], tier: str) -> list[Metric]:
         ("gcinsight_carry_forward_series", {"tier": tier}, float(report.get("carried") or 0)),
         # Always emitted, including as 0. A stack leaving the estate is a real event, and a silent
         # drop would be indistinguishable from a carry that never had those series in the first place.
-        ("gcinsight_carry_forward_dropped_absent", {"tier": tier},
-         float(report.get("dropped_absent") or 0)),
+        (
+            "gcinsight_carry_forward_dropped_absent",
+            {"tier": tier},
+            float(report.get("dropped_absent") or 0),
+        ),
     ]
     if report.get("age_seconds") is not None:
         out.append(
-            ("gcinsight_carry_forward_age_seconds", {"tier": tier},
-             float(report["age_seconds"]))
+            ("gcinsight_carry_forward_age_seconds", {"tier": tier}, float(report["age_seconds"]))
         )
     return out

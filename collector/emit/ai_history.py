@@ -23,14 +23,37 @@ MAX_BYTES = 2 * 1024 * 1024
 MAX_MONTHS = 13
 MAX_ROWS = 20_000
 SOURCES = frozenset({"billing_observation", "bi_one_time"})
-ORG_FIELDS = frozenset({"users", "service_users", "user_tokens", "service_tokens", "user_excess",
-                        "users_over_allowance", "system_excess", "billed_overage"})
-STACK_FIELDS = frozenset({"users", "service_users", "user_tokens", "service_tokens", "user_excess",
-                          "billed_overage"})
-INTEGER_FIELDS = frozenset({"users", "service_users", "user_tokens", "service_tokens",
-                            "users_over_allowance"})
-SNAPSHOT_FIELDS = frozenset({"available", "source", "query_time", "captured_month", "period_status",
-                             "personal_allowance", "system_allowance", "org", "stacks"})
+ORG_FIELDS = frozenset(
+    {
+        "users",
+        "service_users",
+        "user_tokens",
+        "service_tokens",
+        "user_excess",
+        "users_over_allowance",
+        "system_excess",
+        "billed_overage",
+    }
+)
+STACK_FIELDS = frozenset(
+    {"users", "service_users", "user_tokens", "service_tokens", "user_excess", "billed_overage"}
+)
+INTEGER_FIELDS = frozenset(
+    {"users", "service_users", "user_tokens", "service_tokens", "users_over_allowance"}
+)
+SNAPSHOT_FIELDS = frozenset(
+    {
+        "available",
+        "source",
+        "query_time",
+        "captured_month",
+        "period_status",
+        "personal_allowance",
+        "system_allowance",
+        "org",
+        "stacks",
+    }
+)
 
 
 class HistoryError(RuntimeError):
@@ -59,8 +82,11 @@ def _time(value: Any, current: dt.datetime, reason: str) -> dt.datetime:
         raise HistoryError(reason)
     try:
         stamp = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
-        if (stamp.tzinfo is None or stamp.utcoffset() != dt.timedelta(0)
-                or stamp > current + MAX_FUTURE_SKEW):
+        if (
+            stamp.tzinfo is None
+            or stamp.utcoffset() != dt.timedelta(0)
+            or stamp > current + MAX_FUTURE_SKEW
+        ):
             raise ValueError
     except (ValueError, TypeError, OverflowError):
         raise HistoryError(reason) from None
@@ -70,27 +96,45 @@ def _time(value: Any, current: dt.datetime, reason: str) -> dt.datetime:
 def _numeric(value: Any, *, integer: bool, nullable: bool, reason: str) -> Any:
     if value is None and nullable:
         return None
-    if (type(value) not in (int, float) or (integer and type(value) is not int)
-            or not 0 <= value <= 2**53 or not math.isfinite(value)):
+    if (
+        type(value) not in (int, float)
+        or (integer and type(value) is not int)
+        or not 0 <= value <= 2**53
+        or not math.isfinite(value)
+    ):
         raise HistoryError(reason)
     return value
 
 
-def _aggregates(value: Any, fields: frozenset[str], *, nullable: bool,
-                reason: str) -> dict[str, Any]:
+def _aggregates(
+    value: Any, fields: frozenset[str], *, nullable: bool, reason: str
+) -> dict[str, Any]:
     if not isinstance(value, Mapping) or set(value) != fields:
         raise HistoryError(reason)
-    return {key: _numeric(value[key], integer=key in INTEGER_FIELDS,
-                          nullable=nullable or key == "billed_overage", reason=reason)
-            for key in sorted(fields)}
+    return {
+        key: _numeric(
+            value[key],
+            integer=key in INTEGER_FIELDS,
+            nullable=nullable or key == "billed_overage",
+            reason=reason,
+        )
+        for key in sorted(fields)
+    }
 
 
-def _snapshot(value: Any, current: dt.datetime, reason: str,
-              *, allow_rollover: bool = False) -> dict[str, Any]:
-    if not isinstance(value, Mapping) or set(value) not in (SNAPSHOT_FIELDS, SNAPSHOT_FIELDS | {"provenance"}):
+def _snapshot(
+    value: Any, current: dt.datetime, reason: str, *, allow_rollover: bool = False
+) -> dict[str, Any]:
+    if not isinstance(value, Mapping) or set(value) not in (
+        SNAPSHOT_FIELDS,
+        SNAPSHOT_FIELDS | {"provenance"},
+    ):
         raise HistoryError(reason)
-    if (value["available"] is not True or not isinstance(value["source"], str)
-            or value["source"] not in SOURCES):
+    if (
+        value["available"] is not True
+        or not isinstance(value["source"], str)
+        or value["source"] not in SOURCES
+    ):
         raise HistoryError(reason)
     stamp = _time(value["query_time"], current, reason)
     month = value["captured_month"]
@@ -100,14 +144,20 @@ def _snapshot(value: Any, current: dt.datetime, reason: str,
     if period != "observed_mtd" and not (allow_rollover and period == "rollover_unverified"):
         raise HistoryError(reason)
     # First-day source preview is not sufficient current-period evidence, even if mislabeled.
-    if stamp.day == 1 and value["source"] == "billing_observation" and period != "rollover_unverified":
+    if (
+        stamp.day == 1
+        and value["source"] == "billing_observation"
+        and period != "rollover_unverified"
+    ):
         raise HistoryError(reason)
     personal = _numeric(value["personal_allowance"], integer=True, nullable=False, reason=reason)
     system = _numeric(value["system_allowance"], integer=True, nullable=False, reason=reason)
     org = _aggregates(value["org"], ORG_FIELDS, nullable=False, reason=reason)
-    if (org["users_over_allowance"] > org["users"]
-            or org["user_excess"] > org["user_tokens"]
-            or org["system_excess"] > org["service_tokens"]):
+    if (
+        org["users_over_allowance"] > org["users"]
+        or org["user_excess"] > org["user_tokens"]
+        or org["system_excess"] > org["service_tokens"]
+    ):
         raise HistoryError(reason)
     raw_stacks = value["stacks"]
     if not isinstance(raw_stacks, Mapping) or len(raw_stacks) > MAX_ROWS:
@@ -117,18 +167,30 @@ def _snapshot(value: Any, current: dt.datetime, reason: str,
         if not isinstance(identity, str) or not re.fullmatch(r"[1-9][0-9]{0,15}", identity):
             raise HistoryError(reason)
         stacks[identity] = _aggregates(aggregate, STACK_FIELDS, nullable=True, reason=reason)
-    result = {"available": True, "source": value["source"], "query_time": value["query_time"],
-              "captured_month": month, "period_status": period, "personal_allowance": personal,
-              "system_allowance": system, "org": org, "stacks": stacks}
+    result = {
+        "available": True,
+        "source": value["source"],
+        "query_time": value["query_time"],
+        "captured_month": month,
+        "period_status": period,
+        "personal_allowance": personal,
+        "system_allowance": system,
+        "org": org,
+        "stacks": stacks,
+    }
     if "provenance" in value:
         provenance = value["provenance"]
-        if (value["source"] != "bi_one_time" or not isinstance(provenance, Mapping)
-                or set(provenance) != {"start", "end", "cutover", "query_sha256"}
-                or not isinstance(provenance["query_sha256"], str)
-                or not re.fullmatch(r"[0-9a-f]{64}", provenance["query_sha256"])):
+        if (
+            value["source"] != "bi_one_time"
+            or not isinstance(provenance, Mapping)
+            or set(provenance) != {"start", "end", "cutover", "query_sha256"}
+            or not isinstance(provenance["query_sha256"], str)
+            or not re.fullmatch(r"[0-9a-f]{64}", provenance["query_sha256"])
+        ):
             raise HistoryError(reason)
-        start, end, cutover = (_time(provenance[key], current, reason)
-                               for key in ("start", "end", "cutover"))
+        start, end, cutover = (
+            _time(provenance[key], current, reason) for key in ("start", "end", "cutover")
+        )
         if not start < end <= cutover <= stamp or start.strftime("%Y-%m") != month:
             raise HistoryError(reason)
         result["provenance"] = dict(provenance)
@@ -148,8 +210,10 @@ def _history(value: Any, current: dt.datetime) -> list[dict[str, Any]]:
             raise HistoryError("invalid_history")
         keys.add(key)
         rows.append(row)
-    if (len({row["captured_month"] for row in rows}) > MAX_MONTHS
-            or sum(1 + len(row["stacks"]) for row in rows) > MAX_ROWS):
+    if (
+        len({row["captured_month"] for row in rows}) > MAX_MONTHS
+        or sum(1 + len(row["stacks"]) for row in rows) > MAX_ROWS
+    ):
         raise HistoryError("invalid_history")
     return rows
 
@@ -166,8 +230,12 @@ def _live_ids(stacks: Sequence[Mapping[str, Any]]) -> set[str]:
     return result
 
 
-def merge(previous: list[dict[str, Any]], snapshot: Mapping[str, Any],
-          stacks: Sequence[Mapping[str, Any]], now: dt.datetime | None = None) -> list[dict[str, Any]]:
+def merge(
+    previous: list[dict[str, Any]],
+    snapshot: Mapping[str, Any],
+    stacks: Sequence[Mapping[str, Any]],
+    now: dt.datetime | None = None,
+) -> list[dict[str, Any]]:
     """Replace only a newer compatible source/month observation; never add MTD values.
 
     Org totals retain their dated original cohort. Stack rows are left-joined to fresh inventory,
@@ -191,8 +259,16 @@ def merge(previous: list[dict[str, Any]], snapshot: Mapping[str, Any],
     for key in sorted(keyed):
         if key[0] in months:
             row = keyed[key]
-            rows.append({**row, "stacks": {identity: aggregate for identity, aggregate in
-                                           sorted(row["stacks"].items()) if identity in live}})
+            rows.append(
+                {
+                    **row,
+                    "stacks": {
+                        identity: aggregate
+                        for identity, aggregate in sorted(row["stacks"].items())
+                        if identity in live
+                    },
+                }
+            )
     return _history(rows, current)
 
 
@@ -214,24 +290,35 @@ def _read(bucket: str, current: dt.datetime) -> tuple[list[dict[str, Any]], str 
         # Only exact missing-object classification permits conditional bootstrap, not 403/auth errors.
         return [], None
     etag, length = head.get("ETag"), head.get("ContentLength")
-    if (not isinstance(etag, str) or not re.fullmatch(r'"[A-Za-z0-9-]{1,128}"', etag)
-            or type(length) is not int or not 0 < length <= MAX_BYTES):
+    if (
+        not isinstance(etag, str)
+        or not re.fullmatch(r'"[A-Za-z0-9-]{1,128}"', etag)
+        or type(length) is not int
+        or not 0 < length <= MAX_BYTES
+    ):
         raise HistoryError("read_failed")
     try:
-        fetched = awsio.get_object(bucket, KEY, region=s3emit.REGION, max_bytes=MAX_BYTES,
-                                   if_match=etag)
+        fetched = awsio.get_object(
+            bucket, KEY, region=s3emit.REGION, max_bytes=MAX_BYTES, if_match=etag
+        )
     except awsio.AwsError:
         raise HistoryError("read_failed") from None
-    if (fetched.etag != etag
-            or (fetched.content_length is not None and fetched.content_length != length)
-            or len(fetched.body) != length):
+    if (
+        fetched.etag != etag
+        or (fetched.content_length is not None and fetched.content_length != length)
+        or len(fetched.body) != length
+    ):
         raise HistoryError("read_failed")
     try:
         payload = json.loads(fetched.body, object_pairs_hook=_unique_object)
     except ValueError:
         raise HistoryError("invalid_history") from None
-    if (not isinstance(payload, Mapping) or set(payload) != {"schema_version", "history"}
-            or type(payload["schema_version"]) is not int or payload["schema_version"] != SCHEMA_VERSION):
+    if (
+        not isinstance(payload, Mapping)
+        or set(payload) != {"schema_version", "history"}
+        or type(payload["schema_version"]) is not int
+        or payload["schema_version"] != SCHEMA_VERSION
+    ):
         raise HistoryError("invalid_history")
     return _history(payload["history"], current), etag
 
@@ -241,9 +328,14 @@ def load(*, bucket: str = s3emit.BUCKET, now: dt.datetime | None = None) -> list
     return _read(bucket, _now(now))[0]
 
 
-def update(snapshot: Mapping[str, Any], stacks: Sequence[Mapping[str, Any]], *,
-           bucket: str = s3emit.BUCKET, dry_run: bool = False,
-           now: dt.datetime | None = None) -> list[dict[str, Any]]:
+def update(
+    snapshot: Mapping[str, Any],
+    stacks: Sequence[Mapping[str, Any]],
+    *,
+    bucket: str = s3emit.BUCKET,
+    dry_run: bool = False,
+    now: dt.datetime | None = None,
+) -> list[dict[str, Any]]:
     """Read/merge/conditionally write; rejected reads and CAS conflicts preserve prior state."""
     current = _now(now)
     # Validate source and inventory before issuing even an S3 read; history is not an input rescue.
@@ -261,9 +353,15 @@ def update(snapshot: Mapping[str, Any], stacks: Sequence[Mapping[str, Any]], *,
     encoded = _encoded({"schema_version": SCHEMA_VERSION, "history": rows}, "invalid_history")
     try:
         written = awsio.put_object(
-            bucket, KEY, encoded, region=s3emit.REGION,
-            content_type="application/json", server_side_encryption="AES256",
-            if_match=etag, if_none_match=None if etag is not None else "*")
+            bucket,
+            KEY,
+            encoded,
+            region=s3emit.REGION,
+            content_type="application/json",
+            server_side_encryption="AES256",
+            if_match=etag,
+            if_none_match=None if etag is not None else "*",
+        )
     except awsio.AwsError:
         raise HistoryError("write_failed") from None
     if not isinstance(written, str):

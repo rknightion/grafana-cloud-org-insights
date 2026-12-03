@@ -70,6 +70,7 @@ class RemoteWriteFailed(RuntimeError):
 
 # --- protobuf primitives -------------------------------------------------------------------------
 
+
 def _varint(value: int) -> bytes:
     if value < 0:
         raise ValueError("varint is unsigned here; Sample.timestamp uses _varint_signed")
@@ -109,6 +110,7 @@ def _int64_field(field: int, value: int) -> bytes:
 
 # --- WriteRequest --------------------------------------------------------------------------------
 
+
 def validate(name: str, labels: Mapping[str, str]) -> None:
     """Reject what Mimir would 400 on, plus what the cardinality guard forbids."""
     guard.check(name, labels)
@@ -130,7 +132,9 @@ def validate(name: str, labels: Mapping[str, str]) -> None:
             raise InvalidSeries(f"{name}: label {key!r} value is {len(value)} chars")
 
 
-def encode_timeseries(name: str, labels: Mapping[str, str], value: float, timestamp_ms: int) -> bytes:
+def encode_timeseries(
+    name: str, labels: Mapping[str, str], value: float, timestamp_ms: int
+) -> bytes:
     validate(name, labels)
     # __name__ first, then the rest lexicographically. The spec requires sorted labels, and `__name__`
     # sorts before any legal label name anyway, so this IS lexicographic order.
@@ -153,6 +157,7 @@ def encode_write_request(
 
 
 # --- snappy block, literals only -----------------------------------------------------------------
+
 
 def snappy_compress(data: bytes) -> bytes:
     """Valid snappy block format containing a single literal run. See the module docstring."""
@@ -199,9 +204,9 @@ def snappy_decompress(block: bytes) -> bytes:
             length = run + 1
         else:
             width = run - 59
-            length = int.from_bytes(block[pos:pos + width], "little") + 1
+            length = int.from_bytes(block[pos : pos + width], "little") + 1
             pos += width
-        out.extend(block[pos:pos + length])
+        out.extend(block[pos : pos + length])
         pos += length
     if len(out) != expected:
         raise ValueError(f"snappy length mismatch: preamble {expected}, got {len(out)}")
@@ -210,6 +215,7 @@ def snappy_decompress(block: bytes) -> bytes:
 
 # --- the writer ----------------------------------------------------------------------------------
 
+
 class RemoteWriter:
     """POSTs to exactly one configured remote_write endpoint and nowhere else.
 
@@ -217,8 +223,15 @@ class RemoteWriter:
     deliberately narrow. `url` is fixed at construction and `push` cannot be redirected.
     """
 
-    def __init__(self, base_url: str, tenant: str, token: str, *, dry_run: bool = False,
-                 timeout: float = 60.0) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        tenant: str,
+        token: str,
+        *,
+        dry_run: bool = False,
+        timeout: float = 60.0,
+    ) -> None:
         base = base_url.rstrip("/")
         if not base.startswith("https://"):
             raise RemoteWriteRefused(f"remote_write must be https, got {base_url!r}")

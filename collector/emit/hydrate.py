@@ -208,17 +208,26 @@ VIEW_INPUTS: dict[str, frozenset[str]] = {
     # Pillar K. Derived from the compose fixture: the named service register includes explicit
     # dashboard tags and alert-rule labels, so all three inputs are required. Every other asset view
     # is a projection of the atomic four-signal inventory alone.
-    "coverage_service_register": frozenset({
-        "signal_inventory", "dashboard_inventory", "alert_routing",
-    }),
+    "coverage_service_register": frozenset(
+        {
+            "signal_inventory",
+            "dashboard_inventory",
+            "alert_routing",
+        }
+    ),
     "coverage_technology_register": frozenset({"signal_inventory"}),
     "coverage_metric_name_register": frozenset({"signal_inventory"}),
     "coverage_cluster_register": frozenset({"signal_inventory"}),
     "coverage_legacy_service_register": frozenset({"signal_inventory"}),
     "coverage_summary": frozenset({"signal_inventory"}),
-    "coverage_capability_adoption": frozenset({
-        "signal_inventory", "capability_adoption", "dataplane", "adaptive_logs",
-    }),
+    "coverage_capability_adoption": frozenset(
+        {
+            "signal_inventory",
+            "capability_adoption",
+            "dataplane",
+            "adaptive_logs",
+        }
+    ),
     "coverage_capability_opportunities": frozenset({"signal_inventory", "capability_adoption"}),
     "coverage_producing_signals": frozenset({"capability_adoption"}),
     "cost": frozenset({"dataplane"}),
@@ -386,16 +395,23 @@ def hydrate(
                 state = "unavailable"
                 reason = str(detail)
             prov[name] = {
-                "available": False, "source": "own", "tier": tier,
-                "age_seconds": None, "stale": False,
-                "state": state, "reason": reason,
+                "available": False,
+                "source": "own",
+                "tier": tier,
+                "age_seconds": None,
+                "stale": False,
+                "state": state,
+                "reason": reason,
             }
             continue
         if own.get(name):
             inputs[name] = own[name]
             prov[name] = {
-                "available": True, "source": "own", "tier": tier,
-                "age_seconds": 0.0, "stale": False,
+                "available": True,
+                "source": "own",
+                "tier": tier,
+                "age_seconds": 0.0,
+                "stale": False,
             }
             continue
 
@@ -405,8 +421,11 @@ def hydrate(
             # latest.json does not have it either, and reading last run's copy back would make a
             # broken gatherer look healthy for ever.
             prov[name] = {
-                "available": False, "source": "missing", "tier": owner,
-                "age_seconds": None, "stale": True,
+                "available": False,
+                "source": "missing",
+                "tier": owner,
+                "age_seconds": None,
+                "stale": True,
                 "reason": f"no readable scans/{owner}/latest.json",
             }
             continue
@@ -418,32 +437,48 @@ def hydrate(
             age = dt.timedelta(0)
         versions = meta.get("inputs", {})
         version_entry = versions.get(name, {}) if isinstance(versions, Mapping) else None
-        version = (version_entry.get("schema_version", 0)
-                   if isinstance(version_entry, Mapping) else None)
+        version = (
+            version_entry.get("schema_version", 0) if isinstance(version_entry, Mapping) else None
+        )
         # bool is an int subclass in Python, but is not an integer schema version on the wire.
         valid_version = type(version) is int and version >= 0
         if not valid_version or version > INPUT_SCHEMA_VERSION[name]:
             prov[name] = {
-                "available": False, "source": "hydrated", "tier": owner,
-                "age_seconds": None if age is None else age.total_seconds(), "stale": False,
+                "available": False,
+                "source": "hydrated",
+                "tier": owner,
+                "age_seconds": None if age is None else age.total_seconds(),
+                "stale": False,
                 "schema_version": version if valid_version else None,
                 "state": "incompatible_schema",
-                "reason": (f"input schema version {version} newer than supported "
-                           f"{INPUT_SCHEMA_VERSION[name]}" if valid_version
-                           else "invalid input schema version: expected a non-negative integer"),
+                "reason": (
+                    f"input schema version {version} newer than supported "
+                    f"{INPUT_SCHEMA_VERSION[name]}"
+                    if valid_version
+                    else "invalid input schema version: expected a non-negative integer"
+                ),
             }
             continue
-        if ((isinstance(version_entry, Mapping) and version_entry.get("state") == "disabled")
-                or (isinstance(source_health, Mapping) and source_health.get("state") == "disabled")):
+        if (isinstance(version_entry, Mapping) and version_entry.get("state") == "disabled") or (
+            isinstance(source_health, Mapping) and source_health.get("state") == "disabled"
+        ):
             prov[name] = {
-                "available": False, "source": "hydrated", "tier": owner,
-                "age_seconds": None, "stale": False, "schema_version": version,
+                "available": False,
+                "source": "hydrated",
+                "tier": owner,
+                "age_seconds": None,
+                "stale": False,
+                "schema_version": version,
                 "state": "unavailable" if name in enabled else "disabled",
-                "reason": ("enabled by current configuration; awaiting fresh owner gather"
-                           if name in enabled else "disabled by configuration in owner scan"),
+                "reason": (
+                    "enabled by current configuration; awaiting fresh owner gather"
+                    if name in enabled
+                    else "disabled by configuration in owner scan"
+                ),
             }
             continue
         if isinstance(source_health, Mapping) and source_health.get("healthy") is False:
+
             def _count(value: Any) -> int:
                 try:
                     return int(value or 0)
@@ -454,8 +489,11 @@ def hydrate(
             expected = _count(source_health.get("expected"))
             state = "partial" if measured else "unavailable"
             prov[name] = {
-                "available": False, "source": "hydrated", "tier": owner,
-                "age_seconds": None if age is None else age.total_seconds(), "stale": False,
+                "available": False,
+                "source": "hydrated",
+                "tier": owner,
+                "age_seconds": None if age is None else age.total_seconds(),
+                "stale": False,
                 "state": state,
                 "reason": f"owner scan rejected {state} input: {measured} of {expected} available",
             }
@@ -464,51 +502,74 @@ def hydrate(
         payload = (scan.get("data") or {}).get(name)
         if not payload:
             prov[name] = {
-                "available": False, "source": "missing", "tier": owner,
-                "age_seconds": None if age is None else age.total_seconds(), "stale": True,
+                "available": False,
+                "source": "missing",
+                "tier": owner,
+                "age_seconds": None if age is None else age.total_seconds(),
+                "stale": True,
                 "reason": f"scans/{owner}/latest.json carries no {name!r}",
             }
             continue
         if age is not None and age < -MAX_FUTURE_SKEW:
             prov[name] = {
-                "available": False, "source": "hydrated", "tier": owner,
-                "age_seconds": age.total_seconds(), "stale": False,
-                "schema_version": version, "state": "future_timestamp",
-                "reason": (f"generated_at is {-age.total_seconds():g}s in the future, "
-                           f"cap is {MAX_FUTURE_SKEW.total_seconds():g}s"),
+                "available": False,
+                "source": "hydrated",
+                "tier": owner,
+                "age_seconds": age.total_seconds(),
+                "stale": False,
+                "schema_version": version,
+                "state": "future_timestamp",
+                "reason": (
+                    f"generated_at is {-age.total_seconds():g}s in the future, "
+                    f"cap is {MAX_FUTURE_SKEW.total_seconds():g}s"
+                ),
             }
             continue
         if age is None or age > max_age:
             prov[name] = {
-                "available": False, "source": "stale", "tier": owner,
-                "age_seconds": None if age is None else age.total_seconds(), "stale": True,
-                "reason": (f"unparseable generated_at" if age is None else
-                           f"{age.total_seconds() / 3600:.1f}h old, cap is "
-                           f"{max_age.total_seconds() / 3600:.0f}h"),
+                "available": False,
+                "source": "stale",
+                "tier": owner,
+                "age_seconds": None if age is None else age.total_seconds(),
+                "stale": True,
+                "reason": (
+                    f"unparseable generated_at"
+                    if age is None
+                    else f"{age.total_seconds() / 3600:.1f}h old, cap is "
+                    f"{max_age.total_seconds() / 3600:.0f}h"
+                ),
             }
             continue
 
         inputs[name] = payload
         prov[name] = {
-            "available": True, "source": "hydrated", "tier": owner,
-            "age_seconds": age.total_seconds(), "stale": False,
+            "available": True,
+            "source": "hydrated",
+            "tier": owner,
+            "age_seconds": age.total_seconds(),
+            "stale": False,
             "schema_version": version,
         }
         # Optional display evidence travels only with an accepted input, never changes eligibility,
         # and never rebases original collection times to this tier's composition/envelope marker.
         # Old producers and unsupported display versions remain usable with unknown exact evidence.
         evidence = meta.get("evidence")
-        if (isinstance(evidence, Mapping) and type(evidence.get("version")) is int
-                and evidence["version"] == s3emit.EVIDENCE_VERSION):
+        if (
+            isinstance(evidence, Mapping)
+            and type(evidence.get("version")) is int
+            and evidence["version"] == s3emit.EVIDENCE_VERSION
+        ):
             original = evidence.get("inputs")
             detail = s3emit.accepted_input_evidence(
-                name, original.get(name) if isinstance(original, Mapping) else None)
+                name, original.get(name) if isinstance(original, Mapping) else None
+            )
             if detail is not None and detail["owner_tier"] == owner and detail["available"] is True:
                 prov[name]["evidence"] = detail
 
     for name, entry in prov.items():
-        entry.setdefault("schema_version", INPUT_SCHEMA_VERSION[name]
-                         if entry["source"] == "own" else 0)
+        entry.setdefault(
+            "schema_version", INPUT_SCHEMA_VERSION[name] if entry["source"] == "own" else 0
+        )
     return inputs, prov
 
 
@@ -525,10 +586,13 @@ def filter_views(
     withheld: dict[str, str] = {}
     for name, rows in views.items():
         missing = sorted(
-            n for n in VIEW_INPUTS.get(name, frozenset())
+            n
+            for n in VIEW_INPUTS.get(name, frozenset())
             if not prov.satisfied(n)
-            and not (n in DISABLED_OK.get(name, frozenset())
-                     and (prov.get(n) or {}).get("state") == "disabled")
+            and not (
+                n in DISABLED_OK.get(name, frozenset())
+                and (prov.get(n) or {}).get("state") == "disabled"
+            )
         )
         if missing:
             reasons = "; ".join(
@@ -542,11 +606,13 @@ def filter_views(
 
 def _maturity_metric(name: str, labels: Mapping[str, str]) -> bool:
     return name.startswith("gcinsight_maturity_") or (
-        name == "gcinsight_value_benchmark" and labels.get("kind") == "maturity_score")
+        name == "gcinsight_value_benchmark" and labels.get("kind") == "maturity_score"
+    )
 
 
-def filter_metrics(metrics: list[tuple[str, dict[str, str], float]], prov: Provenance
-                   ) -> tuple[list[tuple[str, dict[str, str], float]], int]:
+def filter_metrics(
+    metrics: list[tuple[str, dict[str, str], float]], prov: Provenance
+) -> tuple[list[tuple[str, dict[str, str], float]], int]:
     """Drop every series whose value rests on the maturity score when label_inventory is ENABLED
     and unsatisfied. A gap is an absent series, never a renormalised value. A DISABLED
     label_inventory (the same exact state `DISABLED_OK` honours) leaves them untouched. Returns the
@@ -571,19 +637,23 @@ def report_metrics(prov: Provenance, tier: str) -> list[tuple[str, dict[str, str
         # unavailable alert has no zero series and freshness cannot suggest a measurement.
         if entry.get("state") == "disabled":
             continue
-        out.append((
-            "gcinsight_input_available",
-            {"tier": tier, "input": name},
-            1.0 if entry.get("available") else 0.0,
-        ))
+        out.append(
+            (
+                "gcinsight_input_available",
+                {"tier": tier, "input": name},
+                1.0 if entry.get("available") else 0.0,
+            )
+        )
         # `age_seconds` on an unavailable provenance entry is the age of the failed owner envelope,
         # not the age of usable data. Emitting it made a freshly failed scan look like fresh input.
         if entry.get("available") and entry.get("age_seconds") is not None:
-            out.append((
-                "gcinsight_input_age_seconds",
-                {"tier": tier, "input": name},
-                float(entry["age_seconds"]),
-            ))
+            out.append(
+                (
+                    "gcinsight_input_age_seconds",
+                    {"tier": tier, "input": name},
+                    float(entry["age_seconds"]),
+                )
+            )
     return out
 
 
@@ -592,8 +662,10 @@ def summarise(prov: Provenance, withheld: dict[str, str]) -> str:
     for name, entry in sorted(prov.items()):
         if entry.get("available"):
             age = entry.get("age_seconds") or 0.0
-            parts.append(f"{name}={entry['source']}"
-                         + (f"({age / 3600:.1f}h)" if entry["source"] == "hydrated" else ""))
+            parts.append(
+                f"{name}={entry['source']}"
+                + (f"({age / 3600:.1f}h)" if entry["source"] == "hydrated" else "")
+            )
         elif entry.get("state") == "disabled":
             parts.append(f"{name}=DISABLED({entry.get('reason', '?')})")
         else:

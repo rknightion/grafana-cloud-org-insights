@@ -56,9 +56,9 @@ from typing import Any, Iterable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from collector import awsio                               # noqa: E402
-from collector import identity                             # noqa: E402
-from collector import provision as pr                      # noqa: E402
+from collector import awsio  # noqa: E402
+from collector import identity  # noqa: E402
+from collector import provision as pr  # noqa: E402
 from collector.httpclient import RateLimiter, ReadOnlyClient  # noqa: E402
 from collector.sources.stack_catalog import validated_base_url  # noqa: E402
 
@@ -84,7 +84,7 @@ class Ledger:
     """
 
     def __init__(self) -> None:
-        self.admin_sas: dict[str, int] = {}     # slug -> sa id
+        self.admin_sas: dict[str, int] = {}  # slug -> sa id
         self.created_sas: set[tuple[str, int]] = set()
 
     def record_admin(self, slug: str, sa_id: int) -> None:
@@ -137,7 +137,7 @@ class Gcom:
                 return e.code, json.loads(raw)
             except ValueError:
                 return e.code, raw[:200].decode(errors="replace")
-        except Exception as exc:                                  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
             return 0, f"{type(exc).__name__}: {exc}"
 
     def get(self, path: str) -> tuple[int, Any]:
@@ -152,7 +152,11 @@ class Gcom:
             # returns one status for every POST made the token branch look like a failure in dry runs.
             status = 200 if (method != "POST" or path.endswith("/tokens")) else 201
             return status, {
-                "id": 0, "uid": "dry-run", "key": "dry-run", "role": "None", "name": "dry-run",
+                "id": 0,
+                "uid": "dry-run",
+                "key": "dry-run",
+                "role": "None",
+                "name": "dry-run",
             }
         self.writes += 1
         return self._call(method, path, body)
@@ -212,7 +216,7 @@ class Stack:
                 return e.code, json.loads(raw)
             except ValueError:
                 return e.code, raw[:200].decode(errors="replace")
-        except Exception as exc:                                  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
             return 0, f"{type(exc).__name__}: {exc}"
 
     def get_synthetic_datasources(self) -> tuple[int, Any]:
@@ -226,14 +230,15 @@ class Stack:
         if self.dry_run and self._t == "dry-run":
             return self.NOT_INSPECTED, None
         response = ReadOnlyClient(timeout=45).get(
-            base + "/api/datasources", bearer=self._t, guarded=True)
+            base + "/api/datasources", bearer=self._t, guarded=True
+        )
         return response.status, response.json() if response.status == 200 else None
 
-    get = lambda self, path: self._call("GET", path)                       # noqa: E731
-    post = lambda self, path, body: self._call("POST", path, body)         # noqa: E731
-    put = lambda self, path, body: self._call("PUT", path, body)           # noqa: E731
-    patch = lambda self, path, body: self._call("PATCH", path, body)       # noqa: E731
-    delete = lambda self, path: self._call("DELETE", path)                 # noqa: E731
+    get = lambda self, path: self._call("GET", path)  # noqa: E731
+    post = lambda self, path, body: self._call("POST", path, body)  # noqa: E731
+    put = lambda self, path, body: self._call("PUT", path, body)  # noqa: E731
+    patch = lambda self, path, body: self._call("PATCH", path, body)  # noqa: E731
+    delete = lambda self, path: self._call("DELETE", path)  # noqa: E731
 
 
 def ssm_load_all() -> dict[str, dict[str, Any]]:
@@ -248,8 +253,9 @@ def ssm_load_all() -> dict[str, dict[str, Any]]:
     """
     out: dict[str, dict[str, Any]] = {}
     try:
-        parameters = awsio.get_parameters_by_path(pr.SSM_PREFIX, region=SSM_REGION,
-                                                  recursive=True, with_decryption=True)
+        parameters = awsio.get_parameters_by_path(
+            pr.SSM_PREFIX, region=SSM_REGION, recursive=True, with_decryption=True
+        )
     except awsio.AwsError as exc:
         raise SsmStoreUnreadable(str(exc)) from exc
     for param in parameters:
@@ -270,8 +276,13 @@ def ssm_put(slug: str, record: dict[str, Any], dry_run: bool) -> bool:
         print(f"    DRY-RUN ssm put {pr.ssm_path(slug)} (keys: {keys}, token redacted)")
         return True
     try:
-        awsio.put_parameter(pr.ssm_path(slug), json.dumps(record), region=SSM_REGION,
-                            parameter_type="SecureString", overwrite=True)
+        awsio.put_parameter(
+            pr.ssm_path(slug),
+            json.dumps(record),
+            region=SSM_REGION,
+            parameter_type="SecureString",
+            overwrite=True,
+        )
     except awsio.AwsError as exc:
         print(f"    ssm put FAILED for {slug}: {exc}", file=sys.stderr)
         return False
@@ -308,8 +319,10 @@ def _delete_sa(g: Gcom, ledger: Ledger, slug: str, sa_id: int) -> bool:
     # Any 2xx: gcom's instance proxy confirms a delete with a non-200 success status, and demanding
     # exactly 200 reported every repaired stack as cleanup_failed after the account was gone (GCI-0146).
     if not 200 <= status < 300:
-        print(f"    WARNING: transient Admin {sa_id} delete on {slug} answered HTTP {status}",
-              file=sys.stderr)
+        print(
+            f"    WARNING: transient Admin {sa_id} delete on {slug} answered HTTP {status}",
+            file=sys.stderr,
+        )
         return False
     return True
 
@@ -321,8 +334,13 @@ def created_sa(status: int, body: Any, name: str) -> bool:
     2xx and the created account as the body. Requiring exactly 201 left every new stack without a
     reader (GCI-0146). The body check still refuses an error payload or another account.
     """
-    return (200 <= status < 300 and isinstance(body, dict) and type(body.get("id")) is int
-            and body["id"] > 0 and body.get("name") == name)
+    return (
+        200 <= status < 300
+        and isinstance(body, dict)
+        and type(body.get("id")) is int
+        and body["id"] > 0
+        and body.get("name") == name
+    )
 
 
 def _create_ok(status: int, body: Any, name: str, dry_run: bool) -> bool:
@@ -359,10 +377,15 @@ def list_sas(g: Gcom, slug: str) -> tuple[int, list[dict]]:
     return status, body.get("serviceAccounts") or []
 
 
-def probe(slug: str, stack_url: str, sas: list[dict],
-          stored: dict[str, dict[str, Any]], *,
-          desired: Any = pr.DESIRED_PAIRS,
-          removable: Any = pr.RETIRED_PAIRS) -> pr.Presence:
+def probe(
+    slug: str,
+    stack_url: str,
+    sas: list[dict],
+    stored: dict[str, dict[str, Any]],
+    *,
+    desired: Any = pr.DESIRED_PAIRS,
+    removable: Any = pr.RETIRED_PAIRS,
+) -> pr.Presence:
     """Phase 1: READ-ONLY. No gcom writes, no Admin identity, no stack-side role inspection.
 
     Role facts come from the stored token's own effective permissions, which is all that is knowable
@@ -376,7 +399,8 @@ def probe(slug: str, stack_url: str, sas: list[dict],
 
     if record and record.get("token"):
         status, body = Stack(stack_url, record["token"], dry_run=False).get(
-            "/api/access-control/user/permissions")
+            "/api/access-control/user/permissions"
+        )
         token_status = status
         if status == 200 and isinstance(body, dict):
             # The FULL mapping, not `frozenset(body)`. The API answers `{action: [scopes]}`, and drift is
@@ -395,31 +419,45 @@ def probe(slug: str, stack_url: str, sas: list[dict],
     )
 
 
-def discover_synthetic(st: Stack, current, *, write_stack: bool = False,
-                       product_reads: Iterable[str] = ()) -> tuple[str | None, str]:
+def discover_synthetic(
+    st: Stack, current, *, write_stack: bool = False, product_reads: Iterable[str] = ()
+) -> tuple[str | None, str]:
     """One per-stack, per-run lookup, reused through repair and verification."""
     uid, state = None, "not_selected"
     if pr.needs_synthetic_discovery(current, write_stack=write_stack, product_reads=product_reads):
         try:
             status, body = st.get_synthetic_datasources()
-            uid, state = (pr.synthetic_datasource_uid(body) if status == 200 else
-                          (None, "not_inspected" if status == Stack.NOT_INSPECTED else "unreadable"))
+            uid, state = (
+                pr.synthetic_datasource_uid(body)
+                if status == 200
+                else (None, "not_inspected" if status == Stack.NOT_INSPECTED else "unreadable")
+            )
         except Exception:  # raw exception content may contain datasource configuration
             state = "transport_error"
     return uid, state
 
 
-def reader_policy(st: Stack, current, *, write_stack: bool = False,
-                  product_reads: Iterable[str] = (),
-                  synthetic_discovery: tuple[str | None, str] | None = None):
+def reader_policy(
+    st: Stack,
+    current,
+    *,
+    write_stack: bool = False,
+    product_reads: Iterable[str] = (),
+    synthetic_discovery: tuple[str | None, str] | None = None,
+):
     """Build exact permission sets; the run's discovery is transient, never configured."""
     product_reads = frozenset(product_reads)
-    uid, state = (synthetic_discovery if synthetic_discovery is not None else
-                  discover_synthetic(st, current, write_stack=write_stack, product_reads=product_reads))
-    permissions = pr.desired_permissions(write_stack=write_stack, product_reads=product_reads,
-                                         synthetic_uid=uid)
-    removable = pr.removable_pairs(write_stack=write_stack, product_reads=product_reads,
-                                   synthetic_uid=uid, current=current)
+    uid, state = (
+        synthetic_discovery
+        if synthetic_discovery is not None
+        else discover_synthetic(st, current, write_stack=write_stack, product_reads=product_reads)
+    )
+    permissions = pr.desired_permissions(
+        write_stack=write_stack, product_reads=product_reads, synthetic_uid=uid
+    )
+    removable = pr.removable_pairs(
+        write_stack=write_stack, product_reads=product_reads, synthetic_uid=uid, current=current
+    )
     return permissions, removable, state
 
 
@@ -448,14 +486,24 @@ def ensure_role(
 
     if existing is None:
         desired_permissions, _, sm_state = reader_policy(
-            st, {}, write_stack=write_stack, product_reads=product_reads,
-            synthetic_discovery=synthetic_discovery)
-        status, created = st.post("/api/access-control/roles", {
-            "version": 1, "name": pr.ROLE_NAME, "displayName": pr.ROLE_DISPLAY,
-            "group": pr.ROLE_GROUP, "global": False,
-            "description": "Read-only collector inventory; datasource queries remain exact-uid scoped.",
-            "permissions": [dict(p) for p in desired_permissions],
-        })
+            st,
+            {},
+            write_stack=write_stack,
+            product_reads=product_reads,
+            synthetic_discovery=synthetic_discovery,
+        )
+        status, created = st.post(
+            "/api/access-control/roles",
+            {
+                "version": 1,
+                "name": pr.ROLE_NAME,
+                "displayName": pr.ROLE_DISPLAY,
+                "group": pr.ROLE_GROUP,
+                "global": False,
+                "description": "Read-only collector inventory; datasource queries remain exact-uid scoped.",
+                "permissions": [dict(p) for p in desired_permissions],
+            },
+        )
         if status not in (200, 201) or not isinstance(created, dict):
             return False, "", f"role create HTTP {status}: {str(created)[:120]}"
         return True, created["uid"], f"created; synthetic discovery: {sm_state}"
@@ -469,53 +517,82 @@ def ensure_role(
     for permission in permissions:
         have.setdefault(permission["action"], []).append(permission.get("scope") or "")
     desired_permissions, removable_pairs, sm_state = reader_policy(
-        st, have, write_stack=write_stack, product_reads=product_reads,
-        synthetic_discovery=synthetic_discovery)
+        st,
+        have,
+        write_stack=write_stack,
+        product_reads=product_reads,
+        synthetic_discovery=synthetic_discovery,
+    )
     desired_pairs = pr.permission_pairs(desired_permissions)
     dangerous = sorted(pr.dangerous_extra_pairs(have, desired_pairs, removable_pairs))
     if dangerous:
         shown = ", ".join(f"{action}@{scope or '*'}" for action, scope in dangerous)
-        return False, uid, (
-            "REFUSED: the reader role carries unexpected blast-radius permissions: " + shown
-            + f"; synthetic discovery: {sm_state}"
+        return (
+            False,
+            uid,
+            (
+                "REFUSED: the reader role carries unexpected blast-radius permissions: "
+                + shown
+                + f"; synthetic discovery: {sm_state}"
+            ),
         )
     if not pr.role_drift(have, desired_pairs, removable=removable_pairs):
-        return True, uid, ("unchanged" if sm_state == "not_selected"
-                           else f"unchanged; synthetic discovery: {sm_state}")
+        return (
+            True,
+            uid,
+            (
+                "unchanged"
+                if sm_state == "not_selected"
+                else f"unchanged; synthetic discovery: {sm_state}"
+            ),
+        )
 
     # Replacing the role body is the only update API. Preserve every permission we did not declare,
     # except the explicitly retired pairs, including its scope: collapsing extras to `{action}` silently
     # broadens or destroys scoped grants.
     # Dangerous extras were refused above. Benign Grafana-added reads remain preserved.
     removed = [
-        permission for permission in permissions
+        permission
+        for permission in permissions
         if (permission["action"], permission.get("scope") or "") in removable_pairs
     ]
     extras = [
-        permission for permission in permissions
-        if (permission["action"], permission.get("scope") or "") not in
-        (desired_pairs | removable_pairs)
+        permission
+        for permission in permissions
+        if (permission["action"], permission.get("scope") or "")
+        not in (desired_pairs | removable_pairs)
     ]
     missing = sorted(pr.missing_pairs(have, desired_pairs))
-    status, updated = st.put(f"/api/access-control/roles/{uid}", {
-        "version": int(existing.get("version") or 1) + 1,
-        "name": pr.ROLE_NAME, "displayName": pr.ROLE_DISPLAY, "group": pr.ROLE_GROUP,
-        "global": False,
-        "description": "Read-only collector inventory; datasource queries remain exact-uid scoped.",
-        # Union, not replace: never strip an action somebody added deliberately on a customer stack.
-        "permissions": [dict(p) for p in desired_permissions] + extras,
-    })
+    status, updated = st.put(
+        f"/api/access-control/roles/{uid}",
+        {
+            "version": int(existing.get("version") or 1) + 1,
+            "name": pr.ROLE_NAME,
+            "displayName": pr.ROLE_DISPLAY,
+            "group": pr.ROLE_GROUP,
+            "global": False,
+            "description": "Read-only collector inventory; datasource queries remain exact-uid scoped.",
+            # Union, not replace: never strip an action somebody added deliberately on a customer stack.
+            "permissions": [dict(p) for p in desired_permissions] + extras,
+        },
+    )
     if status not in (200, 201):
         return False, uid, f"role update HTTP {status}: {str(updated)[:120]}"
     shown = ",".join(f"{action}@{scope or '<global>'}" for action, scope in missing)
-    return True, uid, (
-        f"patched (added {len(missing)} pair(s), removed {len(removed)} unconfigured pair(s): "
-        f"{shown[:80]})"
+    return (
+        True,
+        uid,
+        (
+            f"patched (added {len(missing)} pair(s), removed {len(removed)} unconfigured pair(s): "
+            f"{shown[:80]})"
+        ),
     )
 
 
 def validate_write_stack(
-    stacks: list[dict[str, Any]], opted_out: list[str], write_stack_slug: str,
+    stacks: list[dict[str, Any]],
+    opted_out: list[str],
+    write_stack_slug: str,
 ) -> str | None:
     """Reject a stale or ineligible write-stack nomination before any repair can write."""
     matches = [stack for stack in stacks if str(stack.get("slug") or "") == write_stack_slug]
@@ -545,16 +622,24 @@ FAILURE_LINES = 20
 
 def _still_propagating(outcome: pr.Outcome) -> bool:
     """The only verification failure waiting can fix: a readable reader that is missing pairs."""
-    return (outcome.action == pr.VERIFICATION_PENDING or
-            (outcome.action == "verification_failed"
-             and outcome.detail.startswith("post-repair probe") and "sa=False" not in outcome.detail))
+    return outcome.action == pr.VERIFICATION_PENDING or (
+        outcome.action == "verification_failed"
+        and outcome.detail.startswith("post-repair probe")
+        and "sa=False" not in outcome.detail
+    )
 
 
-def reverify_pending(g: Gcom, outcomes: list[pr.Outcome],
-                     pending: dict[str, tuple[str, bool, float] | tuple[str, bool, float, int]],
-                     stored: dict[str, dict[str, Any]], *,
-                     product_reads: Iterable[str] = (), synthetic_discoveries=None, clock=None,
-                     sleep=None) -> list[pr.Outcome]:
+def reverify_pending(
+    g: Gcom,
+    outcomes: list[pr.Outcome],
+    pending: dict[str, tuple[str, bool, float] | tuple[str, bool, float, int]],
+    stored: dict[str, dict[str, Any]],
+    *,
+    product_reads: Iterable[str] = (),
+    synthetic_discoveries=None,
+    clock=None,
+    sleep=None,
+) -> list[pr.Outcome]:
     """Give each still-propagating repair one final read-only probe with its stored credential.
 
     `pending` maps a slug to (stack URL, is write stack, clock time of its repair). The credential is the
@@ -572,54 +657,97 @@ def reverify_pending(g: Gcom, outcomes: list[pr.Outcome],
         stack_url, write_stack, repaired_at = entry[:3]
         expected_sa_id = entry[3] if len(entry) == 4 else None
         if outcome.action == pr.VERIFICATION_PENDING and (
-            type(expected_sa_id) is not int or expected_sa_id <= 0
+            type(expected_sa_id) is not int
+            or expected_sa_id <= 0
             or type((stored.get(outcome.slug) or {}).get("sa_id")) is not int
             or (stored.get(outcome.slug) or {}).get("sa_id") != expected_sa_id
         ):
-            result.append(pr.Outcome(outcome.slug, outcome.state, outcome.action,
-                                     "durable reader identity unavailable or changed; not verified"))
+            result.append(
+                pr.Outcome(
+                    outcome.slug,
+                    outcome.state,
+                    outcome.action,
+                    "durable reader identity unavailable or changed; not verified",
+                )
+            )
             continue
         wait = FINAL_VERIFY_MIN_AGE_SECONDS - (clock() - repaired_at)
         if wait > 0:
             sleep(wait)
         identity_guard = {"expected_sa_id": expected_sa_id} if expected_sa_id is not None else {}
-        verified, detail = _verify_reader_once(g, outcome.slug, stack_url, token,
-                                               write_stack=write_stack, product_reads=product_reads,
-                                               synthetic_discovery=(synthetic_discoveries or {}).get(outcome.slug),
-                                               **identity_guard)
-        result.append(pr.Outcome(outcome.slug, outcome.state, pr.OK, "role repaired; verified at end of run")
-                      if verified else
-                      pr.Outcome(outcome.slug, outcome.state, outcome.action,
-                                 f"{detail}; still failing at end of run"))
+        verified, detail = _verify_reader_once(
+            g,
+            outcome.slug,
+            stack_url,
+            token,
+            write_stack=write_stack,
+            product_reads=product_reads,
+            synthetic_discovery=(synthetic_discoveries or {}).get(outcome.slug),
+            **identity_guard,
+        )
+        result.append(
+            pr.Outcome(outcome.slug, outcome.state, pr.OK, "role repaired; verified at end of run")
+            if verified
+            else pr.Outcome(
+                outcome.slug,
+                outcome.state,
+                outcome.action,
+                f"{detail}; still failing at end of run",
+            )
+        )
     return result
 
 
-def verify_reader(g: Gcom, slug: str, stack_url: str, token: str, *,
-                  write_stack: bool = False,
-                  product_reads: Iterable[str] = (),
-                  synthetic_discovery: tuple[str | None, str] | None = None,
-                  sleep=time.sleep) -> tuple[bool, str]:
+def verify_reader(
+    g: Gcom,
+    slug: str,
+    stack_url: str,
+    token: str,
+    *,
+    write_stack: bool = False,
+    product_reads: Iterable[str] = (),
+    synthetic_discovery: tuple[str | None, str] | None = None,
+    sleep=time.sleep,
+) -> tuple[bool, str]:
     """Re-probe the durable reader after repair, allowing bounded propagation time."""
-    verified, detail = _verify_reader_once(g, slug, stack_url, token, write_stack=write_stack,
-                                           product_reads=product_reads,
-                                           synthetic_discovery=synthetic_discovery)
+    verified, detail = _verify_reader_once(
+        g,
+        slug,
+        stack_url,
+        token,
+        write_stack=write_stack,
+        product_reads=product_reads,
+        synthetic_discovery=synthetic_discovery,
+    )
     for wait in VERIFY_BACKOFF_SECONDS:
         # Only a readable reader that is still missing pairs can be propagation. A failed listing or an
         # absent account will not heal by waiting, and each wait holds the transient Admin account open.
         if verified or not detail.startswith("post-repair probe") or "sa=False" in detail:
             break
         sleep(wait)
-        verified, detail = _verify_reader_once(g, slug, stack_url, token, write_stack=write_stack,
-                                               product_reads=product_reads,
-                                               synthetic_discovery=synthetic_discovery)
+        verified, detail = _verify_reader_once(
+            g,
+            slug,
+            stack_url,
+            token,
+            write_stack=write_stack,
+            product_reads=product_reads,
+            synthetic_discovery=synthetic_discovery,
+        )
     return verified, detail
 
 
-def _verify_reader_once(g: Gcom, slug: str, stack_url: str, token: str, *,
-                        write_stack: bool = False,
-                        product_reads: Iterable[str] = (),
-                        synthetic_discovery: tuple[str | None, str] | None = None,
-                        expected_sa_id: int | None = None) -> tuple[bool, str]:
+def _verify_reader_once(
+    g: Gcom,
+    slug: str,
+    stack_url: str,
+    token: str,
+    *,
+    write_stack: bool = False,
+    product_reads: Iterable[str] = (),
+    synthetic_discovery: tuple[str | None, str] | None = None,
+    expected_sa_id: int | None = None,
+) -> tuple[bool, str]:
     """One read-only probe; accepted writes are not proof they took effect."""
     product_reads = frozenset(product_reads)
     status, sas = list_sas(g, slug)
@@ -627,14 +755,21 @@ def _verify_reader_once(g: Gcom, slug: str, stack_url: str, token: str, *,
         return False, f"service-account verification HTTP {status}"
     if expected_sa_id is not None:
         readers = [s for s in sas if s.get("name") == pr.READER_SA_NAME]
-        if (len(readers) != 1 or type(readers[0].get("id")) is not int
-                or readers[0]["id"] != expected_sa_id or readers[0].get("role") != "None"):
+        if (
+            len(readers) != 1
+            or type(readers[0].get("id")) is not int
+            or readers[0]["id"] != expected_sa_id
+            or readers[0].get("role") != "None"
+        ):
             return False, "reader identity or explicit basic-None role not verified"
     verified = probe(slug, stack_url, sas, {slug: {"token": token}})
     permissions, removable, sm_state = reader_policy(
-        Stack(stack_url, token, dry_run=False), verified.role_actions,
-        write_stack=write_stack, product_reads=product_reads,
-        synthetic_discovery=synthetic_discovery)
+        Stack(stack_url, token, dry_run=False),
+        verified.role_actions,
+        write_stack=write_stack,
+        product_reads=product_reads,
+        synthetic_discovery=synthetic_discovery,
+    )
     desired = pr.permission_pairs(permissions)
     if pr.needs_repair(verified, desired, removable=removable):
         return False, (
@@ -645,13 +780,23 @@ def _verify_reader_once(g: Gcom, slug: str, stack_url: str, token: str, *,
     return True, "verified"
 
 
-def repair(g: Gcom, ledger: Ledger, slug: str, stack_url: str, sas: list[dict],
-           dry_run: bool, *, presence: pr.Presence,
-           existing_token: str | None, write_stack: bool = False,
-           product_reads: Iterable[str] = (),
-           synthetic_discovery: tuple[str | None, str] | None = None,
-           defer_role_verification: bool = False, existing_sa_id: int | None = None,
-           existing_role_uid: str | None = None) -> pr.Outcome:
+def repair(
+    g: Gcom,
+    ledger: Ledger,
+    slug: str,
+    stack_url: str,
+    sas: list[dict],
+    dry_run: bool,
+    *,
+    presence: pr.Presence,
+    existing_token: str | None,
+    write_stack: bool = False,
+    product_reads: Iterable[str] = (),
+    synthetic_discovery: tuple[str | None, str] | None = None,
+    defer_role_verification: bool = False,
+    existing_sa_id: int | None = None,
+    existing_role_uid: str | None = None,
+) -> pr.Outcome:
     """Phase 2: the only place that writes. Creates a transient Admin identity, repairs, cleans up.
 
     The Admin service account is deleted in the `finally`, LAST  -  it is the only identity that can undo
@@ -662,9 +807,12 @@ def repair(g: Gcom, ledger: Ledger, slug: str, stack_url: str, sas: list[dict],
     """
     product_reads = frozenset(product_reads)
     if not isinstance(presence, pr.Presence):
-        raise TypeError("repair requires a probed Presence; refusing writes with unknown token state")
-    status, admin = g.post(f"/instances/{slug}/api/serviceaccounts",
-                           {"name": pr.ADMIN_SA_NAME, "role": "Admin"})
+        raise TypeError(
+            "repair requires a probed Presence; refusing writes with unknown token state"
+        )
+    status, admin = g.post(
+        f"/instances/{slug}/api/serviceaccounts", {"name": pr.ADMIN_SA_NAME, "role": "Admin"}
+    )
     if not _create_ok(status, admin, pr.ADMIN_SA_NAME, dry_run):
         detail = f"HTTP {status}: {str(admin)[:140]}"
         if isinstance(admin, dict) and admin.get("messageId") == "serviceaccounts.ErrAlreadyExists":
@@ -673,34 +821,49 @@ def repair(g: Gcom, ledger: Ledger, slug: str, stack_url: str, sas: list[dict],
     # Recorded BEFORE anything else, so a crash from here on is still cleanable.
     ledger.record_admin(slug, admin["id"])
     try:
+
         def apply_repair():
             nonlocal sas
             status, tok = g.post(
                 f"/instances/{slug}/api/serviceaccounts/{admin['id']}/tokens",
-                {"name": f"{pr.ADMIN_SA_NAME}-{slug}", "secondsToLive": pr.ADMIN_TOKEN_TTL})
+                {"name": f"{pr.ADMIN_SA_NAME}-{slug}", "secondsToLive": pr.ADMIN_TOKEN_TTL},
+            )
             if status not in (200, 201) or not isinstance(tok, dict):
                 return pr.Outcome(slug, pr.PROVISIONABLE, "admin_token_failed", str(tok)[:140])
             st = Stack(stack_url, tok["key"], dry_run=dry_run)
 
             readers = [s for s in sas if s.get("name") == pr.READER_SA_NAME]
-            eligible = (defer_role_verification and not dry_run and len(readers) == 1
-                        and type(existing_sa_id) is int and existing_sa_id > 0
-                        and readers[0].get("id") == existing_sa_id
-                        and readers[0].get("role") == "None" and presence.basic_role == "None"
-                        and presence.sa_exists and presence.secret_exists and presence.token_status == 200
-                        and bool(existing_token) and isinstance(existing_role_uid, str)
-                        and bool(existing_role_uid))
+            eligible = (
+                defer_role_verification
+                and not dry_run
+                and len(readers) == 1
+                and type(existing_sa_id) is int
+                and existing_sa_id > 0
+                and readers[0].get("id") == existing_sa_id
+                and readers[0].get("role") == "None"
+                and presence.basic_role == "None"
+                and presence.sa_exists
+                and presence.secret_exists
+                and presence.token_status == 200
+                and bool(existing_token)
+                and isinstance(existing_role_uid, str)
+                and bool(existing_role_uid)
+            )
             # A structured live witness excludes first installation and recreated roles from batching.
             preexisting_role_uid = None
             if eligible:
                 role_status, roles = st.get("/api/access-control/roles?includeHidden=true")
                 if role_status == 200 and isinstance(roles, list):
-                    matches = [r for r in roles if isinstance(r, dict) and r.get("name") == pr.ROLE_NAME]
+                    matches = [
+                        r for r in roles if isinstance(r, dict) and r.get("name") == pr.ROLE_NAME
+                    ]
                     if len(matches) == 1 and matches[0].get("uid") == existing_role_uid:
                         preexisting_role_uid = existing_role_uid
 
             ok, role_uid, note = ensure_role(
-                st, write_stack=write_stack, product_reads=product_reads,
+                st,
+                write_stack=write_stack,
+                product_reads=product_reads,
                 synthetic_discovery=synthetic_discovery,
             )
             if not ok:
@@ -711,117 +874,187 @@ def repair(g: Gcom, ledger: Ledger, slug: str, stack_url: str, sas: list[dict],
 
             reader = next((s for s in sas if s.get("name") == pr.READER_SA_NAME), None)
             if reader is None:
-                status, created = g.post(f"/instances/{slug}/api/serviceaccounts",
-                                         {"name": pr.READER_SA_NAME, "role": "None"})
-                if status == 400 and isinstance(created, dict) and \
-                        created.get("messageId") == "serviceaccounts.ErrAlreadyExists":
+                status, created = g.post(
+                    f"/instances/{slug}/api/serviceaccounts",
+                    {"name": pr.READER_SA_NAME, "role": "None"},
+                )
+                if (
+                    status == 400
+                    and isinstance(created, dict)
+                    and created.get("messageId") == "serviceaccounts.ErrAlreadyExists"
+                ):
                     # Verified behaviour: names cannot duplicate. Re-read rather than treating it as failure.
                     _, sas = list_sas(g, slug)
                     reader = next((s for s in sas if s.get("name") == pr.READER_SA_NAME), None)
                 elif not _create_ok(status, created, pr.READER_SA_NAME, dry_run):
-                    return pr.Outcome(slug, pr.PROVISIONABLE, "reader_sa_failed",
-                                      f"HTTP {status}: {str(created)[:140]}")
+                    return pr.Outcome(
+                        slug,
+                        pr.PROVISIONABLE,
+                        "reader_sa_failed",
+                        f"HTTP {status}: {str(created)[:140]}",
+                    )
                 else:
                     reader = created
                     ledger.record_sa(slug, created["id"])
             if reader is None:
-                return pr.Outcome(slug, pr.PROVISIONABLE, "reader_sa_failed", "not found after create")
+                return pr.Outcome(
+                    slug, pr.PROVISIONABLE, "reader_sa_failed", "not found after create"
+                )
             sa_id = reader["id"]
 
             # The read-only claim depends on this staying `None`.
             if reader.get("role") not in (None, "None"):
                 status, changed = st.patch(f"/api/serviceaccounts/{sa_id}", {"role": "None"})
                 if status not in (200, 201):
-                    return pr.Outcome(slug, pr.PROVISIONABLE, "basic_role_failed",
-                                      f"HTTP {status}: {str(changed)[:120]}")
+                    return pr.Outcome(
+                        slug,
+                        pr.PROVISIONABLE,
+                        "basic_role_failed",
+                        f"HTTP {status}: {str(changed)[:120]}",
+                    )
 
             status, assigned = st.post(
-                f"/api/access-control/users/{sa_id}/roles", {"roleUid": role_uid, "global": False})
+                f"/api/access-control/users/{sa_id}/roles", {"roleUid": role_uid, "global": False}
+            )
             if status not in (200, 201):
-                return pr.Outcome(slug, pr.PROVISIONABLE, "role_assignment_failed",
-                                  f"HTTP {status}: {str(assigned)[:120]}")
+                return pr.Outcome(
+                    slug,
+                    pr.PROVISIONABLE,
+                    "role_assignment_failed",
+                    f"HTTP {status}: {str(assigned)[:120]}",
+                )
 
             # A role patch does not invalidate a working credential, so do not mint one. Minting here
             # unconditionally is what would have left an orphaned token on every stack in the estate.
             reader_token = existing_token
             if not pr.needs_token_mint(presence):
                 if not reader_token:
-                    return pr.Outcome(slug, pr.PROVISIONABLE, "verification_failed",
-                                      "existing credential was not supplied for post-repair verification")
+                    return pr.Outcome(
+                        slug,
+                        pr.PROVISIONABLE,
+                        "verification_failed",
+                        "existing credential was not supplied for post-repair verification",
+                    )
             else:
-                status, minted = g.post(f"/instances/{slug}/api/serviceaccounts/{sa_id}/tokens",
-                                        {"name": pr.token_name(slug)})
+                status, minted = g.post(
+                    f"/instances/{slug}/api/serviceaccounts/{sa_id}/tokens",
+                    {"name": pr.token_name(slug)},
+                )
                 if status not in (200, 201) or not isinstance(minted, dict):
                     return pr.Outcome(slug, pr.PROVISIONABLE, "token_failed", str(minted)[:140])
                 reader_token = minted.get("key")
                 if not reader_token:
-                    return pr.Outcome(slug, pr.PROVISIONABLE, "token_failed",
-                                      "mint response did not contain a key")
+                    return pr.Outcome(
+                        slug,
+                        pr.PROVISIONABLE,
+                        "token_failed",
+                        "mint response did not contain a key",
+                    )
                 minted_id = minted.get("id")
                 if minted_id is None:
-                    return pr.Outcome(slug, pr.PROVISIONABLE, "token_failed",
-                                      "mint response did not contain a token id")
+                    return pr.Outcome(
+                        slug,
+                        pr.PROVISIONABLE,
+                        "token_failed",
+                        "mint response did not contain a token id",
+                    )
                 record = {
-                    "slug": slug, "sa_id": sa_id, "token_id": minted_id,
-                    "role_uid": role_uid, "token": reader_token,
+                    "slug": slug,
+                    "sa_id": sa_id,
+                    "token_id": minted_id,
+                    "role_uid": role_uid,
+                    "token": reader_token,
                     "provisioned_at": dt.datetime.now(dt.timezone.utc).isoformat(),
                 }
                 store_error = ""
                 try:
                     stored = ssm_put(slug, record, dry_run)
-                except Exception as exc:                              # noqa: BLE001
+                except Exception as exc:  # noqa: BLE001
                     stored = False
                     store_error = f" ({type(exc).__name__}: {exc})"
                 if not stored:
                     cleanup_status, cleanup_body = st.delete(
-                        f"/api/serviceaccounts/{sa_id}/tokens/{minted_id}")
+                        f"/api/serviceaccounts/{sa_id}/tokens/{minted_id}"
+                    )
                     if cleanup_status not in (200, 204):
                         return pr.Outcome(
-                            slug, pr.PROVISIONABLE, "ssm_write_failed",
+                            slug,
+                            pr.PROVISIONABLE,
+                            "ssm_write_failed",
                             "token minted but NOT stored; exact-token revocation failed "
                             f"with HTTP {cleanup_status}: {str(cleanup_body)[:100]}",
                         )
-                    return pr.Outcome(slug, pr.PROVISIONABLE, "ssm_write_failed",
-                                      f"token minted but NOT stored{store_error}; "
-                                      f"token {minted_id} revoked")
+                    return pr.Outcome(
+                        slug,
+                        pr.PROVISIONABLE,
+                        "ssm_write_failed",
+                        f"token minted but NOT stored{store_error}; token {minted_id} revoked",
+                    )
 
             if dry_run:
-                return pr.Outcome(slug, pr.PROVISIONABLE, pr.OK,
-                                  f"role {note}; post-repair probe not available in dry-run")
+                return pr.Outcome(
+                    slug,
+                    pr.PROVISIONABLE,
+                    pr.OK,
+                    f"role {note}; post-repair probe not available in dry-run",
+                )
             if eligible and preexisting_role_uid == role_uid:
-                return pr.Outcome(slug, pr.PROVISIONABLE, pr.VERIFICATION_PENDING,
-                                  "existing credential kept; effective permissions await end-of-run verification")
+                return pr.Outcome(
+                    slug,
+                    pr.PROVISIONABLE,
+                    pr.VERIFICATION_PENDING,
+                    "existing credential kept; effective permissions await end-of-run verification",
+                )
             verified, detail = verify_reader(
-                g, slug, stack_url, reader_token, write_stack=write_stack,
-                product_reads=product_reads, synthetic_discovery=synthetic_discovery,
+                g,
+                slug,
+                stack_url,
+                reader_token,
+                write_stack=write_stack,
+                product_reads=product_reads,
+                synthetic_discovery=synthetic_discovery,
             )
             if not verified:
                 return pr.Outcome(slug, pr.PROVISIONABLE, "verification_failed", detail)
             kept = ", existing credential kept" if not pr.needs_token_mint(presence) else ""
             return pr.Outcome(slug, pr.PROVISIONABLE, pr.OK, f"role {note}{kept}; verified")
+
         outcome = apply_repair()
     finally:
         try:
             cleaned = _delete_sa(g, ledger, slug, admin["id"])
-        except Exception as exc:                                  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
             cleaned = False
-            print(f"    WARNING: could not remove the transient Admin identity on {slug}: {exc}",
-                  file=sys.stderr)
+            print(
+                f"    WARNING: could not remove the transient Admin identity on {slug}: {exc}",
+                file=sys.stderr,
+            )
     if not cleaned:
-        return pr.Outcome(slug, pr.PROVISIONABLE, "cleanup_failed",
-                          "recorded transient Admin deletion not confirmed; verification refused")
+        return pr.Outcome(
+            slug,
+            pr.PROVISIONABLE,
+            "cleanup_failed",
+            "recorded transient Admin deletion not confirmed; verification refused",
+        )
     return outcome
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dry-run", action="store_true",
-                    help="probe and plan, write nothing to gcom, the stacks or SSM")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="probe and plan, write nothing to gcom, the stacks or SSM",
+    )
     ap.add_argument("--stack", help="one slug, for debugging")
     ap.add_argument("--limit", type=int, help="first N stacks, for debugging")
-    ap.add_argument("--no-prune", action="store_true",
-                    help="skip deleting stored credentials for stacks that have left the estate")
+    ap.add_argument(
+        "--no-prune",
+        action="store_true",
+        help="skip deleting stored credentials for stacks that have left the estate",
+    )
     args = ap.parse_args(argv)
 
     try:
@@ -838,21 +1071,29 @@ def main(argv: list[str] | None = None) -> int:
 
     token = os.environ.get("GCINSIGHT_PROVISION_TOKEN", "").strip()
     if not token:
-        print("error: GCINSIGHT_PROVISION_TOKEN is not set. It is the `gcinsight-provisioner` "
-              "policy token (stacks:read + stack-service-accounts:write), NOT the collector's "
-              "reader.", file=sys.stderr)
+        print(
+            "error: GCINSIGHT_PROVISION_TOKEN is not set. It is the `gcinsight-provisioner` "
+            "policy token (stacks:read + stack-service-accounts:write), NOT the collector's "
+            "reader.",
+            file=sys.stderr,
+        )
         return 2
 
     org_id = os.environ.get("GCINSIGHT_ORG_ID", "").strip()
     if not org_id:
-        print("error: GCINSIGHT_ORG_ID is not set (Grafana Cloud organisation to provision)",
-              file=sys.stderr)
+        print(
+            "error: GCINSIGHT_ORG_ID is not set (Grafana Cloud organisation to provision)",
+            file=sys.stderr,
+        )
         return 2
 
     write_stack_slug = os.environ.get("GCINSIGHT_WRITE_STACK", "").strip()
     if not write_stack_slug:
-        print("error: GCINSIGHT_WRITE_STACK is not set (the only reader allowed to query "
-              "grafanacloud-usage)", file=sys.stderr)
+        print(
+            "error: GCINSIGHT_WRITE_STACK is not set (the only reader allowed to query "
+            "grafanacloud-usage)",
+            file=sys.stderr,
+        )
         return 2
 
     g = Gcom(token, dry_run=args.dry_run)
@@ -884,8 +1125,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         stored = ssm_load_all()
     except SsmStoreUnreadable as exc:
-        print(f"error: credential store unreadable; refusing repair and prune: {exc}",
-              file=sys.stderr)
+        print(
+            f"error: credential store unreadable; refusing repair and prune: {exc}", file=sys.stderr
+        )
         return 1
     print(f"credential store: {len(stored)} stack(s) already hold a token")
 
@@ -901,10 +1143,14 @@ def main(argv: list[str] | None = None) -> int:
 
         stack_url = s.get("url")
         if not isinstance(stack_url, str) or not stack_url.startswith("https://"):
-            outcomes.append(pr.Outcome(
-                slug, pr.PROVISIONABLE, "invalid_stack_url",
-                "inventory did not provide an authoritative HTTPS stack URL",
-            ))
+            outcomes.append(
+                pr.Outcome(
+                    slug,
+                    pr.PROVISIONABLE,
+                    "invalid_stack_url",
+                    "inventory did not provide an authoritative HTTPS stack URL",
+                )
+            )
             continue
 
         status, sas = list_sas(g, slug)
@@ -920,13 +1166,20 @@ def main(argv: list[str] | None = None) -> int:
         is_write_stack = slug == write_stack_slug
         presence = probe(slug, stack_url, sas, stored)
         record = stored.get(slug) or {}
-        st = Stack(stack_url, record.get("token") or "dry-run", dry_run=not bool(record.get("token")))
-        discovery = discover_synthetic(st, presence.role_actions,
-                                       write_stack=is_write_stack, product_reads=product_reads)
+        st = Stack(
+            stack_url, record.get("token") or "dry-run", dry_run=not bool(record.get("token"))
+        )
+        discovery = discover_synthetic(
+            st, presence.role_actions, write_stack=is_write_stack, product_reads=product_reads
+        )
         synthetic_discoveries[slug] = None if discovery[1] == "not_inspected" else discovery
         permissions, removable, sm_state = reader_policy(
-            st, presence.role_actions, write_stack=is_write_stack, product_reads=product_reads,
-            synthetic_discovery=discovery)
+            st,
+            presence.role_actions,
+            write_stack=is_write_stack,
+            product_reads=product_reads,
+            synthetic_discovery=discovery,
+        )
         desired = pr.permission_pairs(permissions)
         if sm_state not in {"not_selected", "available"}:
             print(f"  {slug}: synthetic discovery: {sm_state}")
@@ -935,26 +1188,47 @@ def main(argv: list[str] | None = None) -> int:
             continue
 
         action = pr.plan_action(presence, desired, removable=removable)
-        print(f"  {slug}: {action} (sa={presence.sa_exists} secret={presence.secret_exists} "
-              f"token={presence.token_status} basic_role={presence.basic_role})")
+        print(
+            f"  {slug}: {action} (sa={presence.sa_exists} secret={presence.secret_exists} "
+            f"token={presence.token_status} basic_role={presence.basic_role})"
+        )
         if action == pr.UNEXPLAINED_403:
-            outcomes.append(pr.Outcome(
-                slug, pr.PROVISIONABLE, pr.UNEXPLAINED_403,
-                "credential authenticates and the role carries every declared action, and the API "
-                "still refuses  -  needs a human, do not re-mint"))
+            outcomes.append(
+                pr.Outcome(
+                    slug,
+                    pr.PROVISIONABLE,
+                    pr.UNEXPLAINED_403,
+                    "credential authenticates and the role carries every declared action, and the API "
+                    "still refuses  -  needs a human, do not re-mint",
+                )
+            )
             continue
         record = stored.get(slug) or {}
-        outcomes.append(repair(
-            g, ledger, slug, stack_url, sas, args.dry_run,
-            presence=presence, existing_token=record.get("token"), write_stack=is_write_stack,
-            product_reads=product_reads, synthetic_discovery=synthetic_discoveries[slug],
-            defer_role_verification=True, existing_sa_id=record.get("sa_id"),
-            existing_role_uid=record.get("role_uid"),
-        ))
+        outcomes.append(
+            repair(
+                g,
+                ledger,
+                slug,
+                stack_url,
+                sas,
+                args.dry_run,
+                presence=presence,
+                existing_token=record.get("token"),
+                write_stack=is_write_stack,
+                product_reads=product_reads,
+                synthetic_discovery=synthetic_discoveries[slug],
+                defer_role_verification=True,
+                existing_sa_id=record.get("sa_id"),
+                existing_role_uid=record.get("role_uid"),
+            )
+        )
         if _still_propagating(outcomes[-1]):
             stamp = (stack_url, is_write_stack, time.monotonic())
-            pending[slug] = ((*stamp, record["sa_id"]) if
-                             outcomes[-1].action == pr.VERIFICATION_PENDING else stamp)
+            pending[slug] = (
+                (*stamp, record["sa_id"])
+                if outcomes[-1].action == pr.VERIFICATION_PENDING
+                else stamp
+            )
 
     if pending and not args.dry_run:
         print(f"re-verifying {len(pending)} repair(s) still propagating")
@@ -962,15 +1236,24 @@ def main(argv: list[str] | None = None) -> int:
             # Re-read: a repair may have minted and stored a new credential during the run.
             final_store = ssm_load_all()
         except SsmStoreUnreadable as exc:
-            print(f"  WARNING: credential store unreadable; keeping in-run verdicts: {exc}",
-                  file=sys.stderr)
+            print(
+                f"  WARNING: credential store unreadable; keeping in-run verdicts: {exc}",
+                file=sys.stderr,
+            )
         else:
-            outcomes = reverify_pending(g, outcomes, pending, final_store,
-                                        product_reads=product_reads, synthetic_discoveries=synthetic_discoveries)
+            outcomes = reverify_pending(
+                g,
+                outcomes,
+                pending,
+                final_store,
+                product_reads=product_reads,
+                synthetic_discoveries=synthetic_discoveries,
+            )
 
     if not args.no_prune and not args.stack and not args.limit:
-        gone = pr.prune_targets(sorted(stored), [str(s.get("slug")) for s in
-                                                 (body.get("items") or [])])
+        gone = pr.prune_targets(
+            sorted(stored), [str(s.get("slug")) for s in (body.get("items") or [])]
+        )
         for slug in gone:
             # No gcom delete: a stack that has left took its service accounts with it.
             print(f"  prune {slug}: stack no longer in the estate")
