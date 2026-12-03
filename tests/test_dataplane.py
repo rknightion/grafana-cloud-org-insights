@@ -394,7 +394,7 @@ class ConnectRpcTest(unittest.TestCase):
             with self.subTest(code=code):
                 requests = []
 
-                def wire(request):
+                def wire(request, *, code=code, requests=requests):
                     requests.append(
                         (
                             request.full_url,
@@ -432,13 +432,13 @@ class ConnectRpcTest(unittest.TestCase):
         response = mock.MagicMock()
         response.__enter__.return_value.read.return_value = b"{}"
         for base in ("http://rpc.example", "https://", "https://user:pass@rpc.example"):
-            with self.subTest(base=base):
-                with mock.patch(
-                    "urllib.request.OpenerDirector.open", return_value=response
-                ) as open_url:
-                    with self.assertRaises(ValueError):
-                        dataplane._connect_rpc(base + route, "123", "cap")
-                    open_url.assert_not_called()
+            with (
+                self.subTest(base=base),
+                mock.patch("urllib.request.OpenerDirector.open", return_value=response) as open_url,
+            ):
+                with self.assertRaises(ValueError):
+                    dataplane._connect_rpc(base + route, "123", "cap")
+                open_url.assert_not_called()
 
     def test_unapproved_routes_are_refused_before_transport(self):
         paths = (
@@ -458,13 +458,13 @@ class ConnectRpcTest(unittest.TestCase):
         response = mock.MagicMock()
         response.__enter__.return_value.read.return_value = b"{}"
         for path in paths:
-            with self.subTest(path=path):
-                with mock.patch(
-                    "urllib.request.OpenerDirector.open", return_value=response
-                ) as open_url:
-                    with self.assertRaises(ValueError):
-                        dataplane._connect_rpc("https://rpc.example" + path, "123", "cap")
-                    open_url.assert_not_called()
+            with (
+                self.subTest(path=path),
+                mock.patch("urllib.request.OpenerDirector.open", return_value=response) as open_url,
+            ):
+                with self.assertRaises(ValueError):
+                    dataplane._connect_rpc("https://rpc.example" + path, "123", "cap")
+                open_url.assert_not_called()
 
     def test_each_exact_read_route_accepts_a_base_path_prefix(self):
         for route in (
@@ -546,9 +546,9 @@ class Client(ReadOnlyClient):
         self.segment_status = status if status is not None else (200 if ok else 503)
         super().__init__(transport=self.transport, max_attempts=1)
 
-    def get(self, url, basic=None):
+    def get(self, url, *, basic=None, **kwargs):
         self.calls.append((url, basic))
-        return super().get(url, basic=basic)
+        return super().get(url, basic=basic, **kwargs)
 
     def transport(self, request, timeout):
         assert request.method == "GET"
@@ -620,7 +620,7 @@ def test_segmented_default_saving_is_not_a_whole_stack_total():
         "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
         "metrics_series,3,1000,series,0,USD,month,base_rate_only,\n"
     )
-    metrics, views, published = publish(am, ratecard=card)
+    metrics, _views, published = publish(am, ratecard=card)
     assert not any(name.startswith("gcinsight_value_savings_") for name, _, _ in metrics)
     assert "gcinsight_value_savings_identified_series" not in {n for n, _, _ in metrics}
     assert am["segment_coverage_state"] == "segmented"
@@ -709,9 +709,10 @@ def test_legacy_complete_counts_remain_unknown():
 
 def test_mixed_live_source_population_is_qualified_in_dashboard(tmp_path):
     import shutil
+
     from bin import dashboards
-    from collector.dashboards import build
     from collector import ratecard
+    from collector.dashboards import build
 
     normal = dataplane.adaptive_metrics(Client([]), STACK, "cap")
     segmented = dataplane.adaptive_metrics(Client([SEGMENT]), STACK, "cap")
@@ -768,6 +769,7 @@ def test_mixed_live_source_population_is_qualified_in_dashboard(tmp_path):
 @pytest.mark.parametrize("discovery", ["legacy", "partial-empty", "partial-segmented"])
 def test_t1_legacy_hydration_cannot_carry_complete_default_totals(discovery):
     import datetime as dt
+
     import scan
     from collector.emit import hydrate
     from tests.test_scan import FakeClient, cfg_for
@@ -787,7 +789,7 @@ def test_t1_legacy_hydration_cannot_carry_complete_default_totals(discovery):
         "gcinsight_value_savings_unused_currency",
     ]
     state = {
-        "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "generated_at": dt.datetime.now(dt.UTC).isoformat(),
         "tier": "t3",
         "metrics": [[name, {}, 100] for name in names],
     }

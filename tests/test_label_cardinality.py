@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from typing import ClassVar
 
 from collector import label_cardinality
 from collector.coverage import Coverage
@@ -105,7 +106,7 @@ def _coverage(stacks: list[dict[str, object]]) -> Coverage:
 
 
 class RiskPillarTest(unittest.TestCase):
-    STACKS = [
+    STACKS: ClassVar = [
         {"slug": "alpha", "status": "active"},
         {"slug": "beta", "status": "active"},
         {"slug": "gamma", "status": "active"},

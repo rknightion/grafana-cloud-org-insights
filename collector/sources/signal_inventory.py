@@ -11,9 +11,9 @@ from __future__ import annotations
 import datetime as dt
 import socket
 import urllib.error
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable
+from typing import Any
 
 from collector import technology_registry
 from collector.httpclient import DeadlineExceeded, ReadOnlyClient, Response

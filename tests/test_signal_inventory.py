@@ -10,8 +10,7 @@ from unittest import mock
 from collector.httpclient import Response
 from collector.sources import signal_inventory as source
 
-
-NOW = dt.datetime(2026, 8, 24, 12, 34, 56, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 8, 24, 12, 34, 56, tzinfo=dt.UTC)
 START_SECONDS = int((NOW - dt.timedelta(hours=24)).timestamp())
 END_SECONDS = int(NOW.timestamp())
 SLO_MATCHER = '{grafana_slo_uuid!="",service_name!=""}'

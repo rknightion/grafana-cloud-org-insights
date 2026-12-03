@@ -26,7 +26,8 @@ import datetime as dt
 import json
 import urllib.error
 import urllib.request
-from typing import Any, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
 
 from collector import identity
 

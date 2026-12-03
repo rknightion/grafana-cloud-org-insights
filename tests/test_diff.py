@@ -12,7 +12,7 @@ from unittest import mock
 
 from collector.emit import diff
 
-NOW = dt.datetime(2026, 8, 17, 20, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 8, 17, 20, 0, tzinfo=dt.UTC)
 
 
 def _scans(*ages_hours: float) -> list[tuple[str, dt.datetime]]:
@@ -26,7 +26,7 @@ def _scans(*ages_hours: float) -> list[tuple[str, dt.datetime]]:
 class KeyParsingTest(unittest.TestCase):
     def test_the_real_key_format_written_by_the_s3_emitter_parses(self):
         stamp = diff.parse_key_timestamp("scans/t1/20260817T200302+0000.json")
-        self.assertEqual(stamp, dt.datetime(2026, 8, 17, 20, 3, 2, tzinfo=dt.timezone.utc))
+        self.assertEqual(stamp, dt.datetime(2026, 8, 17, 20, 3, 2, tzinfo=dt.UTC))
 
     def test_latest_json_and_junk_are_ignored(self):
         self.assertIsNone(diff.parse_key_timestamp("scans/t1/latest.json"))
@@ -70,9 +70,9 @@ class ListScansKeyTest(unittest.TestCase):
             mock.patch.object(
                 diff.awsio, "_make_client", lambda service, region, *, single_attempt: client
             ),
+            self.assertRaises(diff.NoBaseline),
         ):
-            with self.assertRaises(diff.NoBaseline):
-                diff.list_scans("t3", bucket="b")
+            diff.list_scans("t3", bucket="b")
 
 
 class SelectionTest(unittest.TestCase):

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
+
 import scan
 from collector.coverage import Coverage
 from collector.httpclient import ReadOnlyClient, Response
@@ -22,7 +23,9 @@ def test_absent_query_token_makes_no_http_or_credential_calls():
             mock.patch.object(scan.credentials, "load_all") as credentials,
         ):
             calls = []
-            client = ReadOnlyClient(transport=lambda *args: calls.append(args), max_attempts=1)
+            client = ReadOnlyClient(
+                transport=lambda *args, calls=calls: calls.append(args), max_attempts=1
+            )
             assert scan.gather_synthetic_inventory(
                 client, SimpleNamespace(concurrency=1), [STACK]
             ) == ({}, [])
@@ -31,7 +34,6 @@ def test_absent_query_token_makes_no_http_or_credential_calls():
 
 
 def fixture_client(*, overrides=None, exception=False):
-    from collector.sources import synthetic
 
     body = json.loads((Path(__file__).parent / "fixtures/synthetic_lists.json").read_text())
     canary = "synthetic-sensitive"
@@ -72,7 +74,8 @@ def fixture_client(*, overrides=None, exception=False):
 
 def test_minimized_counts_cross_gather_compose_and_hydrate(capsys):
     from collector.emit import hydrate
-    from collector.pillars import compose, synthetic as pillar
+    from collector.pillars import compose
+    from collector.pillars import synthetic as pillar
 
     client, calls = fixture_client()
     with (
@@ -102,7 +105,7 @@ def test_minimized_counts_cross_gather_compose_and_hydrate(capsys):
     # A fresh other-tier scan really hydrates this input, never an owner's old failed scan.
     import datetime as dt
 
-    now = dt.datetime.now(dt.timezone.utc)
+    now = dt.datetime.now(dt.UTC)
     envelope = {"meta": {"generated_at": now.isoformat()}, "data": {"synthetic_inventory": data}}
     hydrated, provenance = hydrate.hydrate(
         "t1",
@@ -168,8 +171,8 @@ def test_minimized_counts_cross_gather_compose_and_hydrate(capsys):
     ],
 )
 def test_unavailable_never_becomes_zero_and_errors_are_private(overrides, reason, capsys):
-    from collector.sources import synthetic
     from collector.pillars import synthetic as pillar
+    from collector.sources import synthetic
 
     client, calls = fixture_client(overrides=overrides)
     errors = []

@@ -11,6 +11,7 @@ Three of these tests exist because the live payload contradicts something plausi
 from __future__ import annotations
 
 import unittest
+from typing import ClassVar
 
 from collector.sources import adaptive_logs as al
 
@@ -172,7 +173,7 @@ class SummariseTest(unittest.TestCase):
 
 
 class ProbeStackTest(unittest.TestCase):
-    STACK = {"slug": "alpha", "url": "https://alpha.grafana.net", "id": 1}
+    STACK: ClassVar = {"slug": "alpha", "url": "https://alpha.grafana.net", "id": 1}
 
     class FakeClient:
         def __init__(self, statuses, body=None):
@@ -238,7 +239,7 @@ class ProbeStackTest(unittest.TestCase):
 
 
 class ProbeAllTest(unittest.TestCase):
-    STACKS = [
+    STACKS: ClassVar = [
         {"slug": "a", "url": "https://a.grafana.net"},
         {"slug": "paused", "url": "https://p.grafana.net", "status": "paused"},
         {"slug": "nocred", "url": "https://n.grafana.net"},

@@ -7,7 +7,7 @@ import unittest
 from collector.coverage import Coverage
 from collector.pillars import compose, risk
 from collector.sources import alert_routing
-from tests.test_alert_routing import FakeClient, STACK, contact, rule
+from tests.test_alert_routing import STACK, FakeClient, contact, rule
 
 
 class AlertRoutingPillarTest(unittest.TestCase):

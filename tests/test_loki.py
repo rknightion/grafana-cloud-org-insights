@@ -15,7 +15,7 @@ import unittest
 from collector.emit import loki
 
 TESTDATA = pathlib.Path(__file__).resolve().parent.parent / "testdata"
-NOW = dt.datetime(2026, 8, 17, 20, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 8, 17, 20, 0, tzinfo=dt.UTC)
 
 
 def _stacks():
@@ -215,7 +215,7 @@ class IdentityEventTest(unittest.TestCase):
     def test_service_account_detail_is_preserved_including_the_token_hoard(self):
         _labels, line = loki.stack_identity_events("t2", self._detail())[0]
         self.assertEqual(line["service_account_tokens"], 20)
-        hoard = [a for a in line["service_accounts"] if a["tokens"] == 19][0]
+        hoard = next(a for a in line["service_accounts"] if a["tokens"] == 19)
         self.assertEqual(hoard["name"], "sa.operator")
         self.assertEqual(hoard["kind"], "custom")
 

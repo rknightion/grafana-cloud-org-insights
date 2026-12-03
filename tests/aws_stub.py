@@ -274,13 +274,13 @@ class StubClient:
         nextToken: str | None = None,
         **_kw: Any,
     ):
-        request = dict(
-            logGroupName=logGroupName,
-            startTime=startTime,
-            endTime=endTime,
-            filterPattern=filterPattern,
-            limit=limit,
-        )
+        request = {
+            "logGroupName": logGroupName,
+            "startTime": startTime,
+            "endTime": endTime,
+            "filterPattern": filterPattern,
+            "limit": limit,
+        }
         if nextToken is not None:
             request["nextToken"] = nextToken
         self.requests.append(request)

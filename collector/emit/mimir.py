@@ -41,7 +41,7 @@ import datetime as dt
 import struct
 import urllib.error
 import urllib.request
-from typing import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 from collector import identity
 from collector.emit import guard

@@ -9,7 +9,6 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
-
 REGISTRY_PATH = pathlib.Path(__file__).with_name("technology-registry.json")
 PROM_METRIC_RE = re.compile(r"^[A-Za-z_:][A-Za-z0-9_:]*$")
 PROM_LABEL_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -235,9 +234,9 @@ def classify(
     if invalid_label_keys:
         raise RegistryError(f"unknown label evidence keys {sorted(invalid_label_keys)!r}")
     missing_metrics = {
-        entries_by_key[key].label_metric
+        metric
         for key in matched_label_keys
-        if entries_by_key[key].label_metric not in names
+        if (metric := entries_by_key[key].label_metric) is not None and metric not in names
     }
     if missing_metrics:
         raise RegistryError(

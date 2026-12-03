@@ -20,8 +20,8 @@ The highest-bug-risk code in the collector, and the traps are all counter-intuit
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Iterable, Mapping
 
 # The five values observed in usage-insights. Anything else is a change we must notice.
 KNOWN_SIGNALS = frozenset({"alerts", "grafana", "logs", "metrics", "traces"})

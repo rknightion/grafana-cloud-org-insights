@@ -12,8 +12,8 @@ The minimized real responses and their observation/digests live in plugin_catalo
 fixtures. Catalogue version is current metadata, not what any stack has installed.
 """
 
-from collections.abc import Mapping, Sequence
 import re
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from collector.httpclient import ReadOnlyClient

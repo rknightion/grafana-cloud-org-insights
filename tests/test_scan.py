@@ -18,6 +18,7 @@ import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
+from typing import ClassVar
 from unittest import mock
 
 import bin.make_compose_fixture as compose_fixture
@@ -297,7 +298,7 @@ class LabelDomainPublicationTest(unittest.TestCase):
         if legacy is None:
             legacy = {
                 "tier": "t3",
-                "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "generated_at": dt.datetime.now(dt.UTC).isoformat(),
                 "metrics": [
                     [
                         "gcinsight_ai_estate_messages",
@@ -369,7 +370,7 @@ class LabelDomainPublicationTest(unittest.TestCase):
     def test_t1_rejects_malformed_carry_before_inspecting_payload_and_still_publishes(self):
         import datetime as dt
 
-        now = dt.datetime.now(dt.timezone.utc)
+        now = dt.datetime.now(dt.UTC)
         rejected_stamps = [
             (now - scan.carry.MAX_CARRY_AGE - dt.timedelta(hours=1)).isoformat(),
             (now + scan.carry.MAX_FUTURE_SKEW + dt.timedelta(hours=1)).isoformat(),
@@ -445,9 +446,9 @@ class EnterpriseProcessEdgeTest(unittest.TestCase):
             mock.patch.object(
                 scan, "gather_service_accounts", side_effect=RuntimeError("stop seam")
             ),
+            self.assertRaisesRegex(RuntimeError, "stop seam"),
         ):
-            with self.assertRaisesRegex(RuntimeError, "stop seam"):
-                scan.run_t2(client, cfg_for())
+            scan.run_t2(client, cfg_for())
         self.assertEqual(len(requests), 2)
         self.assertTrue(all(not r.has_header("Authorization") for r in requests))
         self.assertEqual(set(detail), {"ok", "departed"})
@@ -496,10 +497,11 @@ class LabelInventoryProcessEdgeTest(unittest.TestCase):
     """Drive actual CLI/config/inventory/source/compose/publication seams, no live calls."""
 
     def exercise(self, enabled=True, mode="valid", extra_args=()):
-        from collector.httpclient import Response
-        from tests.test_label_inventory import STACK
-        from collector.sources import label_inventory as source
         import urllib.parse
+
+        from collector.httpclient import Response
+        from collector.sources import label_inventory as source
+        from tests.test_label_inventory import STACK
 
         value = "VALUE_canary_eb6d5cca"
         suppressed = "NAME_canary_9c708f2a@example.test"
@@ -595,7 +597,7 @@ class LabelInventoryProcessEdgeTest(unittest.TestCase):
 
         class Body(io.BytesIO):
             status = 200
-            headers = {}
+            headers: ClassVar = {}
 
         opener = mock.Mock()
 
@@ -1027,8 +1029,9 @@ class LabelInventoryFloorPublicationTest(unittest.TestCase):
         dry_run=False,
     ):
         from dataclasses import replace
+
         from collector.httpclient import Response
-        from tests.test_label_inventory import SourceContracts, STACK
+        from tests.test_label_inventory import STACK, SourceContracts
 
         contract = SourceContracts()
         contract.setUp()
@@ -1099,7 +1102,7 @@ class LabelInventoryFloorPublicationTest(unittest.TestCase):
             return contract.send(req, timeout)
 
         class Body(io.BytesIO):
-            headers = {}
+            headers: ClassVar = {}
 
         def opened(req, timeout):
             response = source_response(req, timeout)
@@ -1611,6 +1614,7 @@ class ConfigurationExitTest(unittest.TestCase):
     def test_missing_identifier_cli_exits_2_with_one_diagnostic(self):
         proc = subprocess.run(
             [sys.executable, str(pathlib.Path(scan.__file__)), "--tier", "t1", "--dry-run"],
+            check=False,
             env={"GCINSIGHT_READ_TOKEN": "synthetic-read-token"},
             capture_output=True,
             text=True,
@@ -1881,7 +1885,7 @@ class T3CarryPublicationOrderTest(unittest.TestCase):
     def test_maturity_series_are_absent_when_enabled_label_inventory_is_unsatisfied(self):
         for state in ("unavailable", "partial", "incompatible_schema", "future_timestamp"):
             with self.subTest(state=state):
-                names, _, other = self._pushed_metrics_for_label_inventory(
+                names, _, _other = self._pushed_metrics_for_label_inventory(
                     {"available": False, "stale": False, "state": state, "reason": "synthetic"}
                 )
                 self.assertFalse([n for n, _ in names if n.startswith("gcinsight_maturity_")])
@@ -2629,16 +2633,17 @@ class RateCardLoadingTest(unittest.TestCase):
             mock.patch.object(
                 scan.awsio, "_make_client", lambda service, region, *, single_attempt: client
             ),
-        ):
-            with self.assertRaisesRegex(
+            self.assertRaisesRegex(
                 scan.RateCardReadFailed,
                 r"s3://deployment-bucket/config/ratecard.csv:.*AccessDenied",
-            ) as caught:
-                scan.load_ratecard(bucket="deployment-bucket")
+            ) as caught,
+        ):
+            scan.load_ratecard(bucket="deployment-bucket")
         self.assertNotIn("synthetic provider prose", str(caught.exception))
 
     def test_rate_card_transport_failure_is_a_domain_error(self):
         from botocore.exceptions import EndpointConnectionError
+
         from tests import aws_stub
 
         client = aws_stub.StubClient()
@@ -2649,12 +2654,12 @@ class RateCardLoadingTest(unittest.TestCase):
             mock.patch.object(
                 scan.awsio, "_make_client", lambda service, region, *, single_attempt: client
             ),
-        ):
-            with self.assertRaisesRegex(
+            self.assertRaisesRegex(
                 scan.RateCardReadFailed,
                 r"s3://deployment-bucket/config/ratecard.csv:.*transport error",
-            ):
-                scan.load_ratecard(bucket="deployment-bucket")
+            ),
+        ):
+            scan.load_ratecard(bucket="deployment-bucket")
 
     def test_an_oversized_card_is_refused_rather_than_read_into_memory(self):
         from tests import aws_stub
@@ -2672,9 +2677,9 @@ class RateCardLoadingTest(unittest.TestCase):
             mock.patch.object(
                 scan.awsio, "_make_client", lambda service, region, *, single_attempt: client
             ),
+            self.assertRaisesRegex(scan.RateCardReadFailed, "ResponseTooLarge"),
         ):
-            with self.assertRaisesRegex(scan.RateCardReadFailed, "ResponseTooLarge"):
-                scan.load_ratecard(bucket="deployment-bucket")
+            scan.load_ratecard(bucket="deployment-bucket")
 
     def test_an_absent_optional_card_loads_as_none(self):
         from tests import aws_stub

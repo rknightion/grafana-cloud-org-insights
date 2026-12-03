@@ -8,7 +8,6 @@ from collector.coverage import Coverage
 from collector.pillars import risk
 from collector.sources import public_dashboards
 
-
 STACK = {"slug": "alpha", "status": "active"}
 
 

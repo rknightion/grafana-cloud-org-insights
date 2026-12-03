@@ -11,6 +11,7 @@ The two tests that matter most here guard against the two ways this check can li
 from __future__ import annotations
 
 import unittest
+from typing import ClassVar
 
 from collector.sources import public_dashboards as pd
 
@@ -272,7 +273,7 @@ class NotMeasuredIsNotZeroTest(unittest.TestCase):
 
 
 class ProbeAllTest(unittest.TestCase):
-    STACKS = [
+    STACKS: ClassVar = [
         {"slug": "a", "url": "https://a.example"},
         {"slug": "p", "url": "https://p.example", "status": "paused"},
         {"slug": "n", "url": "https://n.example"},

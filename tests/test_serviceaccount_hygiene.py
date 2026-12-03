@@ -8,7 +8,6 @@ from collector.coverage import Coverage
 from collector.pillars import risk
 from collector.sources import serviceaccounts as sa
 
-
 STACKS = [
     {
         "slug": "alpha",

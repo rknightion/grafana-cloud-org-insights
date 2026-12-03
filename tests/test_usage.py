@@ -14,7 +14,7 @@ from collector.pillars import cost, estate, usage
 from collector.sources.gcom import user_record
 
 TESTDATA = pathlib.Path(__file__).resolve().parent.parent / "testdata"
-NOW = dt.datetime(2026, 8, 17, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 8, 17, tzinfo=dt.UTC)
 
 
 def _load():
@@ -57,11 +57,11 @@ class PluginAdoptionTest(unittest.TestCase):
 
     def test_adoption_counts_stacks_not_instances(self):
         """One stack with 12 Infinity datasources is not 12 stacks' worth of adoption."""
-        infinity = [
+        infinity = next(
             r
             for r in self.views["usage_plugin_adoption"]
             if r[" Plugin"] == "yesoreyeram-infinity-datasource"
-        ][0]
+        )
         self.assertEqual(infinity["Stacks"], 27)
         self.assertGreater(infinity["Total instances"], infinity["Stacks"])
 
@@ -115,8 +115,8 @@ class PluginAdoptionTest(unittest.TestCase):
 class EnterpriseCatalogueTest(unittest.TestCase):
     def test_real_two_plugin_contract_reaches_composed_views_without_raw_metadata(self):
         from collector.httpclient import ReadOnlyClient, Response
-        from collector.sources import plugin_catalog
         from collector.pillars import compose
+        from collector.sources import plugin_catalog
 
         names = ("grafana-aurora-datasource", "yesoreyeram-infinity-datasource")
         stacks = [{"slug": "live", "datasourceCnts": dict.fromkeys(names, 2)}]
@@ -405,7 +405,7 @@ class UserRecencyTest(unittest.TestCase):
             stacks,
             coverage,
             stack_detail=detail,
-            now=dt.datetime(2026, 8, 17, tzinfo=dt.timezone.utc),
+            now=dt.datetime(2026, 8, 17, tzinfo=dt.UTC),
         )
         row = views["usage_user_recency"][0]
         self.assertEqual(row["Last seen (days)"], 7.0)

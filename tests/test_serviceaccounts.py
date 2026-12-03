@@ -10,9 +10,10 @@ The stack-local `serviceaccounts:read` action was already in the provisioned rol
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import json
 import unittest
+from datetime import UTC, datetime
+from typing import ClassVar
 
 from collector.httpclient import Response
 from collector.sources import serviceaccounts as sa
@@ -164,7 +165,7 @@ class ProbeStackTest(unittest.TestCase):
                 self.assertEqual(c.calls, [])
 
     def test_complete_token_metadata_is_folded_into_decision_ready_hygiene(self):
-        now = datetime(2026, 8, 21, 12, 0, tzinfo=timezone.utc)
+        now = datetime(2026, 8, 21, 12, 0, tzinfo=UTC)
         tokens = [
             {
                 **TOKEN,
@@ -202,7 +203,7 @@ class ProbeStackTest(unittest.TestCase):
         )
 
     def test_never_used_token_is_stale_only_after_the_fixed_threshold(self):
-        now = datetime(2026, 8, 21, 12, 0, tzinfo=timezone.utc)
+        now = datetime(2026, 8, 21, 12, 0, tzinfo=UTC)
         fresh = {**TOKEN, "created": "2026-08-20T12:00:00Z", "lastUsedAt": None}
         old = {**TOKEN, "id": 92, "created": "2026-01-01T00:00:00Z", "lastUsedAt": None}
 
@@ -390,7 +391,7 @@ class ProbeStackTest(unittest.TestCase):
 class ProbeAllTest(unittest.TestCase):
     """The golden rule: the LIVE inventory drives the sweep, the credential store is a left join."""
 
-    STACKS = [
+    STACKS: ClassVar = [
         {"slug": "alpha", "url": "https://alpha.example", "status": "active"},
         {"slug": "beta", "url": "https://beta.example", "status": "active"},
         {"slug": "paused-one", "url": "https://paused.example", "status": "paused"},

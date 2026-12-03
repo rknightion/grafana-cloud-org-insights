@@ -22,11 +22,11 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from collector.coverage import Coverage  # noqa: E402
-from collector.emit import diff as diffmod  # noqa: E402
-from collector.emit import hydrate  # noqa: E402
-from collector.emit import s3 as s3emit  # noqa: E402
-from collector.pillars import compose  # noqa: E402
+from collector.coverage import Coverage
+from collector.emit import diff as diffmod
+from collector.emit import hydrate
+from collector.emit import s3 as s3emit
+from collector.pillars import compose
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT_IN = ROOT / "tests" / "fixtures" / "compose_inputs.json"

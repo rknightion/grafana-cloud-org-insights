@@ -11,7 +11,8 @@ import datetime as dt
 import json
 import math
 import re
-from typing import Any, Mapping, Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from collector import awsio
 from collector.emit import s3 as s3emit
@@ -81,6 +82,7 @@ def _time(value: Any, current: dt.datetime, reason: str) -> dt.datetime:
     if not isinstance(value, str) or len(value) > 40:
         raise HistoryError(reason)
     try:
+        # Preserve parsing of noncanonical Z separators.
         stamp = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
         if (
             stamp.tzinfo is None

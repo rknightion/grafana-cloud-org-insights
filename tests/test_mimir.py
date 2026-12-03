@@ -14,7 +14,6 @@ import unittest
 from collector.emit import mimir
 from collector.emit.guard import DuplicateSeries, UnboundedLabel
 
-
 # --- an independent, generic protobuf reader ------------------------------------------------------
 
 
@@ -234,7 +233,7 @@ class WriterTest(unittest.TestCase):
 
     def test_timestamp_is_milliseconds(self):
         writer = mimir.RemoteWriter("https://example.grafana.net", "1", "tok", dry_run=True)
-        stamp = dt.datetime(2026, 8, 17, 20, 0, tzinfo=dt.timezone.utc)
+        stamp = dt.datetime(2026, 8, 17, 20, 0, tzinfo=dt.UTC)
         body = mimir.encode_write_request([("m", {}, 1.0)], int(stamp.timestamp() * 1000))
         got = decode_write_request(body)[0]["samples"][0][1]
         self.assertEqual(got, int(stamp.timestamp()) * 1000)
@@ -248,6 +247,7 @@ class RealBatchTest(unittest.TestCase):
     def test_the_live_pillar_output_encodes_and_round_trips(self):
         import json
         import pathlib
+
         from collector.coverage import Coverage
         from collector.pillars import compose
 

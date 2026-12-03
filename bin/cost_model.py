@@ -34,7 +34,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from collector.coverage import Coverage
-from collector.emit import carry, loki, mimir
+from collector.emit import carry, loki
 from collector.pillars import compose
 from collector.sources.gcom import user_record
 

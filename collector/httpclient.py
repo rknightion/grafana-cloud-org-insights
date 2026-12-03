@@ -23,8 +23,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Callable, Mapping
 
 from collector.netbound import bounded_call
 
@@ -344,7 +344,7 @@ class ReadOnlyClient:
             end = self._clock() + timeout
             try:
                 resp = bounded_call(lambda end=end: self._attempt(req, host, end), timeout)
-            except Exception as exc:  # transport-level: connection reset, DNS, timeout
+            except Exception as exc:  # noqa: BLE001 - The bounded retry contract covers every transport failure, including injected edges.
                 last = exc
             else:
                 self.attempts.record(resp.status)
@@ -500,7 +500,8 @@ class _GuardedHTTPSHandler(urllib.request.HTTPSHandler):
                 self.sock.settimeout(remaining())
                 self.sock = _DeadlineSocket(self.sock, remaining)
 
-        return self.do_open(Connection, req, context=self._context)
+        # HTTPSHandler sets _context in CPython; its typeshed stub omits the attribute.
+        return self.do_open(Connection, req, context=self._context)  # ty: ignore[missing-attribute]
 
 
 def _guarded_transport(req, remaining, *, status_only, max_bytes=MAX_GUARDED_BYTES):

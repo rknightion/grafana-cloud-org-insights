@@ -16,7 +16,7 @@ Metric names, dashboard uids, user logins, rule names and version strings are no
 from __future__ import annotations
 
 import re
-from typing import Iterable, Mapping
+from collections.abc import Iterable, Mapping
 
 from collector import observability_score
 

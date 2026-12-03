@@ -12,6 +12,7 @@ import json
 import pathlib
 import re
 import unittest
+from typing import ClassVar
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
@@ -20,8 +21,7 @@ from collector.httpclient import ReadOnlyClient, Response
 from collector.pillars import ai, compose, coverage
 from collector.sources import capability_adoption as source
 
-
-NOW = dt.datetime(2026, 8, 25, 12, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 8, 25, 12, 0, tzinfo=dt.UTC)
 
 
 def prometheus(rows):
@@ -132,7 +132,7 @@ FOOTPRINT_EXPRESSIONS = {
 
 
 class FootprintBoundaryTest(unittest.TestCase):
-    stacks = [
+    stacks: ClassVar = [
         {"slug": "hub", "id": 101, "status": "active", "url": "https://hub.example.test"},
         {"slug": "other", "id": 202, "status": "active", "url": "https://other.example.test"},
     ]
@@ -486,7 +486,7 @@ NEW_OBSERVATIONS = {
 
 
 class NewObservationBoundaryTest(unittest.TestCase):
-    stacks = [
+    stacks: ClassVar = [
         {"slug": "hub", "id": 101, "status": "active", "url": "https://hub.example.test"},
         {"slug": "zero", "id": 202, "status": "active"},
         {"slug": "unknown", "id": 303, "status": "active"},
@@ -514,6 +514,7 @@ class NewObservationBoundaryTest(unittest.TestCase):
     def test_guarded_source_compose_view_and_dashboard_call_list(self):
         import shutil
         import tempfile
+
         from bin import dashboards
         from collector.dashboards import build
         from collector.emit import s3
@@ -620,7 +621,7 @@ class NewObservationBoundaryTest(unittest.TestCase):
         )
 
     def test_new_query_failures_preserve_atomic_source_unavailability(self):
-        for _key, (title, _, query) in NEW_OBSERVATIONS.items():
+        for title, _, query in NEW_OBSERVATIONS.values():
             for outcome in (
                 (206, prometheus([(101, 1)])),
                 RuntimeError("private-upstream"),
@@ -694,7 +695,7 @@ REPORTING_ORG = frozenset(
 
 
 class ReportingFootprintTest(unittest.TestCase):
-    stacks = [
+    stacks: ClassVar = [
         {"slug": "hub", "id": 101, "status": "active", "url": "https://hub.example.test"},
         {"slug": "zero-marker", "id": 202, "status": "active"},
         {"slug": "unknown", "id": 303, "status": "active"},
@@ -859,6 +860,7 @@ class ReportingFootprintTest(unittest.TestCase):
     def test_reporting_rows_are_read_back_through_the_assembled_dashboard(self):
         import shutil
         import tempfile
+
         from bin import dashboards
         from collector.dashboards import build
         from collector.emit import s3

@@ -208,7 +208,7 @@ def test_only_awsio_imports_boto3():
         if path.name == "awsio.py":
             continue
         text = path.read_text()
-        if re.search(r"^\s*(?:import|from)\s+(?:boto3|botocore)\b", text, re.M):
+        if re.search(r"^\s*(?:import|from)\s+(?:boto3|botocore)\b", text, re.MULTILINE):
             offenders.append(str(path.relative_to(ROOT)))
     assert offenders == []
 

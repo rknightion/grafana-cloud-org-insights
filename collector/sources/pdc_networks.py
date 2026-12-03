@@ -4,10 +4,10 @@ The credential also permits a tokens GET. This collector never calls that route.
 Only scalar counts and closed reasons leave this module; IDs are transient.
 """
 
-from collections.abc import Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 import re
-from typing import Any, Callable
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 from urllib.parse import parse_qsl, urljoin, urlsplit
 
 from collector.config import GCOM
@@ -70,8 +70,8 @@ def next_cursor(link, filters):
 def fetch_pdc_networks(
     client: ReadOnlyClient, stack: Mapping[str, Any], reader: str, regions: Sequence[str]
 ) -> dict[str, Any]:
-    base, error = validated_base_url(stack)
-    if error:
+    base, _ = validated_base_url(stack)
+    if base is None:
         return unavailable("invalid_url")
     stack_id = stack.get("id")
     if (

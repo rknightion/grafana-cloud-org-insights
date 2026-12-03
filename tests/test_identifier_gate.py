@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import pathlib
 import os
+import pathlib
 import shutil
 import subprocess
 import tempfile
 import unittest
-
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 

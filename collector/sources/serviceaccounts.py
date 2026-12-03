@@ -22,9 +22,10 @@ neither. `risk.py` reports each differently and none of them as `0`.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Mapping
+from typing import Any
 from urllib.parse import urlsplit
 
 from collector.httpclient import ReadOnlyClient
@@ -106,6 +107,7 @@ def _timestamp(value: Any) -> datetime | None:
     if not isinstance(value, str) or not value.strip():
         return None
     try:
+        # Preserve parsing of noncanonical Z separators.
         parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
     except ValueError:
         return None
@@ -119,7 +121,7 @@ def _rfc3339(value: datetime) -> str:
 
 
 def summarise_token_hygiene(
-    tokens: list[Mapping[str, Any]],
+    tokens: Sequence[Mapping[str, Any]],
     *,
     now: datetime | None = None,
 ) -> dict[str, Any]:

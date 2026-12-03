@@ -12,8 +12,9 @@ import math
 import queue
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import Future
-from typing import Callable, TypeVar
+from typing import TypeVar
 
 T = TypeVar("T")
 MAX_WORKERS = 32
@@ -33,7 +34,7 @@ class _Workers:
                 if future.set_running_or_notify_cancel():
                     try:
                         future.set_result(operation())
-                    except BaseException as exc:
+                    except BaseException as exc:  # noqa: BLE001 - Deliver any worker failure through the future and release its slot.
                         # Do not lose a worker/slot when an injected edge raises.
                         future.set_exception(exc)
             finally:

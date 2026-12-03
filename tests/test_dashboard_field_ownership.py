@@ -8,14 +8,14 @@ be reported as enum-survival proof. Open upstream vocabularies are deliberately 
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import unittest
+from pathlib import Path
 
-from tests import test_dashboard_layout as layout_contract
-from tests.test_dashboard_layout import OPTIONAL, tabs, visible
-from tests.test_dashboard_coverage import declared_schemas, placed
 from collector import technology_registry
 from collector.pillars import coverage as coverage_producer
+from tests import test_dashboard_layout as layout_contract
+from tests.test_dashboard_coverage import declared_schemas, placed
+from tests.test_dashboard_layout import OPTIONAL, tabs, visible
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -626,12 +626,15 @@ class FieldOwnershipPublicationTest(unittest.TestCase):
     def test_finding_ambiguous_same_kind_severity_refuses_presentation(self):
         from dataclasses import replace
         from unittest.mock import patch
+
         from collector.dashboards import layout
         from collector.pillars.findings import SPECS
 
-        with patch.object(layout.findings, "SPECS", (SPECS[0], replace(SPECS[0], severity="info"))):
-            with self.assertRaisesRegex(ValueError, "ambiguous severity"):
-                layout.apply("value", {"_findings_now": {}}, [], [])
+        with (
+            patch.object(layout.findings, "SPECS", (SPECS[0], replace(SPECS[0], severity="info"))),
+            self.assertRaisesRegex(ValueError, "ambiguous severity"),
+        ):
+            layout.apply("value", {"_findings_now": {}}, [], [])
 
     def test_tenant_boolean_presentation_is_type_checked_before_formatting(self):
         panel = self.documents["gcinsight"]["ai"]["spec"]["elements"]["tbl_ai_tenant"]["spec"]

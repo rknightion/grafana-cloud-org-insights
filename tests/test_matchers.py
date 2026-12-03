@@ -14,6 +14,7 @@ string rather than a non-match.
 from __future__ import annotations
 
 import unittest
+from typing import ClassVar
 
 from collector.sources import matchers as m
 
@@ -28,10 +29,12 @@ class ParseTest(unittest.TestCase):
 
     def test_the_negated_operators_are_tried_before_the_bare_one(self):
         """`!=` contains `=`, so a naive split on `=` turns `a!="b"` into label `a!`."""
-        label, op, _v = m.parse('a!="b"')
-        self.assertEqual((label, op), ("a", "!="))
-        label, op, _v = m.parse('a!~"b"')
-        self.assertEqual((label, op), ("a", "!~"))
+        parsed = m.parse('a!="b"')
+        assert parsed is not None
+        self.assertEqual(parsed[:2], ("a", "!="))
+        parsed = m.parse('a!~"b"')
+        assert parsed is not None
+        self.assertEqual(parsed[:2], ("a", "!~"))
 
     def test_a_label_containing_a_dot_survives(self):
         """Every real FM attribute key is dotted: `collector.os`, `collector.version`, `collector.ID`."""
@@ -82,8 +85,12 @@ class ParseTest(unittest.TestCase):
 
 
 class MatchTest(unittest.TestCase):
-    LINUX = {"platform": "kubernetes", "collector.os": "linux", "collector.version": "v1.12.2"}
-    WINDOWS = {"platform": "docker", "collector.os": "windows"}
+    LINUX: ClassVar = {
+        "platform": "kubernetes",
+        "collector.os": "linux",
+        "collector.version": "v1.12.2",
+    }
+    WINDOWS: ClassVar = {"platform": "docker", "collector.os": "windows"}
 
     def test_equality_and_inequality(self):
         self.assertTrue(m.matches(self.LINUX, ['platform="kubernetes"']))
@@ -150,7 +157,7 @@ class MatchTest(unittest.TestCase):
 
 
 class TargetCountTest(unittest.TestCase):
-    COLLECTORS = [
+    COLLECTORS: ClassVar = [
         {"attributes": {"platform": "kubernetes", "collector.os": "linux"}},
         {"attributes": {"platform": "kubernetes", "collector.os": "linux"}},
         {"attributes": {"platform": "docker", "collector.os": "windows"}},

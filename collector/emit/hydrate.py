@@ -58,7 +58,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-from typing import Any, Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
+from typing import Any, TypeVar
 
 from collector import awsio
 from collector.emit import s3 as s3emit
@@ -533,7 +534,7 @@ def hydrate(
                 "age_seconds": None if age is None else age.total_seconds(),
                 "stale": True,
                 "reason": (
-                    f"unparseable generated_at"
+                    "unparseable generated_at"
                     if age is None
                     else f"{age.total_seconds() / 3600:.1f}h old, cap is "
                     f"{max_age.total_seconds() / 3600:.0f}h"
@@ -573,16 +574,19 @@ def hydrate(
     return inputs, prov
 
 
+Rows = TypeVar("Rows")
+
+
 def filter_views(
-    views: dict[str, list[Any]], prov: Provenance
-) -> tuple[dict[str, list[Any]], dict[str, str]]:
+    views: Mapping[str, Rows], prov: Provenance
+) -> tuple[dict[str, Rows], dict[str, str]]:
     """Split composed views into the ones safe to publish and the ones to withhold.
 
     Withholding leaves the previous copy on the bucket. That is the point: an older `generated_at` on a
     correct table beats a current one on a table of zeros, and the freshness panels make the age
     visible. A view absent from `VIEW_INPUTS` needs inventory only and always publishes.
     """
-    keep: dict[str, list[Any]] = {}
+    keep: dict[str, Rows] = {}
     withheld: dict[str, str] = {}
     for name, rows in views.items():
         missing = sorted(

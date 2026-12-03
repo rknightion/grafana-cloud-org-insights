@@ -120,6 +120,7 @@ def _age_days(iso: str | None, now: dt.datetime) -> float | None:
     if not iso:
         return None
     try:
+        # Preserve parsing of noncanonical Z separators.
         then = dt.datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
     except ValueError:
         return None
@@ -235,7 +236,7 @@ def build(
 
     catalogue_rows = []
     catalogue_by = {}
-    for name in adoption:
+    for name, measured_stacks in adoption.items():
         classifications = [
             _catalogue_record(stack_detail, str(s["slug"]), name)
             for s in stacks
@@ -251,7 +252,7 @@ def build(
         row = {
             " Plugin": name,
             "Enterprise (current catalogue)": enterprise,
-            "Stacks (measured)": adoption[name],
+            "Stacks (measured)": measured_stacks,
             "Configured instances (measured)": instances[name],
             "Catalogue stacks measured": len(measured),
             "Inventory stacks measured": inventory_measured,

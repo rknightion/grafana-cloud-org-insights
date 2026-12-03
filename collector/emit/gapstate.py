@@ -25,7 +25,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-from typing import Any, Collection, Mapping
+from collections.abc import Collection, Mapping
+from typing import Any
 
 from collector import awsio
 from collector.emit import s3 as s3emit
@@ -90,6 +91,7 @@ def oldest_age_seconds(state: Mapping[str, str], now: dt.datetime | None = None)
     ages: list[float] = []
     for stamp in state.values():
         try:
+            # Preserve parsing of noncanonical Z separators.
             then = dt.datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
         except (TypeError, ValueError):
             continue

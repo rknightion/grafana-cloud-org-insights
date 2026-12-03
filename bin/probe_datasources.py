@@ -19,7 +19,7 @@ import urllib.parse
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from bin.probe_regions import call, create_sa, delete_sa, sweep  # noqa: E402
+from bin.probe_regions import call, create_sa, delete_sa, sweep
 
 
 def show(label: str, status: int, body: Any, keys: int = 6) -> None:

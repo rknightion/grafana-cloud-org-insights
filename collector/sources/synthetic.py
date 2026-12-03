@@ -35,8 +35,8 @@ def _items(body):
 
 def probe_stack(client: ReadOnlyClient, stack: Mapping[str, Any], reader: str) -> dict[str, Any]:
     """Only fixed counts and closed failure enums escape, even on exceptions."""
-    base, error = validated_base_url(stack)
-    if error:
+    base, _ = validated_base_url(stack)
+    if base is None:
         return {"available": False, "reason": "invalid_url"}
     if not reader:
         return {"available": False, "reason": "no_credential"}

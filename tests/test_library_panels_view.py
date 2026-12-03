@@ -2,12 +2,13 @@
 
 import datetime as dt
 import json
-from pathlib import Path
 from contextlib import ExitStack, contextmanager
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 import pytest
+
 import scan
 from collector.coverage import Coverage
 from collector.emit import hydrate, s3
@@ -253,7 +254,7 @@ def test_fresh_inventory_left_join_and_no_product_metrics():
 
 
 def test_hydration_version_freshness_withholding_and_never_own_input():
-    now = dt.datetime(2026, 10, 5, tzinfo=dt.timezone.utc)
+    now = dt.datetime(2026, 10, 5, tzinfo=dt.UTC)
     payload = {"current": {"available": True, "library_panel_count": 2}}
     previous = {
         "meta": {

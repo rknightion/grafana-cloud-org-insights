@@ -4,15 +4,14 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 from collector import label_rules
 from collector.coverage import Coverage
 from collector.emit import carry, hydrate, loki
 from collector.pillars import compose, findings
 from collector.sources import label_inventory as source
-
 
 STACKS = [{"slug": "synthetic-live", "status": "active"}]
 
@@ -255,7 +254,7 @@ class LabellingContractTest(unittest.TestCase):
         self.assertEqual(
             composed(data, stacks=[]), ([], {}), "empty inventory is unknown, no estate gauge"
         )
-        now = dt.datetime(2026, 10, 7, tzinfo=dt.timezone.utc)
+        now = dt.datetime(2026, 10, 7, tzinfo=dt.UTC)
         old, _ = composed({"departed-stack": envelope()}, stacks=[{"slug": "departed-stack"}])
         state = {"tier": "t2", "generated_at": now.isoformat(), "metrics": metrics + old}
         thin, _ = composed()

@@ -27,7 +27,8 @@ import json
 import os
 import socket
 import time
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from collector import awsio
 
@@ -214,7 +215,7 @@ class ScanLock:
         self.backend.delete_if_match(self.key, self._etag)
         self.held = False
 
-    def __enter__(self) -> "ScanLock":
+    def __enter__(self) -> ScanLock:  # noqa: PYI034 - Keep the existing return type without Python 3.11 typing.Self.
         self.acquire()
         return self
 

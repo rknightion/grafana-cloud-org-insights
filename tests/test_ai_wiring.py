@@ -3,21 +3,21 @@
 import copy
 import datetime as dt
 import json
+from types import SimpleNamespace
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
-from types import SimpleNamespace
 
 import pytest
 
 import scan
-from collector import config, identity
+from collector import identity
 from collector.emit import ai_history
 from collector.httpclient import Response
 from collector.sources import ai_billing
 from tests import test_producer_rule_wiring as scanner
 from tests.test_ai_billing import fixture_values
-from tests.test_ai_history import S3, observation, NOW, STACKS
-from tests.test_consumer_manifest import fixture, consumer_manifest
+from tests.test_ai_history import NOW, S3, STACKS, observation
+from tests.test_consumer_manifest import consumer_manifest, fixture
 
 
 @pytest.mark.parametrize("case", ["healthy", "limited", "peer_failed", "empty", "ai_unavailable"])
@@ -25,7 +25,7 @@ def test_actual_cli_ai_history_obeys_every_publication_guard(tmp_path, monkeypat
     # The first day of a month is a deliberate rollover-unverified preview, so a healthy
     # current-month fixture needs a mid-month clock. This is a property of the source, not the
     # test's subject; pinning it keeps the healthy case meaningful on the first of any month.
-    fixed = dt.datetime(2026, 11, 15, 12, tzinfo=dt.timezone.utc)
+    fixed = dt.datetime(2026, 11, 15, 12, tzinfo=dt.UTC)
 
     class FixedDatetime(dt.datetime):
         @classmethod
@@ -62,7 +62,7 @@ def test_actual_cli_ai_history_obeys_every_publication_guard(tmp_path, monkeypat
         values["reconciliation"] = [({}, 1)]
 
     def names_at(instant):
-        moment = dt.datetime.fromtimestamp(int(instant), dt.timezone.utc)
+        moment = dt.datetime.fromtimestamp(int(instant), dt.UTC)
         factory = ai_billing.queries(month_start=ai_billing.month_start(moment))
         return {expression: name for name, expression in factory.items()}
 

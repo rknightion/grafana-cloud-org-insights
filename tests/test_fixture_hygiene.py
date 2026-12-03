@@ -9,7 +9,6 @@ import unittest
 
 from bin import make_compose_fixture
 
-
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TESTDATA = ROOT / "testdata"
 COMPOSE = ROOT / "tests" / "fixtures" / "compose_inputs.json"

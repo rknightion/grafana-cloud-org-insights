@@ -25,7 +25,8 @@ absent rather than becoming a zero or an inferred total.
 from __future__ import annotations
 
 import json
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 from collector.coverage import Coverage
 

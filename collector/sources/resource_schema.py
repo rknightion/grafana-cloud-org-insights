@@ -54,8 +54,11 @@ def guard_resource(body):
             if nodes + len(pending) + len(value) > MAX_NODES:
                 raise UnsafeSchema("unsafe_schema")
             pending.extend((child, depth + 1) for child in value)
-        elif value is not None and not isinstance(value, (str, bool, int, float)):
-            raise UnsafeSchema("unsafe_schema")
-        elif isinstance(value, float) and not math.isfinite(value):
+        elif (
+            value is not None
+            and not isinstance(value, (str, bool, int, float))
+            or isinstance(value, float)
+            and not math.isfinite(value)
+        ):
             raise UnsafeSchema("unsafe_schema")
     return body

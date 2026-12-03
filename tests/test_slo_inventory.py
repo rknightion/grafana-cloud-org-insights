@@ -1,19 +1,18 @@
 """Captured SLO list contracts through the real GET client and compose boundary."""
 
 import http.client
-from email.message import Message
 import io
 import json
 import urllib.request
 import urllib.response
-
-import pytest
+from email.message import Message
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-import scan
+import pytest
 
+import scan
 from collector.coverage import Coverage
 from collector.httpclient import ReadOnlyClient, Response
 from collector.pillars import compose
@@ -97,21 +96,23 @@ def test_empty_measured_vs_unreadable_and_inventory_left_join():
 
 def test_provisioning_policy_disables_slo_reads_without_masking_enabled_failures():
     cfg = SimpleNamespace(concurrency=1)
-    with mock.patch.dict("os.environ", {"GCINSIGHT_READER_PRODUCT_READS": ""}):
-        with mock.patch.object(scan.credentials, "load_all") as credentials:
-            assert scan.gather_slo_inventory(None, cfg, [STACK]) == ({}, [])
-            credentials.assert_not_called()
-    with mock.patch.dict("os.environ", {"GCINSIGHT_READER_PRODUCT_READS": "slo"}):
-        with mock.patch.object(
+    with (
+        mock.patch.dict("os.environ", {"GCINSIGHT_READER_PRODUCT_READS": ""}),
+        mock.patch.object(scan.credentials, "load_all") as credentials,
+    ):
+        assert scan.gather_slo_inventory(None, cfg, [STACK]) == ({}, [])
+        credentials.assert_not_called()
+    with (
+        mock.patch.dict("os.environ", {"GCINSIGHT_READER_PRODUCT_READS": "slo"}),
+        mock.patch.object(
             scan.credentials, "load_all", return_value={"obs-hub": {"token": "synthetic-token"}}
-        ):
-            data, errors = scan.gather_slo_inventory(client_for({}, 403), cfg, [STACK])
-            assert data == {"obs-hub": {"available": False, "reason": "unreadable"}}
-            assert errors == ["obs-hub: slo_inventory: unreadable"]
-            report = scan.source_report(
-                1, data, available=lambda r: r.get("available"), errors=errors
-            )
-            assert not report["healthy"]
+        ),
+    ):
+        data, errors = scan.gather_slo_inventory(client_for({}, 403), cfg, [STACK])
+        assert data == {"obs-hub": {"available": False, "reason": "unreadable"}}
+        assert errors == ["obs-hub: slo_inventory: unreadable"]
+        report = scan.source_report(1, data, available=lambda r: r.get("available"), errors=errors)
+        assert not report["healthy"]
 
 
 class WireBody(io.BytesIO):

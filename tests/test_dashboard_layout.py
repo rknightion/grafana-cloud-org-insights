@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from collector.dashboards import build
@@ -106,6 +106,7 @@ class DashboardLayoutContractTest(unittest.TestCase):
                     "--ds-uid",
                     "infinity-uid",
                 ],
+                check=False,
                 cwd=ROOT,
                 capture_output=True,
                 text=True,
@@ -305,6 +306,7 @@ class DashboardLayoutContractTest(unittest.TestCase):
 
     def test_conditional_dpm_tab_uses_the_same_final_assembly_order(self):
         from unittest import mock
+
         from bin import dashboards
         from collector import ratecard
 

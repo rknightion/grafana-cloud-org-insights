@@ -5,25 +5,24 @@ from __future__ import annotations
 import json
 import unittest
 from types import SimpleNamespace
+from typing import ClassVar
 from unittest import mock
 
 import scan
-from collector.httpclient import Response
 from collector.coverage import Coverage
 from collector.emit import hydrate
-from collector.pillars import compose
-from collector.pillars import insights
-from collector.pillars import insights_inventory
+from collector.httpclient import Response
+from collector.pillars import compose, insights, insights_inventory
 from collector.sources import stack_catalog
 from collector.sources import usage_insights as ui
 
 
 class DashboardOpeningViewTest(unittest.TestCase):
-    STACKS = [
+    STACKS: ClassVar = [
         {"slug": "measured"},
         {"slug": "unknown"},
     ]
-    INPUT = {
+    INPUT: ClassVar = {
         "measured": {
             "available": True,
             "activity_available": True,
@@ -320,7 +319,7 @@ class FakeClient:
 
 
 class StackCatalogSourceTest(unittest.TestCase):
-    STACK = {"slug": "alpha", "url": "https://authoritative.example", "dashboardCnt": 2}
+    STACK: ClassVar = {"slug": "alpha", "url": "https://authoritative.example", "dashboardCnt": 2}
 
     def test_dashboard_search_pages_to_a_short_page_and_keeps_every_dashboard(self):
         first = [

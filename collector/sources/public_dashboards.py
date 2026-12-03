@@ -23,7 +23,8 @@ Dropped at the one seam every record passes through, with a test asserting it.
 
 from __future__ import annotations
 
-from typing import Any, Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
 
 from collector.httpclient import ReadOnlyClient
 

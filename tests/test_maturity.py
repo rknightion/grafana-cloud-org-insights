@@ -80,7 +80,7 @@ class AlertingProportionalityTest(unittest.TestCase):
         self.assertIsNone(maturity._alerting({"dashboardCnt": 0, "alertCnt": 0}, None))
 
     def test_the_real_sprawl_outlier_scores_worse_than_the_median_stack(self):
-        stacks, dataplane, _ = _load()
+        stacks, _dataplane, _ = _load()
         by = {str(s["slug"]): s for s in stacks}
         sprawl = maturity._alerting(by["stack158"], None)
         assert sprawl is not None
@@ -159,7 +159,7 @@ class FairnessTest(unittest.TestCase):
         _, views, _ = compose.build_all(
             fixture["stacks"],
             coverage,
-            now=dt.datetime(2026, 8, 19, 20, tzinfo=dt.timezone.utc),
+            now=dt.datetime(2026, 8, 19, 20, tzinfo=dt.UTC),
             **source.composition_inputs(kw),
         )
         published: dict[str, list[tuple[float, float]]] = {}
@@ -381,7 +381,7 @@ class ExplainabilityTest(unittest.TestCase):
                 compose.build_all(
                     fixture["stacks"],
                     coverage,
-                    now=dt.datetime(2026, 8, 19, 20, tzinfo=dt.timezone.utc),
+                    now=dt.datetime(2026, 8, 19, 20, tzinfo=dt.UTC),
                     **inputs,
                 )
                 entry = maturity.score_stack(stack, inputs["dataplane"][stack["slug"]])
@@ -400,7 +400,7 @@ class ExplainabilityTest(unittest.TestCase):
     def test_a_known_stack_scores_a_reproducible_value_from_its_own_contributions(self):
         """The 'explainable per stack' obligation: the composite must be re-derivable by hand."""
         stacks, dataplane, _ = _load()
-        stack = [s for s in stacks if s["slug"] == "obs-hub-dev"][0]
+        stack = next(s for s in stacks if s["slug"] == "obs-hub-dev")
         entry = score_stack(stack, dataplane["obs-hub-dev"])
         applicable = [d for d in entry["dimensions"] if d["applicable"]]
         rederived = sum(d["score"] * d["weight"] for d in applicable) / sum(

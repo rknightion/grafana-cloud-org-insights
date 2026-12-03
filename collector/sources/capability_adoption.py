@@ -297,7 +297,7 @@ def probe(
 
     def missing(reason: str, detail: str) -> dict[str, Any]:
         footprint = _footprint_metadata(now)
-        for name, entry in footprint.items():
+        for entry in footprint.values():
             entry.update(available=False, reason=reason)
         return {**unavailable(reason, detail), "footprint": footprint}
 

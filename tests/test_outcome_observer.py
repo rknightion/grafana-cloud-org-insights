@@ -1,7 +1,7 @@
 """Public observer CLI evidence, with synthetic provider responses only."""
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -16,18 +16,18 @@ def event(
     start="2026-10-13T12:00:00Z",
     at=None,
 ):
-    return dict(
-        kind="gcinsight_outcome",
-        version=1,
-        event=name,
-        attempt_id=attempt,
-        tier=tier,
-        started_at=start,
-        at=at or start,
-        sequence=seq,
-        source_revision=None,
-        payload=payload,
-    )
+    return {
+        "kind": "gcinsight_outcome",
+        "version": 1,
+        "event": name,
+        "attempt_id": attempt,
+        "tier": tier,
+        "started_at": start,
+        "at": at or start,
+        "sequence": seq,
+        "source_revision": None,
+        "payload": payload,
+    }
 
 
 def trace(
@@ -260,7 +260,7 @@ def production(tmp_path, monkeypatch, *, records=None, plan=None, arguments=(), 
                 return clock.astimezone(tz) if tz else clock.replace(tzinfo=None)
 
         monkeypatch.setattr(observer, "datetime", FixedDatetime)
-    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    now = datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     state = _plan_client(plan or {}, records if records is not None else trace(start=now))
     aws_stub.install(monkeypatch, state)
     monkeypatch.setattr(observer, "verified_ecs_runtime", lambda: True)
@@ -295,7 +295,7 @@ def test_production_recording_lifetime_binds_query_and_projection_start(
 ):
     from collector.observer import parse_timestamp
 
-    clock = datetime(2026, 10, 14, 12, tzinfo=timezone.utc)
+    clock = datetime(2026, 10, 14, 12, tzinfo=UTC)
     arguments = [] if birth is None else ["--recording-since", birth]
     rc, state = production(
         tmp_path,
@@ -319,7 +319,7 @@ def test_production_recording_lifetime_binds_query_and_projection_start(
     "birth", ["malformed", "2026-10-14T13:00:00Z", "2026-10-14T11:00:00+01:00"]
 )
 def test_production_invalid_recording_lifetime_refuses_before_aws(tmp_path, monkeypatch, birth):
-    clock = datetime(2026, 10, 14, 12, tzinfo=timezone.utc)
+    clock = datetime(2026, 10, 14, 12, tzinfo=UTC)
     rc, state = production(
         tmp_path, monkeypatch, clock=clock, arguments=["--recording-since", birth]
     )
@@ -351,7 +351,7 @@ def test_production_clipped_window_keeps_prior_conflict_and_partial_cap(
     rc, state = production(
         run,
         monkeypatch,
-        clock=datetime(2026, 10, 13, 12, 10, tzinfo=timezone.utc),
+        clock=datetime(2026, 10, 13, 12, 10, tzinfo=UTC),
         arguments=["--recording-since", "2026-10-13T12:00:00Z"],
         plan={
             "objects": objects,
@@ -427,7 +427,7 @@ def test_production_malformed_prior_never_writes_key_and_auth_failure_never_boot
 
 
 def test_production_empty_page_paginates_then_cycle_is_partial(tmp_path, monkeypatch):
-    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    now = datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     rc, state = production(
         tmp_path,
         monkeypatch,
@@ -458,9 +458,9 @@ def test_production_empty_page_paginates_then_cycle_is_partial(tmp_path, monkeyp
 
 
 def test_production_cas_reread_revokes_retained_success(tmp_path, monkeypatch):
-    from collector.observer import reduce_projections, encode
+    from collector.observer import encode, reduce_projections
 
-    now = datetime.now(timezone.utc).replace(microsecond=0)
+    now = datetime.now(UTC).replace(microsecond=0)
     start = now.isoformat().replace("+00:00", "Z")
     records = trace(start=start)
     prior = reduce_projections(records, {}, now=now)
@@ -534,9 +534,9 @@ def test_production_write_denial_is_terminal_and_never_calls_delete_or_list(
 
 
 def test_production_bootstrap_contender_rereads_then_merges_conditionally(tmp_path, monkeypatch):
-    from collector.observer import reduce_projections, encode
+    from collector.observer import encode, reduce_projections
 
-    now = datetime.now(timezone.utc).replace(microsecond=0)
+    now = datetime.now(UTC).replace(microsecond=0)
     key = "views/outcomes/t1.json"
     concurrent = reduce_projections([], {}, now=now)["t1"]
     rc, state = production(
@@ -557,6 +557,7 @@ def test_production_bootstrap_contender_rereads_then_merges_conditionally(tmp_pa
 
 def test_an_expired_deadline_is_unavailable_without_calling_provider(tmp_path, monkeypatch):
     import time
+
     from collector import observer
     from tests import aws_stub
 
@@ -565,7 +566,7 @@ def test_an_expired_deadline_is_unavailable_without_calling_provider(tmp_path, m
     records, state, reason = observer.query(
         observer.AwsScope("eu-west-1", time.monotonic() - 1),
         "/synthetic/logs",
-        datetime.now(timezone.utc),
+        datetime.now(UTC),
     )
     assert (records, state, reason) == ([], "unavailable", "read_failed")
     assert client.calls == []

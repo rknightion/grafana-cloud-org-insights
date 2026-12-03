@@ -3,11 +3,9 @@
 # Two deliberate properties, both load-bearing:
 #
 #   1. ONE HASH-PINNED DEPENDENCY TREE. boto3 (with botocore and its transitive pins) is the only
-#      third-party runtime import, and `requirements.txt` is the only dependency file. The image
-#      installs it with `--require-hashes --no-deps`, so every version and every wheel hash is
-#      explicit and auditable. There is no second package manager, no pip in the final image, and no
-#      unpinned resolution at build time. `emit/mimir.py` still hand-rolls protobuf and snappy rather
-#      than adding another dependency.
+#      third-party runtime import. The builder exports just the locked runtime graph and installs
+#      it with `--require-hashes --no-deps --only-binary=:all:`. Neither uv nor pip is in the final
+#      image. `emit/mimir.py` still hand-rolls protobuf and snappy rather than adding a dependency.
 #
 #   2. THERE IS NO AWS CLI. Every S3, SSM and CloudWatch Logs call goes through `collector/awsio.py`,
 #      the one boto3 boundary. This removed the previous CLI installer stage, and with it the
@@ -28,14 +26,15 @@
 #   docker run --rm --user collector --entrypoint python3 gcinsight:dev -c "import boto3"
 #   docker run --rm --entrypoint /usr/bin/aws gcinsight:dev --version   # must fail: no such file
 
-# The dependency builder uses the SAME digest as the runtime, so the interpreter that builds the
-# wheels and the interpreter that imports them are the same minor version. Chainguard Python carries
-# ensurepip but no pip, so bootstrap it here only; the final stage removes ensurepip permanently.
+# The wheel installer and runtime use the same pinned Python image on each architecture.
+FROM ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
 FROM cgr.dev/chainguard/python@sha256:54479ac01996bc9a46d6766cbc7986d7f33f53cd57b1d50fba7b288ee7f06a2d AS deps
 USER root
-COPY requirements.txt /tmp/requirements.txt
-RUN ["python3", "-m", "ensurepip", "--upgrade"]
-RUN ["python3", "-m", "pip", "install", "--disable-pip-version-check", "--no-cache-dir", "--require-hashes", "--no-deps", "--only-binary=:all:", "--target", "/deps", "-r", "/tmp/requirements.txt"]
+COPY --from=uv /uv /usr/local/bin/uv
+WORKDIR /build
+COPY pyproject.toml uv.lock ./
+RUN ["/usr/local/bin/uv", "export", "--no-python-downloads", "--no-managed-python", "--locked", "--no-dev", "--no-emit-project", "--output-file", "/tmp/runtime-requirements.txt"]
+RUN ["/usr/local/bin/uv", "pip", "install", "--no-python-downloads", "--no-managed-python", "--python", "python3", "--no-cache", "--require-hashes", "--no-deps", "--only-binary=:all:", "--target", "/deps", "-r", "/tmp/runtime-requirements.txt"]
 
 # Chainguard Python is glibc-based and the final image has neither a shell nor a package manager. Both
 # multi-platform bases are pinned by index digest.
@@ -88,7 +87,7 @@ USER collector:collector
 RUN ["python3", "-c", "import boto3"]
 # Fail the image build, not a later manual probe, if an AWS CLI ever reappears: the runtime is
 # boto3 through collector/awsio.py and nothing may shell out to `aws`.
-RUN ["python3", "-c", "import shutil, sys; sys.exit('the image must not carry an aws CLI' if shutil.which('aws') else 0)"]
+RUN ["python3", "-c", "import shutil, sys; sys.exit('the image must not carry an AWS CLI or uv' if shutil.which('aws') or shutil.which('uv') else 0)"]
 
 # The tier is an ARGUMENT, not an env var, because EventBridge Scheduler's ECS target has no
 # container-override support - each tier gets its own task definition with its own `command`, and

@@ -94,7 +94,7 @@ def _observation(snapshot: Any) -> dict[str, Any] | None:
     ):
         return None
     try:
-        parsed_time = dt.datetime.fromisoformat(query_time.replace("Z", "+00:00"))
+        parsed_time = dt.datetime.fromisoformat(query_time.replace("Z", "+00:00"))  # noqa: FURB162 - Keep the prior parser behaviour for noncanonical Z separators.
     except ValueError:
         return None
     if parsed_time.tzinfo is None or parsed_time.utcoffset() != dt.timedelta(0):
@@ -180,8 +180,8 @@ def build(stacks: Sequence[Mapping[str, Any]], ai_billing: Mapping[str, Any] | N
         key = (row["Source"], row["Month"])
         previous = monthly.get(key)
         if previous is None or dt.datetime.fromisoformat(
-            row["Observed at"].replace("Z", "+00:00")
-        ) > dt.datetime.fromisoformat(previous["Observed at"].replace("Z", "+00:00")):
+            row["Observed at"].replace("Z", "+00:00")  # noqa: FURB162 - Keep the prior parser behaviour for noncanonical Z separators.
+        ) > dt.datetime.fromisoformat(previous["Observed at"].replace("Z", "+00:00")):  # noqa: FURB162 - Keep the prior parser behaviour for noncanonical Z separators.
             monthly[key] = row
     return [], {
         "ai_cost_current": [current],

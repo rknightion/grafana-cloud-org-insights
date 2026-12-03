@@ -1,6 +1,7 @@
 """Safe admitted links are resolved from final published targets, never guessed identities."""
 
 import unittest
+
 from tests import test_dashboard_layout as layout_contract
 
 
@@ -97,11 +98,11 @@ class OptionalDrilldownBuildTest(unittest.TestCase):
     def test_public_build_omits_only_unpublished_optional_endpoints(self):
         import json
         import os
-        from pathlib import Path
         import shutil
         import subprocess
         import sys
         import tempfile
+        from pathlib import Path
         from urllib.parse import parse_qs, urlsplit
 
         root = Path(__file__).resolve().parents[1]
@@ -130,6 +131,7 @@ class OptionalDrilldownBuildTest(unittest.TestCase):
                         "--ds-uid",
                         "infinity-uid",
                     ],
+                    check=False,
                     cwd=root,
                     capture_output=True,
                     text=True,
@@ -184,18 +186,23 @@ class OptionalDrilldownBuildTest(unittest.TestCase):
     def test_required_owner_and_target_typos_still_fail(self):
         from pathlib import Path
         from unittest.mock import patch
+
         from bin import dashboards
         from collector.dashboards import build, layout
 
         views = str(Path(__file__).resolve().parents[1] / "testdata/views")
         with patch.object(build, "VIEWS_DIR", views), patch.object(build, "BUCKET", "synthetic"):
             owners = {**layout.REGISTER_OWNERS["risk"], "_fd_sa": "required_owner_typo"}
-            with patch.dict(layout.REGISTER_OWNERS, {"risk": owners}):
-                with self.assertRaises(KeyError):
-                    dashboards.assemble("risk", "infinity-uid")
+            with (
+                patch.dict(layout.REGISTER_OWNERS, {"risk": owners}),
+                self.assertRaises(KeyError),
+            ):
+                dashboards.assemble("risk", "infinity-uid")
             targets = {
                 "_ret_candidate_table": ("Stack", [("risk", "required_target_typo", "broken")])
             }
-            with patch.dict(layout.ROW_LINKS, {"operations": targets}):
-                with self.assertRaises(KeyError):
-                    dashboards.assemble("operations", "infinity-uid")
+            with (
+                patch.dict(layout.ROW_LINKS, {"operations": targets}),
+                self.assertRaises(KeyError),
+            ):
+                dashboards.assemble("operations", "infinity-uid")

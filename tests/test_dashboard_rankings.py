@@ -4,14 +4,13 @@ The offline contract checks complement the retained local Prometheus + @grafana/
 runtime witness. They do not claim a browser, fresh inventory or vendor completeness.
 """
 
-from pathlib import Path
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from bin import dashboards
 from collector.dashboards import build
 from collector.pillars.maturity import TIERS
-
 
 RISK_QUEUES = (
     "b_discard",

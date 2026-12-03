@@ -6,13 +6,14 @@ import copy
 import datetime as dt
 import io
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 import urllib.parse
+from pathlib import Path
+from typing import ClassVar
+from unittest import mock
 
 from collector import config, label_rules
 from collector.httpclient import ReadOnlyClient, Response
@@ -24,7 +25,7 @@ FIXTURE = json.loads(
 C1 = json.loads((Path(__file__).parent / "fixtures/label_inventory/c1_series.json").read_text())
 C2 = json.loads((Path(__file__).parent / "fixtures/label_inventory/c2_streams.json").read_text())
 C4 = json.loads((Path(__file__).parent / "fixtures/label_inventory/c4_span_names.json").read_text())
-NOW = dt.datetime(2026, 10, 7, 12, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 10, 7, 12, tzinfo=dt.UTC)
 STACK = {"slug": "synthetic", "status": "active"}
 for signal, (host, tenant, _) in source.SIGNALS.items():
     STACK.update({host: f"https://{signal}.example.test", tenant: 5_000_001})
@@ -259,7 +260,9 @@ class SourceContracts(unittest.TestCase):
         for status in (206, 302, 403, 500):
             with self.subTest(status=status):
                 unavailable = results(
-                    self.c1_probe(lambda doc: Response(status, json.dumps(doc).encode(), ""))
+                    self.c1_probe(
+                        lambda doc, *, status=status: Response(status, json.dumps(doc).encode(), "")
+                    )
                 )
                 self.assertEqual(unavailable["M5"]["result"], "not_evaluated")
                 self.assertEqual(unavailable["M4"]["result"], "not_evaluated")
@@ -318,7 +321,7 @@ class SourceContracts(unittest.TestCase):
         for mutation in mutations:
             with self.subTest(mutation=mutation):
 
-                def invalid(doc):
+                def invalid(doc, *, mutation=mutation):
                     mutation(doc)
                     return Response(200, json.dumps(doc).encode(), "")
 
@@ -368,7 +371,7 @@ class SourceContracts(unittest.TestCase):
                 "--out",
                 str(out),
             ]
-            run = subprocess.run(command, capture_output=True, text=True, timeout=60)
+            run = subprocess.run(command, check=False, capture_output=True, text=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stderr)
             serialized = (
                 run.stdout + run.stderr + "".join(p.read_text() for p in out.glob("*.json"))
@@ -448,7 +451,7 @@ class SourceContracts(unittest.TestCase):
             for warnings in ([], ["untrusted_warning_VALUE_canary"]):
                 with self.subTest(empty=not data, warning=bool(warnings)):
 
-                    def selected(doc):
+                    def selected(doc, *, data=data, warnings=warnings):
                         doc.update(data=data, warnings=warnings)
                         return Response(200, json.dumps(doc).encode(), "")
 
@@ -528,7 +531,7 @@ class SourceContracts(unittest.TestCase):
         )
         for response in responses:
             with self.subTest(status=response.status, bytes=len(response.body)):
-                record = self.c2_probe(lambda _: response)
+                record = self.c2_probe(lambda _, *, response=response: response)
                 l1 = next(
                     r
                     for r in label_rules.evaluate({"synthetic": record})["results"]
@@ -633,6 +636,7 @@ class SourceContracts(unittest.TestCase):
                     "--out",
                     str(out),
                 ],
+                check=False,
                 capture_output=True,
                 text=True,
                 timeout=60,
@@ -767,7 +771,9 @@ class SourceContracts(unittest.TestCase):
         for values in ([], [{"type": "string", "value": "SPAN_VALUE_canary"}]):
             with self.subTest(empty=not values):
                 record = self.c4_probe(
-                    lambda _: Response(200, json.dumps({"tagValues": values}).encode(), "")
+                    lambda _, *, values=values: Response(
+                        200, json.dumps({"tagValues": values}).encode(), ""
+                    )
                 )
                 trace = record["signals"]["traces"]
                 self.assertEqual(trace["data"], "present" if values else "unknown")
@@ -803,7 +809,7 @@ class SourceContracts(unittest.TestCase):
         ]
         for response in responses:
             with self.subTest(status=response.status, bytes=len(response.body)):
-                record = self.c4_probe(lambda _: response)
+                record = self.c4_probe(lambda _, *, response=response: response)
                 trace = record["signals"]["traces"]
                 self.assertFalse(any(r["scope"] == "intrinsic" for r in trace["register"]))
                 count = trace["inputs"]["span_names"]
@@ -918,6 +924,7 @@ class SourceContracts(unittest.TestCase):
                     "--out",
                     str(out),
                 ],
+                check=False,
                 capture_output=True,
                 text=True,
                 timeout=60,
@@ -1078,7 +1085,7 @@ class SourceContracts(unittest.TestCase):
             (b'{"cardinality":[],"label_names_count":true,"label_values_count_total":0}', 200),
         ]:
             with self.subTest(body=body, status=status):
-                self.send = lambda *_: Response(status, body, "")
+                self.send = lambda *_, body=body, status=status: Response(status, body, "")
                 record = self.probe()
                 self.assertTrue(
                     all(
@@ -1279,7 +1286,7 @@ class SourceContracts(unittest.TestCase):
     def test_bounded_transport_keeps_overflow_status_and_existing_post_fences(self):
         class Body(io.BytesIO):
             status = 200
-            headers = {}
+            headers: ClassVar = {}
 
         opener = mock.Mock()
         opener.open.return_value = Body(b"NAME_VALUE_canary_oversize")
@@ -1427,6 +1434,8 @@ class ConfigurationContract(unittest.TestCase):
                 cfg = config.load(tier="t2", dry_run=True)
                 self.assertIs(cfg.label_inventory_enabled, enabled)
                 self.assertIs(cfg.redacted["label_inventory_enabled"], enabled)
-        with mock.patch.dict("os.environ", env | {config.LABEL_INVENTORY_ENV: "maybe"}, clear=True):
-            with self.assertRaisesRegex(config.MissingConfig, "must be one of"):
-                config.load(tier="t2", dry_run=True)
+        with (
+            mock.patch.dict("os.environ", env | {config.LABEL_INVENTORY_ENV: "maybe"}, clear=True),
+            self.assertRaisesRegex(config.MissingConfig, "must be one of"),
+        ):
+            config.load(tier="t2", dry_run=True)

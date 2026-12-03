@@ -211,7 +211,7 @@ def build(
         presence = record.get("stream_presence") if isinstance(record, Mapping) else None
         presence = presence if isinstance(presence, Mapping) else {}
 
-        def observed_streams(selector: str) -> int | None:
+        def observed_streams(selector: str, *, presence=presence) -> int | None:
             probe = presence.get(selector)
             count = (
                 probe.get("streams")
@@ -220,13 +220,13 @@ def build(
             )
             return count if type(count) is int and count >= 0 else None
 
-        def unreadable_policy_rows() -> None:
+        def unreadable_policy_rows(*, slug=slug) -> None:
             if policy:
                 unreadable_stacks.add(slug)
             for selector, minimum in policy:
                 unreadable_policy_row(selector, minimum)
 
-        def unreadable_policy_row(selector: str, minimum: float) -> None:
+        def unreadable_policy_row(selector: str, minimum: float, *, slug=slug) -> None:
             unreadable_stacks.add(slug)
             policy_status_rows.append(
                 {

@@ -10,12 +10,11 @@ import json
 import pytest
 
 from collector import label_rules
-from collector.httpclient import Response
+from collector.httpclient import ReadOnlyClient, Response
+from collector.sources import label_inventory as source
 from collector.sources import loki_config
 from tests import test_label_inventory as contracts_module
-from tests.test_label_inventory import STACK, NOW
-from collector.sources import label_inventory as source
-from collector.httpclient import ReadOnlyClient
+from tests.test_label_inventory import NOW, STACK
 
 ATTRIBUTES = [
     "service.name",
@@ -65,7 +64,7 @@ WITNESS = (
 ).encode()
 
 
-def probe_limits(response, *, bounds=source.Bounds()):
+def probe_limits(response, *, bounds=source.Bounds()):  # noqa: B008 - this frozen Bounds instance is immutable.
     contracts = contracts_module.SourceContracts()
     contracts.setUp()
 
@@ -449,11 +448,12 @@ def test_indentless_retention_is_unknown_and_preserves_last_good(prefix, monkeyp
 
 
 def test_real_offline_exporter_and_publication_fences(tmp_path):
-    from pathlib import Path
     import subprocess
     import sys
-    from collector.pillars import compose, findings
+    from pathlib import Path
+
     from collector.coverage import Coverage
+    from collector.pillars import compose, findings
 
     record, _, _ = probe_limits(Response(200, WITNESS, ""))
     metrics, views, _ = compose.build_all(
@@ -480,6 +480,7 @@ def test_real_offline_exporter_and_publication_fences(tmp_path):
             "--out",
             str(out),
         ],
+        check=False,
         capture_output=True,
         text=True,
         timeout=60,

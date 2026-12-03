@@ -17,7 +17,7 @@ import urllib.request
 from collector.httpclient import ReadOnlyClient, Response
 from collector.sources import assistant as A
 
-NOW = dt.datetime(2026, 8, 20, 12, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 8, 20, 12, 0, tzinfo=dt.UTC)
 
 
 def frame(fields, values):
@@ -335,7 +335,7 @@ class ProbeStackTest(unittest.TestCase):
         for status in (403, 522, 500):
             calls = {"n": 0}
 
-            def status_for(path, s=status):
+            def status_for(path, s=status, *, calls=calls):
                 if path != "api/v1/usage/hero-stats":
                     return 200
                 calls["n"] += 1

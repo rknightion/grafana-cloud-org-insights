@@ -34,8 +34,9 @@ are the stack's own Admin users, with Grafana staff filtered out of anything cus
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, cast
 
 from collector.coverage import Coverage
 from collector.pillars import labelling
@@ -589,7 +590,7 @@ def build(
             }
             for e in scored
         ],
-        key=lambda r: (r["Score"] is None, -(r["Score"] or 0)),
+        key=lambda r: (r["Score"] is None, -(cast(float | None, r["Score"]) or 0)),
     )
 
     # The rubric is a T3 product end to end. Direct thin-tier composition has no dataplane mapping and
@@ -651,7 +652,7 @@ def build(
                 or "none",
             },
             {
-                " Metric": f"Eligibility bar",
+                " Metric": "Eligibility bar",
                 "Value": f">= {MIN_ELIGIBLE_USERS} active users, at least one signal above "
                 f"{USAGE_FLOOR} units, and >= {int(100 * MIN_WEIGHT_COVERED)}% of the rubric "
                 f"applicable. Near-empty stacks would otherwise top the leaderboard.",

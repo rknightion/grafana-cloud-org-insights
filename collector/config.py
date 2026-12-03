@@ -16,8 +16,8 @@ import re
 from dataclasses import dataclass, field
 
 from collector import identity, label_rules, observability_score
-from collector.sources.label_inventory import STATIC_NAMES
 from collector.sources import scrape_intervals
+from collector.sources.label_inventory import STATIC_NAMES
 
 GCOM = "https://grafana.com/api"
 
@@ -179,7 +179,7 @@ def label_inventory_tunables(raw: str) -> dict:
             bands = [override[b] for b in ("warn", "high", "critical") if b in override]
             if any(b <= 0 for b in bands) or bands != sorted(set(bands)):
                 raise ValueError("invalid bands")
-        return settings
+        return dict(settings)
     except (ValueError, TypeError):
         raise MissingConfig(
             f"{name} must match catalogue policy bands and coverage >=0.8"

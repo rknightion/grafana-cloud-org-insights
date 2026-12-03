@@ -22,35 +22,42 @@ from collector.coverage import Coverage
 from collector.emit import guard
 from collector.pillars import (
     adaptive_traces as adaptive_traces_pillar,
+)
+from collector.pillars import (
     ai,
     ai_cost,
     cost,
-    coverage as coverage_pillar,
     estate,
-    label_risk as label_risk_pillar,
+    insights_inventory,
     labelling,
     maturity,
-    producing_signals,
     producer_inventory,
+    producing_signals,
     retention,
     risk,
     usage,
     value,
 )
+from collector.pillars import cloud_accounts as cloud_accounts_pillar
+from collector.pillars import (
+    coverage as coverage_pillar,
+)
+from collector.pillars import faro_apps as faro_apps_pillar
 
 # Aliased: the kwarg is `insights`, matching the hydrated input key so `**inputs` works.
 from collector.pillars import insights as insights_pillar
-from collector.pillars import insights_inventory
-from collector.pillars import slo as slo_pillar, synthetic as synthetic_pillar
-from collector.pillars import irm_integrations as irm_integrations_pillar
 from collector.pillars import irm_alert_groups as irm_alert_groups_pillar
-from collector.pillars import faro_apps as faro_apps_pillar
-from collector.pillars import ml_jobs as ml_jobs_pillar
-from collector.pillars import cloud_accounts as cloud_accounts_pillar
-from collector.pillars import pdc_networks as pdc_networks_pillar
-from collector.pillars import reports as reports_pillar
-from collector.pillars import playlists as playlists_pillar
+from collector.pillars import irm_integrations as irm_integrations_pillar
+from collector.pillars import (
+    label_risk as label_risk_pillar,
+)
 from collector.pillars import library_panels as library_panels_pillar
+from collector.pillars import ml_jobs as ml_jobs_pillar
+from collector.pillars import pdc_networks as pdc_networks_pillar
+from collector.pillars import playlists as playlists_pillar
+from collector.pillars import reports as reports_pillar
+from collector.pillars import slo as slo_pillar
+from collector.pillars import synthetic as synthetic_pillar
 
 Metrics = list[tuple[str, dict[str, str], float]]
 Views = dict[str, list[dict[str, Any]]]
@@ -70,7 +77,7 @@ def _display_number(v: Any) -> Any:
     """
     if isinstance(v, bool) or not isinstance(v, float):
         return v
-    if v != v or v in (float("inf"), float("-inf")):  # NaN / inf survive untouched
+    if v != v or v in (float("inf"), float("-inf")):  # noqa: PLR0124 - NaN / inf survive untouched.
         return v
     return int(v) if v.is_integer() else v
 

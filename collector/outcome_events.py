@@ -14,7 +14,8 @@ import math
 import re
 import sys
 import uuid
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 EVENT_VERSION = 1
 EVENT_KIND = "gcinsight_outcome"
@@ -58,7 +59,7 @@ def parse_timestamp(value: Any) -> dt.datetime | None:
     ):
         return None
     try:
-        parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = dt.datetime.fromisoformat(value)
         if (
             parsed.tzinfo is None
             or parsed.utcoffset() != dt.timedelta(0)
@@ -73,7 +74,7 @@ def parse_timestamp(value: Any) -> dt.datetime | None:
 def _stamp(value: dt.datetime | None) -> str | None:
     try:
         return value.isoformat() if value is not None else None
-    except Exception:
+    except Exception:  # noqa: BLE001 - An unusable optional timestamp leaves a gap, not a failed scan.
         return None
 
 
@@ -282,7 +283,7 @@ class Recorder:
             self.diagnosed = True
             try:
                 _diagnostic()
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 - A broken optional diagnostic sink must not affect the scan or leak its error.
                 pass
 
     @classmethod
@@ -314,10 +315,10 @@ class Recorder:
                 at=recorder.started_at,
             )
             return recorder
-        except Exception:
+        except Exception:  # noqa: BLE001 - Recorder startup is optional and cannot replace scan execution.
             try:
                 _diagnostic()
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 - The fallback diagnostic is best effort and carries no exception text.
                 pass
             return None
 
@@ -342,7 +343,7 @@ class Recorder:
             if valid is None:
                 raise ValueError("invalid event")
             self.emit(valid)
-        except Exception:
+        except Exception:  # noqa: BLE001 - Any failed recording consumes its sequence; diagnostic is fixed and best effort.
             self._failed()
 
     def inventory(
@@ -368,17 +369,17 @@ class Recorder:
                     "read_completed_at": _stamp(read_completed_at),
                 },
             )
-        except Exception:
+        except Exception:  # noqa: BLE001 - Keep a typed inventory recording failure from replacing the scan outcome.
             self._failed()
 
     def view_write(
         self,
         view: str,
         state: str,
-        sha256: str,
+        sha256: str | None,
         *,
-        request_started_at: dt.datetime,
-        request_completed_at: dt.datetime,
+        request_started_at: dt.datetime | None,
+        request_completed_at: dt.datetime | None,
     ):
         try:
             if view not in RECEIPT_VIEWS or view in self.views or self.finished:
@@ -396,13 +397,13 @@ class Recorder:
                     "request_completed_at": _stamp(request_completed_at),
                 },
             )
-        except Exception:
+        except Exception:  # noqa: BLE001 - Keep a typed receipt recording failure from replacing the upload outcome.
             self._failed()
 
     def now(self) -> dt.datetime | None:
         try:
             return self.clock()
-        except Exception:
+        except Exception:  # noqa: BLE001 - An unavailable recorder clock makes the receipt invalid, not the scan.
             self._failed()
             return None
 
@@ -420,7 +421,7 @@ class Recorder:
                     "exit_code": None if exception else exit_code,
                 },
             )
-        except Exception:
+        except Exception:  # noqa: BLE001 - The optional recorder must not replace the original scan exit or exception.
             self._failed()
         finally:
             self.finished = True

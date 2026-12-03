@@ -124,6 +124,8 @@ class AbsentAIHistoryTest(unittest.TestCase):
         for key in ("ai_cost_captured_current", "ai_cost_history", "ai_cost_stack_history"):
             self.assertEqual(elements[key]["spec"]["vizConfig"]["group"], "text")
             self.assertEqual(elements[key]["spec"]["data"]["spec"]["queries"], [])
-        with mock.patch.object(build, "read_view", side_effect=RuntimeError("access denied")):
-            with self.assertRaises(RuntimeError):
-                ai_cost.elements("synthetic")
+        with (
+            mock.patch.object(build, "read_view", side_effect=RuntimeError("access denied")),
+            self.assertRaises(RuntimeError),
+        ):
+            ai_cost.elements("synthetic")

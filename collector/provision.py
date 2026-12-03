@@ -44,9 +44,10 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Mapping, Sequence
 from collections.abc import Mapping as _MappingABC
-from typing import Any, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
 
 from collector import identity
 
@@ -688,6 +689,7 @@ def coverage_metrics(
         if not o.first_seen_missing:
             continue
         try:
+            # Preserve parsing of noncanonical Z separators.
             seen = dt.datetime.fromisoformat(o.first_seen_missing.replace("Z", "+00:00"))
         except ValueError:
             continue

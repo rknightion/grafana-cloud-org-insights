@@ -13,7 +13,7 @@ from collector import identity
 from collector.emit import carry, guard
 from tests import aws_stub
 
-NOW = dt.datetime(2026, 8, 17, 20, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 8, 17, 20, 0, tzinfo=dt.UTC)
 
 
 def _state(age: dt.timedelta, metrics=None, tier="t3"):
@@ -263,16 +263,14 @@ class LoadStateBoundaryTest(unittest.TestCase):
         return stack
 
     def test_a_missing_state_object_is_unavailable(self):
-        with self.install(aws_stub.StubClient()):
-            with self.assertRaises(carry.StateUnavailable):
-                carry.load_state("t3", bucket="bucket")
+        with self.install(aws_stub.StubClient()), self.assertRaises(carry.StateUnavailable):
+            carry.load_state("t3", bucket="bucket")
 
     def test_a_denied_read_is_unavailable_not_an_empty_state(self):
         client = aws_stub.StubClient()
         client.fail("get_object", aws_stub.client_error("AccessDenied", "GetObject", 403))
-        with self.install(client):
-            with self.assertRaises(carry.StateUnavailable):
-                carry.load_state("t3", bucket="bucket")
+        with self.install(client), self.assertRaises(carry.StateUnavailable):
+            carry.load_state("t3", bucket="bucket")
 
     def test_state_parses_and_canonicalises_metric_names(self):
         client = aws_stub.StubClient()

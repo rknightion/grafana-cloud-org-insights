@@ -17,7 +17,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from bin import alerts, dashboards, make_local_views
+from bin import dashboards, make_local_views
 from collector import pillars
 from collector.dashboards import build
 from collector.emit import budget, hydrate, s3
@@ -734,9 +734,11 @@ class DashboardCoverageTest(unittest.TestCase):
                         spec = query["spec"]["query"]["spec"]
                         if "expr" in spec and selects(spec["expr"], metric, dict(labels)):
                             spec["expr"] = "up"
-            with self.subTest(metric=metric, labels=labels):
-                with self.assertRaisesRegex(AssertionError, metric):
-                    self.assert_enums_covered({(metric, labels)}, documents)
+            with (
+                self.subTest(metric=metric, labels=labels),
+                self.assertRaisesRegex(AssertionError, metric),
+            ):
+                self.assert_enums_covered({(metric, labels)}, documents)
 
     def test_per_tab_queries_are_placed_and_resolve_public_columns(self):
         fields, expressions, tabs = consumers(self.documents)
@@ -813,7 +815,7 @@ class DashboardCoverageTest(unittest.TestCase):
         # observations obtain their provenance from the actual hydration API.
         import datetime as dt
 
-        now = dt.datetime(2026, 10, 6, tzinfo=dt.timezone.utc)
+        now = dt.datetime(2026, 10, 6, tzinfo=dt.UTC)
         view = input_name = "library_panels_inventory"
         empty = s3.view_payload([], {"generated_at": now.isoformat()})
         old = s3.view_payload([], {"generated_at": (now - dt.timedelta(days=1)).isoformat()})

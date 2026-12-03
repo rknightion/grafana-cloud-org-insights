@@ -25,8 +25,9 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable, Mapping
+from typing import Any
 
 from collector.coverage import Coverage
 from collector.httpclient import ReadOnlyClient
@@ -444,7 +445,7 @@ def adaptive_metrics(client: ReadOnlyClient, stack: dict[str, Any], cap: str) ->
                     }
                 else:
                     discovery["segment_coverage_reason"] = "malformed"
-        except Exception:  # noqa: BLE001 - optional discovery cannot expose response detail
+        except Exception:  # noqa: BLE001, S110 - Optional discovery cannot expose response detail or suppress the default probe.
             pass
     out = _default_adaptive_metrics(client, stack, cap)
     out.update(discovery)

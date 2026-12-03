@@ -1,9 +1,9 @@
 """Minimized IRM alert-group count from the one witnessed default-window stats GET."""
 
-from collections.abc import Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 import re
-from typing import Any, Callable
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 from collector.httpclient import ReadOnlyClient
 from collector.sources.stack_catalog import validated_base_url
@@ -20,8 +20,8 @@ def fetch_irm_alert_groups(
     reader: str,
 ) -> dict[str, Any]:
     """Read only count/relation from the exact stats route; never retain upstream content."""
-    base, error = validated_base_url(stack)
-    if error:
+    base, _ = validated_base_url(stack)
+    if base is None:
         return {"available": False, "reason": "invalid_url"}
     if not reader:
         return {"available": False, "reason": "no_credential"}

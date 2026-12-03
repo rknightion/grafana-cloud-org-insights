@@ -10,7 +10,7 @@ from botocore.exceptions import EndpointConnectionError
 from collector.emit import ai_history
 from tests import aws_stub
 
-NOW = dt.datetime(2026, 10, 14, 12, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 10, 14, 12, tzinfo=dt.UTC)
 STACKS = [{"id": 1, "slug": "synthetic-one"}]
 
 
@@ -101,7 +101,7 @@ def test_rollover_cannot_update_accepted_history_or_write_s3(monkeypatch):
         rollover,
         STACKS,
         bucket="synthetic-bucket",
-        now=dt.datetime(2026, 11, 1, 1, tzinfo=dt.timezone.utc),
+        now=dt.datetime(2026, 11, 1, 1, tzinfo=dt.UTC),
     )
     assert rows == [old]
     assert store.operation("PutObject") == []

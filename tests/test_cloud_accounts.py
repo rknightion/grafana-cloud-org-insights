@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
+
 import scan
 from collector.httpclient import ReadOnlyClient, Response
 
@@ -49,8 +50,8 @@ def client_for(body, status=200, calls=None):
     ],
 )
 def test_selected_full_t2_public_boundary(body, status, measured, capsys, caplog, tmp_path):
-    from tests.test_scan import cfg_for
     from collector.emit import hydrate, s3
+    from tests.test_scan import cfg_for
 
     def detail(_client, _cfg, selected, coverage, *, on_error):
         coverage.record_ok("obs-hub")
@@ -141,8 +142,8 @@ def test_selected_full_t2_public_boundary(body, status, measured, capsys, caplog
 
 def test_witnessed_null_data_is_complete_empty():
     """D-AWS13 admits only the exact-200 minimized shape as complete empty."""
-    from collector.sources import cloud_accounts as source
     from collector.pillars import cloud_accounts as pillar
+    from collector.sources import cloud_accounts as source
 
     body = json.loads(
         (Path(__file__).parent / "fixtures/cloud_accounts.witness-1.json").read_text()
@@ -185,9 +186,9 @@ def test_default_off_and_exact_grants():
 
 @pytest.mark.parametrize("body,count", [(BODY, 1), ({"data": []}, 0), ({"data": None}, 0)])
 def test_empty_and_inventory_left_join(body, count):
-    from collector.sources import cloud_accounts as source
-    from collector.pillars import compose
     from collector.coverage import Coverage
+    from collector.pillars import compose
+    from collector.sources import cloud_accounts as source
 
     record = source.fetch_cloud_accounts(client_for(body), STACK, "synthetic")
     assert record == {"available": True, "account_count": count}
@@ -249,9 +250,9 @@ def test_empty_and_inventory_left_join(body, count):
     ],
 )
 def test_failure_absent_private(body, status, capsys, caplog):
-    from collector.sources import cloud_accounts as source
-    from collector.pillars import compose
     from collector.coverage import Coverage
+    from collector.pillars import compose
+    from collector.sources import cloud_accounts as source
 
     errors = []
     records = source.probe_all(
@@ -269,7 +270,8 @@ def test_failure_absent_private(body, status, capsys, caplog):
 
 
 def test_bounds_transport_and_store():
-    from collector.sources import cloud_accounts as source, resource_schema
+    from collector.sources import cloud_accounts as source
+    from collector.sources import resource_schema
 
     with mock.patch.object(source, "MAX_ACCOUNTS", 0):
         assert not source.fetch_cloud_accounts(client_for(BODY), STACK, "synthetic")["available"]
@@ -341,7 +343,7 @@ def test_invalid_stack_id_rejected_before_http(stack_id):
 )
 def test_real_redirect_never_forwards_reader(monkeypatch, location):
     from collector.sources import cloud_accounts as source
-    from tests.test_slo_inventory import wire, WireBody
+    from tests.test_slo_inventory import WireBody, wire
 
     calls = wire(monkeypatch, lambda req: (302, {"Location": location}, WireBody(b"")))
     assert source.fetch_cloud_accounts(

@@ -14,10 +14,9 @@ import json
 import unittest
 import urllib.request
 from email.message import Message
-from urllib.response import addinfourl
-from types import SimpleNamespace
-from unittest import mock
 from pathlib import Path
+from unittest import mock
+from urllib.response import addinfourl
 
 _spec = importlib.util.spec_from_file_location(
     "provision_cli", Path(__file__).resolve().parent.parent / "bin" / "provision.py"
@@ -25,7 +24,9 @@ _spec = importlib.util.spec_from_file_location(
 cli = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cli)
 
-from collector import provision as pr  # noqa: E402
+from typing import ClassVar
+
+from collector import provision as pr
 
 
 class _FakeGcom:
@@ -152,9 +153,8 @@ class SsmStoreFailClosedTest(unittest.TestCase):
             "get_parameters_by_path",
             aws_stub.client_error("AccessDenied", "GetParametersByPath", 403),
         )
-        with self.installed(client):
-            with self.assertRaises(cli.SsmStoreUnreadable):
-                cli.ssm_load_all()
+        with self.installed(client), self.assertRaises(cli.SsmStoreUnreadable):
+            cli.ssm_load_all()
 
     def test_a_failed_later_page_does_not_return_a_dangerous_partial_store(self):
         from tests import aws_stub
@@ -167,9 +167,8 @@ class SsmStoreFailClosedTest(unittest.TestCase):
             },
             aws_stub.client_error("ExpiredToken", "GetParametersByPath", 400),
         ]
-        with self.installed(client):
-            with self.assertRaises(cli.SsmStoreUnreadable):
-                cli.ssm_load_all()
+        with self.installed(client), self.assertRaises(cli.SsmStoreUnreadable):
+            cli.ssm_load_all()
 
     def test_an_unparseable_parameter_value_is_retained_as_an_invalid_record(self):
         """botocore has already parsed the provider response, so the only unparseable value left is
@@ -457,15 +456,15 @@ class _RepairStack:
 
 class RepairVerificationTest(unittest.TestCase):
     def _presence(self, **updates):
-        values = dict(
-            sa_exists=True,
-            secret_exists=True,
-            token_status=200,
-            basic_role="None",
-            role_exists=True,
-            role_actions=pr.DESIRED_ACTIONS,
-            assigned=True,
-        )
+        values = {
+            "sa_exists": True,
+            "secret_exists": True,
+            "token_status": 200,
+            "basic_role": "None",
+            "role_exists": True,
+            "role_actions": pr.DESIRED_ACTIONS,
+            "assigned": True,
+        }
         values.update(updates)
         return pr.Presence(**values)
 
@@ -697,7 +696,7 @@ class RepairVerificationTest(unittest.TestCase):
 
     def test_token_name_conflict_does_not_retry_with_a_timestamped_name(self):
         class ConflictGcom(_RepairGcom):
-            token_names = []
+            token_names: ClassVar = []
 
             def post(self, path, body):
                 if path.endswith("/serviceaccounts/12/tokens"):
@@ -735,7 +734,7 @@ class RepairVerificationTest(unittest.TestCase):
                 return super().post(path, body)
 
         class CleanupStack(_RepairStack):
-            deleted = []
+            deleted: ClassVar = []
 
             def delete(self, path):
                 self.deleted.append(path)
@@ -772,7 +771,7 @@ class RepairVerificationTest(unittest.TestCase):
                 return super().post(path, body)
 
         class CleanupStack(_RepairStack):
-            deleted = []
+            deleted: ClassVar = []
 
             def delete(self, path):
                 self.deleted.append(path)
@@ -1309,7 +1308,7 @@ def test_synthetic_bootstrap_without_reader_is_not_inspected():
     """Bootstrap must not send unauthenticated SM discovery before Admin repair."""
     st = cli.Stack("https://inventory.example.test", "dry-run", dry_run=True)
     with mock.patch.object(cli.urllib.request, "urlopen") as transport:
-        permissions, removable, state = cli.reader_policy(
+        permissions, _removable, state = cli.reader_policy(
             st, {}, product_reads={"synthetic-monitoring", "synthetic-monitoring-query"}
         )
     transport.assert_not_called()

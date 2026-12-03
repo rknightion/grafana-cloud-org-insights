@@ -127,8 +127,8 @@ two-route exception does not expand this helper or authorise another POST.
 ## 5. Runtime and scan tiers
 
 The shipped runtime is a multi-architecture image on ECS Fargate, started by EventBridge
-Scheduler. Its only third-party runtime dependency is boto3, installed from the hash-pinned
-`requirements.txt`; S3, SSM and CloudWatch Logs go through `collector/awsio.py`, and the image
+Scheduler. Its only third-party runtime dependency is boto3, installed with hash verification from
+`uv.lock`; S3, SSM and CloudWatch Logs go through `collector/awsio.py`, and the image
 contains no AWS CLI. The module defaults to ARM64; the image and configured task architecture must
 match. Every tier has its own task definition because Scheduler does not support container overrides.
 

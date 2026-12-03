@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
 from collector import observability_score, technology_registry
 from collector.pillars.cost import adaptive_eligible
@@ -102,26 +102,34 @@ ADOPTION_DISPLAY = {
     ),
     "synthetic_monitoring": (
         "Synthetic Monitoring",
-        "Non-paused live stacks with measured billable-check execution "
-        "observations; absent series unknown, units unverified; not check inventory or human adoption",
+        (
+            "Non-paused live stacks with measured billable-check execution "
+            "observations; absent series unknown, units unverified; not check inventory or human adoption"
+        ),
         "Review synthetic check production on a stack with measured zero execution observations",
     ),
     "kubernetes": (
         "Kubernetes",
-        "Non-paused live stacks with measured pod-info series observations; "
-        "absent series unknown, units unverified; not cluster/pod inventory or human adoption",
+        (
+            "Non-paused live stacks with measured pod-info series observations; "
+            "absent series unknown, units unverified; not cluster/pod inventory or human adoption"
+        ),
         "Review Kubernetes telemetry on a stack with measured zero pod-info series observations",
     ),
     "knowledge_graph": (
         "Knowledge Graph",
-        "Non-paused live stacks with measured active-entity observations; "
-        "absent series unknown, units unverified; not datasource provisioning or human adoption",
+        (
+            "Non-paused live stacks with measured active-entity observations; "
+            "absent series unknown, units unverified; not datasource provisioning or human adoption"
+        ),
         "Review entity telemetry on a stack with measured zero active-entity observations",
     ),
     "pdc": (
         "Private Datasource Connect",
-        "Non-paused live stacks with measured connected-agent "
-        "observations; absent series unknown, units unverified; not network inventory or query activity",
+        (
+            "Non-paused live stacks with measured connected-agent "
+            "observations; absent series unknown, units unverified; not network inventory or query activity"
+        ),
         "Review PDC connectivity on a stack with measured zero connected-agent observations",
     ),
 }
@@ -541,9 +549,7 @@ def _adoption_surface(
     for key in ADOPTION_CAPABILITIES:
         display, basis, next_step = ADOPTION_DISPLAY[key]
         gap = population[key] - used[key]
-        summary_last_seen = (
-            min(evidence_seen[key]) if key in evidence_seen and evidence_seen[key] else last_seen
-        )
+        summary_last_seen = min(evidence_seen[key]) if evidence_seen.get(key) else last_seen
         # DELIBERATE EXCEPTION TO absent-not-zero: this source measured the whole population and a zero
         # gap is the positive finding. Omitting it would make "no opportunity remains" look unavailable.
         unknown_population = key in ADOPTION_OBSERVATIONS and not population[key]
@@ -1023,7 +1029,7 @@ def build(
         rows.sort(
             key=lambda row: (
                 row["Observability completeness %"] is None,
-                -(row["Observability completeness %"] or 0),
+                -(cast(float | None, row["Observability completeness %"]) or 0),
                 row["Service"],
             )
         )

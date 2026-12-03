@@ -14,10 +14,11 @@ from __future__ import annotations
 import collections
 import datetime as dt
 import json
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
-from collector.coverage import Coverage
 from collector import label_cardinality
+from collector.coverage import Coverage
 from collector.sources import public_dashboards as pubdash
 from collector.sources import scrape_intervals as SI
 from collector.sources import serviceaccounts as sa
@@ -83,6 +84,7 @@ def _staff_access_state(staff: Any, now: dt.datetime) -> str:
     if not isinstance(staff, Mapping):
         return "unknown"
     try:
+        # Preserve parsing of noncanonical Z separators.
         expires = dt.datetime.fromisoformat(str(staff.get("expires_at")).replace("Z", "+00:00"))
     except (TypeError, ValueError):
         return "unknown"
@@ -676,9 +678,9 @@ def build(
             metrics.append(("gcinsight_risk_fleet_matchers_unparsed", {}, float(unparsed)))
         # Collectors no ENABLED pipeline targets: registered, alive, and receiving no configuration.
         unmatched = [
-            fm.get("collectors_unmatched")
+            count
             for _s, fm in fm_available
-            if fm.get("collectors_unmatched") is not None
+            if (count := fm.get("collectors_unmatched")) is not None
         ]
         if unmatched:
             metrics.append(("gcinsight_risk_collectors_unconfigured", {}, float(sum(unmatched))))
@@ -1077,6 +1079,7 @@ def build(
             ],
             key=lambda r: (not r["Org-wide write"], -(r["Scope count"] or 0)),
         )
+    admin_shares = sorted(r["Admin share %"] for r in rows if r["Admin share %"] is not None)
     views["risk_summary"] = [
         {
             # `len(rows)` is every stack in the inventory, INCLUDING the paused ones this pillar can still
@@ -1097,9 +1100,7 @@ def build(
         },
         {
             " Metric": "Median admin share %",
-            "Value": (lambda v: v[len(v) // 2] if v else None)(
-                sorted(r["Admin share %"] for r in rows if r["Admin share %"] is not None)
-            ),
+            "Value": admin_shares[len(admin_shares) // 2] if admin_shares else None,
         },
         {
             " Metric": "Fleet Management: pipelines configured, zero collectors",

@@ -45,10 +45,11 @@ integrations and **zero automations** across the whole estate. `automation` is t
 from __future__ import annotations
 
 import datetime as dt
-from typing import Any, Mapping, Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
-from collector.coverage import Coverage
 from collector import provision as prov
+from collector.coverage import Coverage
 from collector.emit import gapstate
 from collector.sources.assistant import (
     AGENT_ADOPTION_NOT_GATHERED,

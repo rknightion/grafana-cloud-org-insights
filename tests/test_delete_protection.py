@@ -140,7 +140,7 @@ class TheFindingIsWiredTest(unittest.TestCase):
 
     def test_findings_are_derived_from_the_real_estate(self):
         _, views = _build(_stacks())
-        derived, totals = findings_mod.derive(views)
+        _derived, totals = findings_mod.derive(views)
         self.assertGreater(
             totals.get(KIND, 0), 0, "no delete-protection findings on the real estate"
         )

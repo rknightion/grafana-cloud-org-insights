@@ -89,7 +89,7 @@ class TestAbsenceVersusZero(unittest.TestCase):
     def test_a_view_the_tier_could_not_compute_is_absent_not_zero(self):
         """T1 has no data plane, so it cannot compute cardinality outliers. It must say NOTHING rather
         than emit 0, which would overwrite the real weekly value every hour."""
-        found, totals = findings.derive({"risk_admin_sprawl": view(3)})
+        _found, totals = findings.derive({"risk_admin_sprawl": view(3)})
 
         self.assertIn("admin_sprawl", totals)
         self.assertNotIn("cardinality_outlier", totals)

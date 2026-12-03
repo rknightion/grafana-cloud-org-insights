@@ -38,8 +38,7 @@ class AIModelPopulationTest(unittest.TestCase):
 
             def series(identity, stack, tokens, category="user"):
                 return {
-                    "series": 'grafanacloud_ai_tokens_user_total_tokens{email="%s",stack_id="%s",user_type="%s"}'
-                    % (identity, stack, category),
+                    "series": f'grafanacloud_ai_tokens_user_total_tokens{{email="{identity}",stack_id="{stack}",user_type="{category}"}}',
                     "values": str(tokens),
                 }
 
@@ -96,6 +95,7 @@ class AIModelPopulationTest(unittest.TestCase):
             fixture_path.write_text(json.dumps(fixture))
             result = subprocess.run(
                 [shutil.which("promtool"), "test", "rules", str(fixture_path)],
+                check=False,
                 capture_output=True,
                 text=True,
                 timeout=30,

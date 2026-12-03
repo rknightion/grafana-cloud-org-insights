@@ -1,7 +1,8 @@
 """Default-off outcome recording and old consumer runtime boundary."""
 
-from unittest import mock
 import unittest
+from unittest import mock
+
 from collector import config, identity
 
 FLAG = "GCINSIGHT_OUTCOME_OBSERVER_ENABLED"
@@ -14,9 +15,11 @@ class OutcomeConfigTest(unittest.TestCase):
         for value, expected in (("0", False), ("1", True)):
             with mock.patch.dict("os.environ", dict(base, **{FLAG: value}), clear=True):
                 self.assertIs(config.load(tier="t1").outcome_observer_enabled, expected)
-        with mock.patch.dict("os.environ", dict(base, **{FLAG: "perhaps"}), clear=True):
-            with self.assertRaises(config.MissingConfig):
-                config.load(tier="t1")
+        with (
+            mock.patch.dict("os.environ", dict(base, **{FLAG: "perhaps"}), clear=True),
+            self.assertRaises(config.MissingConfig),
+        ):
+            config.load(tier="t1")
 
     def test_enabled_recording_cannot_use_old_scan_digest(self):
         old = {

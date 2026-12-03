@@ -6,12 +6,11 @@ Unsupported wiring fails closed rather than silently dropping a step.
 """
 
 import os
-from pathlib import Path
 import re
 import subprocess
 import tempfile
 import unittest
-
+from pathlib import Path
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml"
 REQUIRED = ("tests", "identifiers", "terraform", "zizmor", "privacy-sweep")
@@ -134,6 +133,7 @@ def run_aggregate(results, event="pull_request", head_repo=REPO):
         )
         completed = subprocess.run(
             ["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
+            check=False,
             env=env,
             capture_output=True,
             text=True,
@@ -186,6 +186,7 @@ class BacklogFreezeStepTests(unittest.TestCase):
             }
             done = subprocess.run(
                 ["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
+                check=False,
                 env=env,
                 capture_output=True,
                 text=True,

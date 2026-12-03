@@ -16,7 +16,7 @@ from collector.coverage import Coverage
 from collector.emit import budget, gapstate, guard
 from collector.pillars import ai, findings
 
-NOW = dt.datetime(2026, 8, 20, 12, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 8, 20, 12, 0, tzinfo=dt.UTC)
 
 
 def record(
@@ -581,6 +581,7 @@ class FootprintConsumerTest(unittest.TestCase):
         import pathlib
         import tempfile
         from unittest import mock
+
         from collector.dashboards import build
         from collector.emit.s3 import view_payload
 
@@ -675,8 +676,8 @@ class GapStateTest(unittest.TestCase):
         self.assertEqual(gapstate.oldest_age_seconds({"a": "2026-08-19T12:00:00"}, NOW), 86400.0)
 
     def test_a_dry_run_computes_the_state_and_writes_nothing(self):
-        from tests import aws_stub
         from collector import awsio
+        from tests import aws_stub
 
         client = aws_stub.StubClient()
         with (

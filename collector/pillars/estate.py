@@ -8,7 +8,8 @@ are not) goes into the views (SPEC §5.3).
 from __future__ import annotations
 
 import datetime as dt
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 from collector.coverage import Coverage
 
@@ -26,6 +27,7 @@ def _age_days(iso: str | None, now: dt.datetime) -> float | None:
     if not iso:
         return None
     try:
+        # Preserve parsing of noncanonical Z separators.
         then = dt.datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
     except ValueError:
         return None

@@ -12,7 +12,8 @@ import hashlib
 import json
 import os
 import re
-from typing import Any, Iterable, Mapping
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 CANONICAL_METRIC_PREFIX = "gcinsight"
 _SAFE_ID = re.compile(r"^[a-z][a-z0-9_.-]*$")

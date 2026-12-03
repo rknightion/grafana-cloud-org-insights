@@ -188,9 +188,9 @@ class RiskTest(unittest.TestCase):
 
         A 0 in this cell would still read as a complete inventory when the input was unavailable.
         """
-        row = [
+        row = next(
             r for r in self.views["risk_summary"] if r[" Metric"] == "Configured public dashboards"
-        ][0]
+        )
         self.assertEqual(row[" Metric"], "Configured public dashboards")
         value = str(row["Value"])
         self.assertNotEqual(row["Value"], 0)
@@ -428,7 +428,7 @@ class RiskTest(unittest.TestCase):
         self.assertEqual(rows[0]["Alert rules"], 2)
 
     def test_median_admin_share_shows_this_is_estate_wide_not_one_stack(self):
-        row = [r for r in self.views["risk_summary"] if r[" Metric"] == "Median admin share %"][0]
+        row = next(r for r in self.views["risk_summary"] if r[" Metric"] == "Median admin share %")
         self.assertGreaterEqual(row["Value"], 40.0)
 
     def test_admin_share_is_none_for_a_stack_with_no_users(self):
@@ -472,7 +472,7 @@ class RiskTest(unittest.TestCase):
     def test_t1_absent_reads_as_needs_a_scan_not_as_zero(self):
         stacks, _, coverage = _load()
         metrics, views = risk.build(stacks, coverage)
-        row = [r for r in views["risk_summary"] if "zero collectors" in r[" Metric"]][0]
+        row = next(r for r in views["risk_summary"] if "zero collectors" in r[" Metric"])
         self.assertEqual(row["Value"], "needs a T1 scan")
         self.assertNotIn(
             "gcinsight_risk_stacks_pipelines_no_collectors", {n for n, _, _ in metrics}
@@ -499,14 +499,14 @@ class RiskTest(unittest.TestCase):
                     views,
                     "an all-unreadable security inventory must be withheld, not published empty",
                 )
-                row = [r for r in views["risk"] if r[" Stack"] == "obs-hub"][0]
+                row = next(r for r in views["risk"] if r[" Stack"] == "obs-hub")
                 self.assertIsNone(row["Service accounts"])
                 self.assertIsNone(row["SA tokens"])
-                summary = [
+                summary = next(
                     r
                     for r in views["risk_summary"]
                     if r[" Metric"] == "Stacks with service-account detail"
-                ][0]
+                )
                 self.assertIn("NOT MEASURED", str(summary["Value"]))
                 self.assertIn(
                     risk.SA_STATE_LABEL[state],
@@ -522,9 +522,9 @@ class RiskTest(unittest.TestCase):
             stacks, coverage, dataplane, _detail(), service_accounts=service_accounts
         )
         self.assertNotIn("gcinsight_risk_service_accounts_total", {n for n, _, _ in metrics})
-        summary = [
+        summary = next(
             r for r in views["risk_summary"] if r[" Metric"] == "Stacks with service-account detail"
-        ][0]
+        )
         self.assertIn(risk.SA_STATE_LABEL["not_gathered"], str(summary["Value"]))
 
     def test_a_successful_read_of_zero_accounts_is_still_zero(self):
@@ -533,7 +533,7 @@ class RiskTest(unittest.TestCase):
         empty = {"obs-hub": {"accounts": [], "state": "ok"}}
         metrics, views = risk.build(stacks, coverage, dataplane, _detail(), service_accounts=empty)
         self.assertIn("gcinsight_risk_service_accounts_total", {n for n, _, _ in metrics})
-        row = [r for r in views["risk"] if r[" Stack"] == "obs-hub"][0]
+        row = next(r for r in views["risk"] if r[" Stack"] == "obs-hub")
         self.assertEqual(row["Service accounts"], 0)
 
     def test_the_readable_state_set_is_exactly_ok(self):
