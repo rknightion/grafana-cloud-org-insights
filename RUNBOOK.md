@@ -396,6 +396,11 @@ stack. It authenticates with AWS SigV4 against S3:
 The datasource name must equal `GCINSIGHT_DASHBOARD_DS_NAME`; the builder resolves it by name. Prove it
 with `GET /api/datasources/uid/<uid>/health` before publishing anything.
 
+Where no IAM user can be minted, serve `views/` through an API instead and set
+`GCINSIGHT_VIEWS_BASE_URL` to its base for the dashboard build: every Infinity query then requests
+`<base>/views/<name>.json`, and the datasource lists that base in `allowedHosts` with the API's own
+authentication in place of SigV4.
+
 ### 9. Publish dashboards, then alert rules
 
 Dashboards need live views, so this cannot precede phase 7. New alert rules publish paused and

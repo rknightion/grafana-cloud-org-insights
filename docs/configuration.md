@@ -124,6 +124,7 @@ Build-time Grafana credentials are separate from runtime credentials and should 
 | Variable | Meaning |
 |---|---|
 | `GCINSIGHT_VIEWS_DIR` | read views from a local directory instead of S3 |
+| `GCINSIGHT_VIEWS_BASE_URL` | unset; base URL Infinity queries use instead of the S3 bucket URL, for a datasource that reads views/ through an API rather than SigV4 |
 | `GCINSIGHT_WRITE_STACK_URL` | `https://<slug>.grafana.net` |
 | `GCINSIGHT_WRITE_STACK_ID` | numeric stack id |
 | `GCINSIGHT_GRAFANA_TOKEN` | short-lived build token |

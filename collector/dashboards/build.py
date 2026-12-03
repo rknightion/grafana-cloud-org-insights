@@ -48,6 +48,8 @@ INFINITY_TYPE = "yesoreyeram-infinity-datasource"
 VIEWS_DIR = os.environ.get("GCINSIGHT_VIEWS_DIR", "").strip()
 BUCKET = os.environ.get("GCINSIGHT_S3_BUCKET", "").strip()
 REGION = os.environ.get("GCINSIGHT_S3_REGION", "eu-west-1").strip() or "eu-west-1"
+# Optional base serving views/ instead of the bucket, for an Infinity datasource without SigV4.
+VIEWS_BASE_URL = os.environ.get("GCINSIGHT_VIEWS_BASE_URL", "").strip().rstrip("/")
 
 
 class ViewSourceNotConfigured(RuntimeError):
@@ -56,6 +58,8 @@ class ViewSourceNotConfigured(RuntimeError):
 
 def bucket_url() -> str:
     """Public HTTPS base baked into Infinity queries in a published dashboard."""
+    if VIEWS_BASE_URL:
+        return VIEWS_BASE_URL
     if not BUCKET:
         raise ViewSourceNotConfigured("GCINSIGHT_S3_BUCKET is not set")
     return f"https://{BUCKET}.s3.{REGION}.amazonaws.com"

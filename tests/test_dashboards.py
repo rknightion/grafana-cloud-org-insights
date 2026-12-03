@@ -4166,5 +4166,36 @@ class EnumDebtDispositionTest(unittest.TestCase):
             self.assertIn(contract, panel["description"])
 
 
+class ViewsBaseUrlTest(unittest.TestCase):
+    """GCINSIGHT_VIEWS_BASE_URL serves views/ from an API base instead of the bucket URL."""
+
+    def test_the_bucket_url_is_the_default(self):
+        with (
+            mock.patch.object(build, "VIEWS_BASE_URL", ""),
+            mock.patch.object(build, "BUCKET", "synthetic"),
+            mock.patch.object(build, "REGION", "eu-west-1"),
+        ):
+            url = build.bucket_url()
+        self.assertEqual(url, "https://synthetic.s3.eu-west-1.amazonaws.com")
+
+    def test_every_infinity_query_in_an_assembled_dashboard_uses_the_base_url(self):
+        import json
+        from pathlib import Path
+
+        from bin import dashboards
+
+        views = Path(__file__).resolve().parent.parent / "testdata" / "views"
+        with (
+            mock.patch.object(build, "VIEWS_DIR", str(views)),
+            mock.patch.object(build, "VIEWS_BASE_URL", "https://views.example.invalid"),
+            mock.patch.object(build, "BUCKET", ""),
+        ):
+            document = dashboards.assemble("risk", "infinity-uid")[1]
+        urls = re.findall(r'"url": "([^"]*/views/[^"]*)"', json.dumps(document))
+        self.assertTrue(urls)
+        for url in urls:
+            self.assertTrue(url.startswith("https://views.example.invalid/views/"), url)
+
+
 if __name__ == "__main__":
     unittest.main()
