@@ -58,6 +58,8 @@ def bucket_url() -> str:
     if not BUCKET:
         raise ViewSourceNotConfigured("GCINSIGHT_S3_BUCKET is not set")
     return f"https://{BUCKET}.s3.{REGION}.amazonaws.com"
+
+
 # The stack's own Prometheus. Our remote_write series land here, so this is where every trend comes from.
 PROM_UID = "grafanacloud-prom"
 # The stack's own provisioned billing datasource. Already present on every stack, so a panel can read
@@ -100,9 +102,11 @@ def usage_observation_by_slug(expr: str) -> str:
     nonunit info stays absent rather than failing the entire query or altering the observation.
     This is deliberately stricter than the historical aggregate helper above.
     """
-    return (f"({expr}) * on(stack_id) group_left(slug) "
-            f'(max by(stack_id, slug) ({USAGE_INFO}{{stack_id!="",slug!=""}} == 1) '
-            f'and on(stack_id) (count by(stack_id) ({USAGE_INFO}{{stack_id!=""}}) == 1))')
+    return (
+        f"({expr}) * on(stack_id) group_left(slug) "
+        f'(max by(stack_id, slug) ({USAGE_INFO}{{stack_id!="",slug!=""}} == 1) '
+        f'and on(stack_id) (count by(stack_id) ({USAGE_INFO}{{stack_id!=""}}) == 1))'
+    )
 
 
 def viz(panel_type: str, spec: dict[str, Any]) -> dict[str, Any]:
@@ -213,8 +217,9 @@ def _infer_type(values: Sequence[Any]) -> str:
     return "string"
 
 
-def columns_for(view: dict[str, Any],
-                fallback: Sequence[tuple[str, str]] | None = None) -> list[dict[str, str]]:
+def columns_for(
+    view: dict[str, Any], fallback: Sequence[tuple[str, str]] | None = None
+) -> list[dict[str, str]]:
     """Generate Infinity's `columns` from the view's own rows, preserving key order.
 
     Required: without it the backend parser 500s. Generated rather than written by hand so a pillar
@@ -249,14 +254,19 @@ def columns_for(view: dict[str, Any],
     out = []
     for key in keys:
         values = [r.get(key) for r in rows]
-        kind = (_infer_type(values) if any(value is not None for value in values)
-                else declared_types.get(key, "string"))
-        out.append({
-            "selector": key,
-            # Strip the leading space that forces order in Infinity's alphabetising parser.
-            "text": key.strip(),
-            "type": kind,
-        })
+        kind = (
+            _infer_type(values)
+            if any(value is not None for value in values)
+            else declared_types.get(key, "string")
+        )
+        out.append(
+            {
+                "selector": key,
+                # Strip the leading space that forces order in Infinity's alphabetising parser.
+                "text": key.strip(),
+                "type": kind,
+            }
+        )
     # A declared column the live rows lack is a view published before the pillar gained it: an upgrade
     # publishes dashboards before the next scan rewrites the view. The column renders blank until then
     # rather than failing the whole dashboard. A panel naming a column in neither still fails the build.
@@ -267,7 +277,12 @@ def columns_for(view: dict[str, Any],
 
 
 def data_query(
-    group: str, ds_uid: str, spec: dict[str, Any], ref_id: str, *, hidden: bool = False,
+    group: str,
+    ds_uid: str,
+    spec: dict[str, Any],
+    ref_id: str,
+    *,
+    hidden: bool = False,
 ) -> dict[str, Any]:
     """Wrap a query in the v2 `DataQuery` envelope.
 
@@ -305,9 +320,14 @@ def data_query(
 STACK_FILTER = 'Stack =~ "^(${stack:regex})$"'
 
 
-def infinity_query(view_name: str, ds_uid: str, ref_id: str = "A", *,
-                   stack_filter: bool = False,
-                   schema: Sequence[tuple[str, str]] | None = None) -> dict[str, Any]:
+def infinity_query(
+    view_name: str,
+    ds_uid: str,
+    ref_id: str = "A",
+    *,
+    stack_filter: bool = False,
+    schema: Sequence[tuple[str, str]] | None = None,
+) -> dict[str, Any]:
     """One table query against a published S3 view. All three Infinity knobs are set here.
 
     `schema` is the column spec to use when the view is legitimately empty - see `columns_for`.
@@ -328,32 +348,48 @@ def infinity_query(view_name: str, ds_uid: str, ref_id: str = "A", *,
     return data_query(INFINITY_TYPE, ds_uid, spec, ref_id)
 
 
-def prom_query(expr: str, ds_uid: str = PROM_UID, ref_id: str = "A", *,
-               legend: str = "__auto", instant: bool = False,
-               hidden: bool = False) -> dict[str, Any]:
+def prom_query(
+    expr: str,
+    ds_uid: str = PROM_UID,
+    ref_id: str = "A",
+    *,
+    legend: str = "__auto",
+    instant: bool = False,
+    hidden: bool = False,
+) -> dict[str, Any]:
     """A PromQL query against the stack's own metrics - where our 1,262 published series live.
 
     `$__interval`, never `$__auto`: the latter is not resolved on this path.
     """
-    return data_query("prometheus", ds_uid, {
-        "expr": expr,
-        "legendFormat": legend,
-        "range": not instant,
-        "instant": instant,
-        "editorMode": "code",
-        "interval": "",
-    }, ref_id, hidden=hidden)
+    return data_query(
+        "prometheus",
+        ds_uid,
+        {
+            "expr": expr,
+            "legendFormat": legend,
+            "range": not instant,
+            "instant": instant,
+            "editorMode": "code",
+            "interval": "",
+        },
+        ref_id,
+        hidden=hidden,
+    )
 
 
 def expression_query(
-    spec: dict[str, Any], ref_id: str, *, hidden: bool = False,
+    spec: dict[str, Any],
+    ref_id: str,
+    *,
+    hidden: bool = False,
 ) -> dict[str, Any]:
     """A Grafana server-side expression query in the v2 DataQuery envelope."""
     return data_query("__expr__", "__expr__", {**spec, "refId": ref_id}, ref_id, hidden=hidden)
 
 
-def _panel(title: str, description: str, queries: list[dict[str, Any]],
-           vizconfig: dict[str, Any]) -> dict[str, Any]:
+def _panel(
+    title: str, description: str, queries: list[dict[str, Any]], vizconfig: dict[str, Any]
+) -> dict[str, Any]:
     return {
         "kind": "Panel",
         "spec": {
@@ -369,8 +405,9 @@ def _panel(title: str, description: str, queries: list[dict[str, Any]],
     }
 
 
-def _organize(order: Sequence[str], *, exclude: Sequence[str] = (),
-              rename: dict[str, str] | None = None) -> dict[str, Any]:
+def _organize(
+    order: Sequence[str], *, exclude: Sequence[str] = (), rename: dict[str, str] | None = None
+) -> dict[str, Any]:
     """An `organize` transformation that pins field order, and optionally hides or renames fields.
 
     Required because **Infinity's backend parser returns fields ALPHABETISED by display name**, not in
@@ -381,15 +418,20 @@ def _organize(order: Sequence[str], *, exclude: Sequence[str] = (),
     finding table was reading as anonymous rows of numbers.
     """
     index = {name: i for i, name in enumerate(order)}
-    return {"kind": "organize", "spec": {"id": "organize", "options": {
-        "indexByName": index,
-        "excludeByName": {name: True for name in exclude},
-        "renameByName": rename or {},
-    }}}
+    return {
+        "kind": "organize",
+        "spec": {
+            "id": "organize",
+            "options": {
+                "indexByName": index,
+                "excludeByName": {name: True for name in exclude},
+                "renameByName": rename or {},
+            },
+        },
+    }
 
 
-def view_columns(view_name: str,
-                 fallback: Sequence[tuple[str, str]] | None = None) -> list[str]:
+def view_columns(view_name: str, fallback: Sequence[tuple[str, str]] | None = None) -> list[str]:
     """Display names of a view's columns, in the order the pillar declared them."""
     return [c["text"] for c in columns_for(read_view(view_name), fallback)]
 
@@ -422,8 +464,10 @@ AI_ACTOR_DISPLAY_NAMES = {
     "Machine share of categorised": "Non-web share of categorised (actor identity unproven)",
 }
 VIEW_DISPLAY_NAMES = {
-    **{view: AI_ACTOR_DISPLAY_NAMES for view in
-       ("ai_assistant", "ai_enablement_gap", "ai_token_outliers")},
+    **{
+        view: AI_ACTOR_DISPLAY_NAMES
+        for view in ("ai_assistant", "ai_enablement_gap", "ai_token_outliers")
+    },
     "ai_category_surface": {
         "Human driven": "Web surface proxy (human identity unproven)",
     },
@@ -441,11 +485,18 @@ VIEW_DISPLAY_NAMES = {
 }
 
 
-def table_panel(title: str, view_name: str, ds_uid: str, *, description: str = "",
-                columns: Sequence[str] | None = None, stack_filter: bool | None = None,
-                units: dict[str, str] | None = None,
-                widths: dict[str, int] | None = None,
-                schema: Sequence[tuple[str, str]] | None = None) -> dict[str, Any]:
+def table_panel(
+    title: str,
+    view_name: str,
+    ds_uid: str,
+    *,
+    description: str = "",
+    columns: Sequence[str] | None = None,
+    stack_filter: bool | None = None,
+    units: dict[str, str] | None = None,
+    widths: dict[str, int] | None = None,
+    schema: Sequence[tuple[str, str]] | None = None,
+) -> dict[str, Any]:
     """A table bound to one published S3 view.
 
     `columns` names the fields to show, in order; anything else in the view is hidden. Omit it to show
@@ -489,29 +540,54 @@ def table_panel(title: str, view_name: str, ds_uid: str, *, description: str = "
     resolved_units = {c: u for c, u in COLUMN_UNITS.items() if c in order}
     resolved_units.update(units or {})
 
-    rename = {column: display for column, display in VIEW_DISPLAY_NAMES.get(view_name, {}).items()
-              if column in order}
+    rename = {
+        column: display
+        for column, display in VIEW_DISPLAY_NAMES.get(view_name, {}).items()
+        if column in order
+    }
     if rename:
-        description += " Display aliases qualify legacy fields only; source values are unchanged. " \
-                       "Human versus machine identity is unproven from surfaces or userId presence."
+        description += (
+            " Display aliases qualify legacy fields only; source values are unchanged. "
+            "Human versus machine identity is unproven from surfaces or userId presence."
+        )
     overrides = []
     for column, unit in resolved_units.items():
-        overrides.append({"matcher": {"id": "byName", "options": rename.get(column, column)},
-                          "properties": [{"id": "unit", "value": unit}]})
+        overrides.append(
+            {
+                "matcher": {"id": "byName", "options": rename.get(column, column)},
+                "properties": [{"id": "unit", "value": unit}],
+            }
+        )
     for column, width in (widths or {}).items():
-        overrides.append({"matcher": {"id": "byName", "options": rename.get(column, column)},
-                          "properties": [{"id": "custom.width", "value": width}]})
+        overrides.append(
+            {
+                "matcher": {"id": "byName", "options": rename.get(column, column)},
+                "properties": [{"id": "custom.width", "value": width}],
+            }
+        )
 
     panel = _panel(
-        title, description,
+        title,
+        description,
         [infinity_query(view_name, ds_uid, stack_filter=stack_filter, schema=schema)],
-        viz("table", {
-            "options": {"showHeader": True, "footer": {"show": False, "fields": []},
-                        "cellHeight": "sm"},
-            "fieldConfig": {"defaults": {"custom": {"filterable": True, "align": "auto"}},
-                            "overrides": overrides},
-        }))
-    panel["spec"]["data"]["spec"]["transformations"] = [_organize(order, exclude=exclude, rename=rename)]
+        viz(
+            "table",
+            {
+                "options": {
+                    "showHeader": True,
+                    "footer": {"show": False, "fields": []},
+                    "cellHeight": "sm",
+                },
+                "fieldConfig": {
+                    "defaults": {"custom": {"filterable": True, "align": "auto"}},
+                    "overrides": overrides,
+                },
+            },
+        ),
+    )
+    panel["spec"]["data"]["spec"]["transformations"] = [
+        _organize(order, exclude=exclude, rename=rename)
+    ]
     return panel
 
 
@@ -521,34 +597,56 @@ def rules_coverage_panel(title: str, view_name: str, ds_uid: str) -> dict[str, A
     Do not derive coverage from rows or substitute the latest scan's metric: these counts qualify
     this specific last-good view. A pre-upgrade object lacking metadata stays blank, never zero.
     """
-    query = data_query(INFINITY_TYPE, ds_uid, {
-        "type": "json", "source": "url", "format": "table", "parser": "backend",
-        "root_selector": "$exists(meta.rules_coverage) ? [meta.rules_coverage] : []",
-        "columns": [
-            {"selector": "measured", "text": "Measured stacks", "type": "number"},
-            {"selector": "in_scope", "text": "In-scope stacks", "type": "number"},
-            {"selector": "complete", "text": "Complete", "type": "boolean"},
-        ],
-        "url": f"{bucket_url()}/views/{view_name}.json",
-        "url_options": {"method": "GET"},
-    }, "A")
-    return _panel(title,
-                  "Rules-read coverage of this published view, not the latest scan. It does not "
-                  "prove recommendation-count or pricing completeness; rows can have a narrower "
-                  "measured population. Incomplete means only part of the in-scope estate is measured. "
-                  "This denominator remains visible even when the detail table has no rows. "
-                  "No rows means coverage metadata is absent, not a measured zero. "
-                  "HTTP or access errors remain explicit.",
-                  [query], viz("table", {
-                      "options": {"showHeader": True, "footer": {"show": False, "fields": []}},
-                      "fieldConfig": {"defaults": {}, "overrides": []},
-                  }))
+    query = data_query(
+        INFINITY_TYPE,
+        ds_uid,
+        {
+            "type": "json",
+            "source": "url",
+            "format": "table",
+            "parser": "backend",
+            "root_selector": "$exists(meta.rules_coverage) ? [meta.rules_coverage] : []",
+            "columns": [
+                {"selector": "measured", "text": "Measured stacks", "type": "number"},
+                {"selector": "in_scope", "text": "In-scope stacks", "type": "number"},
+                {"selector": "complete", "text": "Complete", "type": "boolean"},
+            ],
+            "url": f"{bucket_url()}/views/{view_name}.json",
+            "url_options": {"method": "GET"},
+        },
+        "A",
+    )
+    return _panel(
+        title,
+        "Rules-read coverage of this published view, not the latest scan. It does not "
+        "prove recommendation-count or pricing completeness; rows can have a narrower "
+        "measured population. Incomplete means only part of the in-scope estate is measured. "
+        "This denominator remains visible even when the detail table has no rows. "
+        "No rows means coverage metadata is absent, not a measured zero. "
+        "HTTP or access errors remain explicit.",
+        [query],
+        viz(
+            "table",
+            {
+                "options": {"showHeader": True, "footer": {"show": False, "fields": []}},
+                "fieldConfig": {"defaults": {}, "overrides": []},
+            },
+        ),
+    )
 
 
-def treemap_panel(title: str, view_name: str, ds_uid: str, *,
-                  text_field: str, size_field: str, color_by_field: str,
-                  label_fields: Sequence[str] = (), description: str = "",
-                  schema: Sequence[tuple[str, str]] | None = None) -> dict[str, Any]:
+def treemap_panel(
+    title: str,
+    view_name: str,
+    ds_uid: str,
+    *,
+    text_field: str,
+    size_field: str,
+    color_by_field: str,
+    label_fields: Sequence[str] = (),
+    description: str = "",
+    schema: Sequence[tuple[str, str]] | None = None,
+) -> dict[str, Any]:
     """A Marcus Olsson Treemap bound to a complete Infinity view.
 
     The third-party v2 envelope and these option names were round-tripped on obs-hub before this
@@ -564,30 +662,44 @@ def treemap_panel(title: str, view_name: str, ds_uid: str, *,
         )
 
     return _panel(
-        title, description,
-        [infinity_query(
-            view_name, ds_uid,
-            stack_filter=STACK_COLUMN in declared,
-            schema=schema,
-        )],
-        viz("marcusolsson-treemap-panel", {
-            "fieldConfig": {
-                "defaults": {"color": {"mode": "continuous-GrYlRd"}},
-                "overrides": [],
+        title,
+        description,
+        [
+            infinity_query(
+                view_name,
+                ds_uid,
+                stack_filter=STACK_COLUMN in declared,
+                schema=schema,
+            )
+        ],
+        viz(
+            "marcusolsson-treemap-panel",
+            {
+                "fieldConfig": {
+                    "defaults": {"color": {"mode": "continuous-GrYlRd"}},
+                    "overrides": [],
+                },
+                "options": {
+                    "tiling": "treemapSquarify",
+                    "textField": text_field,
+                    "sizeField": size_field,
+                    "colorByField": color_by_field,
+                    "labelFields": list(label_fields),
+                },
             },
-            "options": {
-                "tiling": "treemapSquarify",
-                "textField": text_field,
-                "sizeField": size_field,
-                "colorByField": color_by_field,
-                "labelFields": list(label_fields),
-            },
-        }),
+        ),
     )
 
 
-def stat_panel(title: str, expr: str, *, description: str = "", unit: str = "short",
-               decimals: int | None = None, ds_uid: str = PROM_UID) -> dict[str, Any]:
+def stat_panel(
+    title: str,
+    expr: str,
+    *,
+    description: str = "",
+    unit: str = "short",
+    decimals: int | None = None,
+    ds_uid: str = PROM_UID,
+) -> dict[str, Any]:
     """A single headline number from PromQL - via a RANGE query reduced to `lastNotNull`.
 
     **Never `instant`.** Measured: an instant query for `gcinsight_estate_stacks` returns an empty
@@ -599,14 +711,25 @@ def stat_panel(title: str, expr: str, *, description: str = "", unit: str = "sho
     defaults: dict[str, Any] = {"unit": unit}
     if decimals is not None:
         defaults["decimals"] = decimals
-    return _panel(title, description, [prom_query(expr, ds_uid)], viz("stat", {
-        "options": {
-            "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
-            "textMode": "auto", "colorMode": "none", "graphMode": "none",
-            "justifyMode": "auto", "orientation": "auto",
-        },
-        "fieldConfig": {"defaults": defaults, "overrides": []},
-    }))
+    return _panel(
+        title,
+        description,
+        [prom_query(expr, ds_uid)],
+        viz(
+            "stat",
+            {
+                "options": {
+                    "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
+                    "textMode": "auto",
+                    "colorMode": "none",
+                    "graphMode": "none",
+                    "justifyMode": "auto",
+                    "orientation": "auto",
+                },
+                "fieldConfig": {"defaults": defaults, "overrides": []},
+            },
+        ),
+    )
 
 
 def raw_quantity_pair_table(title: str, usage: dict, included: dict) -> dict:
@@ -625,27 +748,59 @@ def raw_quantity_pair_table(title: str, usage: dict, included: dict) -> dict:
         query["spec"]["refId"] = chr(ord("A") + index)
         query["spec"]["query"]["spec"]["legendFormat"] = caption
         queries.append(query)
-    description = (usage["spec"]["description"] + "\n\n" + included["spec"]["description"] +
-                   " Source dimensions are retained as table fields. Raw usage and raw included are "
-                   "independent observations; a blank peer is unavailable, not zero. No subtraction, "
-                   "matched-cohort utilisation ratio or quota inference.")
-    panel = _panel(title, description, queries, viz("table", {
-        "options": {"showHeader": True, "footer": {"show": False, "fields": []}, "cellHeight": "sm"},
-        "fieldConfig": {"defaults": {"unit": "short", "custom": {"filterable": True}}, "overrides": []},
-    }))
+    description = (
+        usage["spec"]["description"]
+        + "\n\n"
+        + included["spec"]["description"]
+        + " Source dimensions are retained as table fields. Raw usage and raw included are "
+        "independent observations; a blank peer is unavailable, not zero. No subtraction, "
+        "matched-cohort utilisation ratio or quota inference."
+    )
+    panel = _panel(
+        title,
+        description,
+        queries,
+        viz(
+            "table",
+            {
+                "options": {
+                    "showHeader": True,
+                    "footer": {"show": False, "fields": []},
+                    "cellHeight": "sm",
+                },
+                "fieldConfig": {
+                    "defaults": {"unit": "short", "custom": {"filterable": True}},
+                    "overrides": [],
+                },
+            },
+        ),
+    )
     panel["spec"]["data"]["spec"]["transformations"] = [
-        {"kind": "reduce", "spec": {"id": "reduce", "options": {
-            "mode": "reduceFields", "reducers": ["lastNotNull"]}}},
+        {
+            "kind": "reduce",
+            "spec": {
+                "id": "reduce",
+                "options": {"mode": "reduceFields", "reducers": ["lastNotNull"]},
+            },
+        },
         # Bare vendor selectors retain __name__. Use it to keep the two quantities separate before
         # merging frames, then rename for display only. Legend aliases alone cannot name columns:
         # labelsToFields clears displayNameFromDS and both would otherwise become a field named Value.
-        {"kind": "labelsToFields", "spec": {"id": "labelsToFields", "options": {
-            "mode": "columns", "valueLabel": "__name__"}}},
+        {
+            "kind": "labelsToFields",
+            "spec": {
+                "id": "labelsToFields",
+                "options": {"mode": "columns", "valueLabel": "__name__"},
+            },
+        },
         {"kind": "merge", "spec": {"id": "merge", "options": {}}},
-        _organize([], rename={
-            queries[0]["spec"]["query"]["spec"]["expr"]: "Raw usage",
-            queries[1]["spec"]["query"]["spec"]["expr"]: "Raw included",
-        }),
+        _organize(
+            [],
+            rename={
+                queries[0]["spec"]["query"]["spec"]["expr"]: "Raw usage",
+                queries[1]["spec"]["query"]["spec"]["expr"]: "Raw included",
+            },
+        ),
     ]
     return panel
 
@@ -670,30 +825,60 @@ def cross_source_ratio_stat_panel(
     queries = [
         prom_query(numerator[0], numerator[1], ref_id="A", hidden=True),
         prom_query(denominator[0], denominator[1], ref_id="B", hidden=True),
-        expression_query({
-            "type": "reduce", "expression": "$A", "reducer": "last",
-            "settings": {"mode": "dropNN"},
-        }, "C", hidden=True),
-        expression_query({
-            "type": "reduce", "expression": "$B", "reducer": "last",
-            "settings": {"mode": "dropNN"},
-        }, "D", hidden=True),
+        expression_query(
+            {
+                "type": "reduce",
+                "expression": "$A",
+                "reducer": "last",
+                "settings": {"mode": "dropNN"},
+            },
+            "C",
+            hidden=True,
+        ),
+        expression_query(
+            {
+                "type": "reduce",
+                "expression": "$B",
+                "reducer": "last",
+                "settings": {"mode": "dropNN"},
+            },
+            "D",
+            hidden=True,
+        ),
         expression_query({"type": "math", "expression": "$C / $D"}, "E"),
     ]
-    return _panel(title, description, queries, viz("stat", {
-        "options": {
-            "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
-            "textMode": "auto", "colorMode": "none", "graphMode": "none",
-            "justifyMode": "auto", "orientation": "auto",
-        },
-        "fieldConfig": {"defaults": defaults, "overrides": []},
-    }))
+    return _panel(
+        title,
+        description,
+        queries,
+        viz(
+            "stat",
+            {
+                "options": {
+                    "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
+                    "textMode": "auto",
+                    "colorMode": "none",
+                    "graphMode": "none",
+                    "justifyMode": "auto",
+                    "orientation": "auto",
+                },
+                "fieldConfig": {"defaults": defaults, "overrides": []},
+            },
+        ),
+    )
 
 
-def timeseries_panel(title: str, exprs: Sequence[tuple[str, str]], *, description: str = "",
-                     unit: str = "short", stacked: bool = False,
-                     ds_uid: str = PROM_UID, integrity: bool = False,
-                     show_legend: bool | None = None) -> dict[str, Any]:
+def timeseries_panel(
+    title: str,
+    exprs: Sequence[tuple[str, str]],
+    *,
+    description: str = "",
+    unit: str = "short",
+    stacked: bool = False,
+    ds_uid: str = PROM_UID,
+    integrity: bool = False,
+    show_legend: bool | None = None,
+) -> dict[str, Any]:
     """A trend from PromQL. `exprs` is a sequence of `(expr, legend)`.
 
     This is what the whole remote_write path exists for: the S3 views are point-in-time snapshots, so
@@ -713,35 +898,57 @@ def timeseries_panel(title: str, exprs: Sequence[tuple[str, str]], *, descriptio
     ]
     if show_legend is None:
         bounded_labels = {"signal", "kind", "dimension", "tier", "reason", "status", "region"}
-        labels = {label.strip() for _expr, legend in exprs
-                  for label in re.findall(r"\{\{([^{}]+)\}\}", legend)}
-        show_legend = integrity or (bool(labels) and labels <= bounded_labels) or (
-            len(exprs) > 1 and not labels and all(legend != "__auto" for _, legend in exprs))
+        labels = {
+            label.strip()
+            for _expr, legend in exprs
+            for label in re.findall(r"\{\{([^{}]+)\}\}", legend)
+        }
+        show_legend = (
+            integrity
+            or (bool(labels) and labels <= bounded_labels)
+            or (len(exprs) > 1 and not labels and all(legend != "__auto" for _, legend in exprs))
+        )
     if any(re.search(r"\b(?:topk|bottomk)\s*\(", expr) for expr, _legend in exprs):
         title += " - changing top-N membership"
-        description += (" Membership is recomputed at each step in the selected dashboard range; "
-                        "historical entrants remain history, not a current work queue or inventory.")
-    return _panel(title, description, queries, viz("timeseries", {
-        "options": {
-            "legend": {"calcs": [], "displayMode": "list", "placement": "bottom",
-                       "showLegend": show_legend},
-            "tooltip": {"mode": "single", "sort": "none"},
-        },
-        "fieldConfig": {
-            "defaults": {
-                "unit": unit,
-                "custom": {
-                    "drawStyle": "points" if integrity else "line",
-                    "lineWidth": 0 if integrity else 2,
-                    "fillOpacity": 0 if integrity else (10 if not stacked else 40),
-                    "showPoints": "always" if integrity else "never", "spanNulls": not integrity,
-                    "stacking": {"mode": "normal" if stacked else "none", "group": "A"},
-                    "axisPlacement": "auto", "gradientMode": "none",
+        description += (
+            " Membership is recomputed at each step in the selected dashboard range; "
+            "historical entrants remain history, not a current work queue or inventory."
+        )
+    return _panel(
+        title,
+        description,
+        queries,
+        viz(
+            "timeseries",
+            {
+                "options": {
+                    "legend": {
+                        "calcs": [],
+                        "displayMode": "list",
+                        "placement": "bottom",
+                        "showLegend": show_legend,
+                    },
+                    "tooltip": {"mode": "single", "sort": "none"},
+                },
+                "fieldConfig": {
+                    "defaults": {
+                        "unit": unit,
+                        "custom": {
+                            "drawStyle": "points" if integrity else "line",
+                            "lineWidth": 0 if integrity else 2,
+                            "fillOpacity": 0 if integrity else (10 if not stacked else 40),
+                            "showPoints": "always" if integrity else "never",
+                            "spanNulls": not integrity,
+                            "stacking": {"mode": "normal" if stacked else "none", "group": "A"},
+                            "axisPlacement": "auto",
+                            "gradientMode": "none",
+                        },
+                    },
+                    "overrides": [],
                 },
             },
-            "overrides": [],
-        },
-    }))
+        ),
+    )
 
 
 # `reduce` in its default "Series to rows" mode names the calculated column after the reducer's DISPLAY
@@ -750,11 +957,19 @@ def timeseries_panel(title: str, exprs: Sequence[tuple[str, str]], *, descriptio
 REDUCED_VALUE_FIELD = "Last *"
 
 
-def barchart_panel(title: str, expr: str, *, description: str = "", legend: str = "__auto",
-                   ds_uid: str = PROM_UID, unit: str = "short", sort: str | None = "desc",
-                   limit: int | None = None,
-                   thresholds: Sequence[tuple[float | None, str]] | None = None,
-                   endpoint: bool = False) -> dict[str, Any]:
+def barchart_panel(
+    title: str,
+    expr: str,
+    *,
+    description: str = "",
+    legend: str = "__auto",
+    ds_uid: str = PROM_UID,
+    unit: str = "short",
+    sort: str | None = "desc",
+    limit: int | None = None,
+    thresholds: Sequence[tuple[float | None, str]] | None = None,
+    endpoint: bool = False,
+) -> dict[str, Any]:
     """A ranked bar chart for breakdowns. Range + `lastNotNull` unless explicitly endpoint-qualified.
 
     Same reason as `stat_panel`: an instant query against an hourly-written series is empty most of the
@@ -785,9 +1000,11 @@ def barchart_panel(title: str, expr: str, *, description: str = "", legend: str 
     if not endpoint and "@ end()" not in expr and re.search(r"\b(?:topk|bottomk)\s*\(", expr):
         if "entered" not in title.lower() and "historical" not in title.lower():
             title += " - historical top-N entrants"
-        description += (" Range top-N membership is a union of entrants in the selected dashboard "
-                        "window, reduced to each entrant's last observed value, not current membership. "
-                        "A display limit only caps historical candidates; it does not select endpoint members.")
+        description += (
+            " Range top-N membership is a union of entrants in the selected dashboard "
+            "window, reduced to each entrant's last observed value, not current membership. "
+            "A display limit only caps historical candidates; it does not select endpoint members."
+        )
     defaults: dict[str, Any] = {"unit": unit, "custom": {"axisPlacement": "auto"}}
     if thresholds:
         defaults["thresholds"] = {
@@ -797,52 +1014,91 @@ def barchart_panel(title: str, expr: str, *, description: str = "", legend: str 
         defaults["custom"]["gradientMode"] = "none"
         defaults["color"] = {"mode": "thresholds"}
     query = prom_query(expr, ds_uid, legend=legend, instant=endpoint)
-    panel = _panel(title, description, [query], viz("barchart", {
-        "options": {"orientation": "horizontal", "showValue": "auto", "xTickLabelRotation": 0,
+    panel = _panel(
+        title,
+        description,
+        [query],
+        viz(
+            "barchart",
+            {
+                "options": {
+                    "orientation": "horizontal",
+                    "showValue": "auto",
+                    "xTickLabelRotation": 0,
                     "legend": {"showLegend": False, "displayMode": "list", "placement": "bottom"},
                     "tooltip": {"mode": "single", "sort": "none"},
-                    **({"colorByField": REDUCED_VALUE_FIELD} if thresholds else {})},
-        "fieldConfig": {"defaults": defaults, "overrides": []},
-    }))
+                    **({"colorByField": REDUCED_VALUE_FIELD} if thresholds else {}),
+                },
+                "fieldConfig": {"defaults": defaults, "overrides": []},
+            },
+        ),
+    )
     # Collapse each series to its last value so the chart shows one bar per label, not a time axis.
     transformations: list[dict[str, Any]] = [
-        {"kind": "reduce", "spec": {"id": "reduce",
-                                    "options": {"reducers": ["lastNotNull"]}}},
+        {"kind": "reduce", "spec": {"id": "reduce", "options": {"reducers": ["lastNotNull"]}}},
     ]
     if sort:
-        transformations.append({"kind": "sortBy", "spec": {"id": "sortBy", "options": {
-            "fields": {},
-            "sort": [{"field": REDUCED_VALUE_FIELD, "desc": sort == "desc"}],
-        }}})
+        transformations.append(
+            {
+                "kind": "sortBy",
+                "spec": {
+                    "id": "sortBy",
+                    "options": {
+                        "fields": {},
+                        "sort": [{"field": REDUCED_VALUE_FIELD, "desc": sort == "desc"}],
+                    },
+                },
+            }
+        )
     if limit is not None:
         if limit <= 0:
             raise ValueError("barchart_panel limit must be above zero")
         if not sort:
             raise ValueError("barchart_panel limit requires an explicit sort")
-        transformations.append({"kind": "limit", "spec": {
-            "id": "limit", "options": {"limitField": limit},
-        }})
+        transformations.append(
+            {
+                "kind": "limit",
+                "spec": {
+                    "id": "limit",
+                    "options": {"limitField": limit},
+                },
+            }
+        )
     panel["spec"]["data"]["spec"]["transformations"] = transformations
     return panel
 
 
-def endpoint_barchart_panel(title: str, expr: str, *, description: str = "", **kwargs) -> dict[str, Any]:
+def endpoint_barchart_panel(
+    title: str, expr: str, *, description: str = "", **kwargs
+) -> dict[str, Any]:
     """Live-source queue using the caller's existing observation window at the selected end.
 
     Not for bare periodic collector selectors: their endpoint may fall between publications.
     Windowed observations are not a discovered current estate or a latest raw scrape.
     """
     return barchart_panel(
-        title + " at range endpoint", expr, endpoint=True, limit=15,
-        description=description + " Ranked over the stated observation window ending at the selected "
+        title + " at range endpoint",
+        expr,
+        endpoint=True,
+        limit=15,
+        description=description
+        + " Ranked over the stated observation window ending at the selected "
         "range endpoint, not over historical top-N entrants. These are endpoint-window observations, "
         "not current inventory. An absent member may be unmeasured or outside the displayed ranking; "
-        "absence does not establish zero or healthy.", **kwargs)
+        "absence does not establish zero or healthy.",
+        **kwargs,
+    )
 
 
-def barchart_series_panel(title: str, exprs: Sequence[tuple[str, str]], *, description: str = "",
-                          ds_uid: str = PROM_UID, unit: str = "short",
-                          sort: str | None = None) -> dict[str, Any]:
+def barchart_series_panel(
+    title: str,
+    exprs: Sequence[tuple[str, str]],
+    *,
+    description: str = "",
+    ds_uid: str = PROM_UID,
+    unit: str = "short",
+    sort: str | None = None,
+) -> dict[str, Any]:
     """A bar chart of NAMED bars, one query per bar.
 
     `barchart_panel` labels its bars from a metric label, which is right for "top 15 stacks" but wrong
@@ -855,31 +1111,65 @@ def barchart_series_panel(title: str, exprs: Sequence[tuple[str, str]], *, descr
     `sort` defaults to `None` here, the opposite of `barchart_panel`: a caller naming its bars explicitly
     has an order in mind, and the case this exists for is an ordered scale.
     """
-    queries = [prom_query(expr, ds_uid, ref_id=chr(ord("A") + i), legend=legend)
-               for i, (expr, legend) in enumerate(exprs)]
-    panel = _panel(title, description, queries, viz("barchart", {
-        "options": {"orientation": "horizontal", "showValue": "auto", "xTickLabelRotation": 0,
+    queries = [
+        prom_query(expr, ds_uid, ref_id=chr(ord("A") + i), legend=legend)
+        for i, (expr, legend) in enumerate(exprs)
+    ]
+    panel = _panel(
+        title,
+        description,
+        queries,
+        viz(
+            "barchart",
+            {
+                "options": {
+                    "orientation": "horizontal",
+                    "showValue": "auto",
+                    "xTickLabelRotation": 0,
                     "legend": {"showLegend": False, "displayMode": "list", "placement": "bottom"},
-                    "tooltip": {"mode": "single", "sort": "none"}},
-        "fieldConfig": {"defaults": {"unit": unit, "custom": {"axisPlacement": "auto"}},
-                        "overrides": []},
-    }))
+                    "tooltip": {"mode": "single", "sort": "none"},
+                },
+                "fieldConfig": {
+                    "defaults": {"unit": unit, "custom": {"axisPlacement": "auto"}},
+                    "overrides": [],
+                },
+            },
+        ),
+    )
     transformations: list[dict[str, Any]] = [
         {"kind": "reduce", "spec": {"id": "reduce", "options": {"reducers": ["lastNotNull"]}}},
     ]
     if sort:
-        transformations.append({"kind": "sortBy", "spec": {"id": "sortBy", "options": {
-            "fields": {}, "sort": [{"field": REDUCED_VALUE_FIELD, "desc": sort == "desc"}],
-        }}})
+        transformations.append(
+            {
+                "kind": "sortBy",
+                "spec": {
+                    "id": "sortBy",
+                    "options": {
+                        "fields": {},
+                        "sort": [{"field": REDUCED_VALUE_FIELD, "desc": sort == "desc"}],
+                    },
+                },
+            }
+        )
     panel["spec"]["data"]["spec"]["transformations"] = transformations
     return panel
 
 
-def prometheus_table_panel(title: str, expr: str, *, description: str = "",
-                           legend: str = "__auto", ds_uid: str = PROM_UID,
-                           label_column: str = "Series", value_column: str = "Value",
-                           unit: str = "short", sort: str = "desc",
-                           endpoint: bool = False, limit: int | None = None) -> dict[str, Any]:
+def prometheus_table_panel(
+    title: str,
+    expr: str,
+    *,
+    description: str = "",
+    legend: str = "__auto",
+    ds_uid: str = PROM_UID,
+    label_column: str = "Series",
+    value_column: str = "Value",
+    unit: str = "short",
+    sort: str = "desc",
+    endpoint: bool = False,
+    limit: int | None = None,
+) -> dict[str, Any]:
     """A scrollable ranked table backed by Prometheus, reduced to one row per series.
 
     Range reduction retains historical members. For live-source endpoint rankings use
@@ -894,37 +1184,66 @@ def prometheus_table_panel(title: str, expr: str, *, description: str = "",
     ``Last *``; `sortBy` must target ``Last *`` before `organize` renames it. Sorting the requested
     output name matches nothing and silently leaves the datasource order in place.
     """
-    panel = _panel(title, description, [prom_query(expr, ds_uid, legend=legend, instant=endpoint)], viz("table", {
-        "options": {"showHeader": True, "footer": {"show": False, "fields": []},
-                    "cellHeight": "sm"},
-        "fieldConfig": {
-            "defaults": {"custom": {"filterable": True, "align": "auto"}},
-            "overrides": [
-                {"matcher": {"id": "byName", "options": value_column},
-                 "properties": [{"id": "unit", "value": unit}]},
-                {"matcher": {"id": "byName", "options": label_column},
-                 "properties": [{"id": "custom.width", "value": 520}]},
-            ],
-        },
-    }))
+    panel = _panel(
+        title,
+        description,
+        [prom_query(expr, ds_uid, legend=legend, instant=endpoint)],
+        viz(
+            "table",
+            {
+                "options": {
+                    "showHeader": True,
+                    "footer": {"show": False, "fields": []},
+                    "cellHeight": "sm",
+                },
+                "fieldConfig": {
+                    "defaults": {"custom": {"filterable": True, "align": "auto"}},
+                    "overrides": [
+                        {
+                            "matcher": {"id": "byName", "options": value_column},
+                            "properties": [{"id": "unit", "value": unit}],
+                        },
+                        {
+                            "matcher": {"id": "byName", "options": label_column},
+                            "properties": [{"id": "custom.width", "value": 520}],
+                        },
+                    ],
+                },
+            },
+        ),
+    )
     panel["spec"]["data"]["spec"]["transformations"] = [
-        {"kind": "reduce", "spec": {"id": "reduce",
-                                      "options": {"reducers": ["lastNotNull"]}}},
-        {"kind": "sortBy", "spec": {"id": "sortBy", "options": {
-            "fields": {},
-            "sort": [{"field": REDUCED_VALUE_FIELD, "desc": sort == "desc"}],
-        }}},
-        _organize(["Field", REDUCED_VALUE_FIELD], rename={
-            "Field": label_column,
-            REDUCED_VALUE_FIELD: value_column,
-        }),
+        {"kind": "reduce", "spec": {"id": "reduce", "options": {"reducers": ["lastNotNull"]}}},
+        {
+            "kind": "sortBy",
+            "spec": {
+                "id": "sortBy",
+                "options": {
+                    "fields": {},
+                    "sort": [{"field": REDUCED_VALUE_FIELD, "desc": sort == "desc"}],
+                },
+            },
+        },
+        _organize(
+            ["Field", REDUCED_VALUE_FIELD],
+            rename={
+                "Field": label_column,
+                REDUCED_VALUE_FIELD: value_column,
+            },
+        ),
     ]
     if limit is not None:
         if limit <= 0:
             raise ValueError("prometheus_table_panel limit must be above zero")
-        panel["spec"]["data"]["spec"]["transformations"].append({"kind": "limit", "spec": {
-            "id": "limit", "options": {"limitField": limit},
-        }})
+        panel["spec"]["data"]["spec"]["transformations"].append(
+            {
+                "kind": "limit",
+                "spec": {
+                    "id": "limit",
+                    "options": {"limitField": limit},
+                },
+            }
+        )
     return panel
 
 
@@ -933,8 +1252,9 @@ def text_panel(title: str, content: str) -> dict[str, Any]:
     return _panel(title, "", [], viz("text", {"options": {"mode": "markdown", "content": content}}))
 
 
-def auto_grid(element_names: Sequence[str], *, max_columns: int = 2,
-              row_height: str = "standard") -> dict[str, Any]:
+def auto_grid(
+    element_names: Sequence[str], *, max_columns: int = 2, row_height: str = "standard"
+) -> dict[str, Any]:
     """`AutoGridLayout` - panels flow and resize themselves, so no manual gridPos arithmetic.
 
     `row_height` is `"short"`, `"standard"` or `"tall"`. Use `"short"` for a row of stat panels: at
@@ -949,25 +1269,31 @@ def auto_grid(element_names: Sequence[str], *, max_columns: int = 2,
             "rowHeightMode": row_height,
             "fillScreen": False,
             "items": [
-                {"kind": "AutoGridLayoutItem", "spec": {"element": {"kind": "ElementReference",
-                                                                     "name": name}}}
+                {
+                    "kind": "AutoGridLayoutItem",
+                    "spec": {"element": {"kind": "ElementReference", "name": name}},
+                }
                 for name in element_names
             ],
         },
     }
 
 
-def tab(title: str, element_names: Sequence[str], *, max_columns: int = 2,
-        row_height: str = "standard") -> dict[str, Any]:
+def tab(
+    title: str, element_names: Sequence[str], *, max_columns: int = 2, row_height: str = "standard"
+) -> dict[str, Any]:
     return {
         "kind": "TabItem",
-        "spec": {"title": title, "layout": auto_grid(element_names, max_columns=max_columns,
-                                                     row_height=row_height)},
+        "spec": {
+            "title": title,
+            "layout": auto_grid(element_names, max_columns=max_columns, row_height=row_height),
+        },
     }
 
 
-def row(title: str, element_names: Sequence[str], *, max_columns: int = 2,
-        row_height: str = "standard") -> dict[str, Any]:
+def row(
+    title: str, element_names: Sequence[str], *, max_columns: int = 2, row_height: str = "standard"
+) -> dict[str, Any]:
     """One `RowsLayoutRow`, wrapping an auto-grid of its own.
 
     Field names are from the live OpenAPI schema (`...v2.DashboardRowsLayoutRowSpec`), not inferred:
@@ -998,14 +1324,21 @@ def rows_tab(title: str, rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
     """
     return {
         "kind": "TabItem",
-        "spec": {"title": title,
-                 "layout": {"kind": "RowsLayout", "spec": {"rows": list(rows)}}},
+        "spec": {"title": title, "layout": {"kind": "RowsLayout", "spec": {"rows": list(rows)}}},
     }
 
 
-def dashboard(title: str, description: str, elements: dict[str, Any], tabs: Sequence[dict[str, Any]],
-              *, tags: Sequence[str] = (), variables: Sequence[dict[str, Any]] = (),
-              links: Sequence[dict[str, Any]] = (), time_from: str = "now-6h") -> dict[str, Any]:
+def dashboard(
+    title: str,
+    description: str,
+    elements: dict[str, Any],
+    tabs: Sequence[dict[str, Any]],
+    *,
+    tags: Sequence[str] = (),
+    variables: Sequence[dict[str, Any]] = (),
+    links: Sequence[dict[str, Any]] = (),
+    time_from: str = "now-6h",
+) -> dict[str, Any]:
     """Assemble a v2 dashboard and assert the layout is complete before returning it."""
     placed: list[str] = []
 
@@ -1037,8 +1370,12 @@ def dashboard(title: str, description: str, elements: dict[str, Any], tabs: Sequ
             "liveNow": False,
             # `weekStart` is deliberately omitted - setting it has crashed renders.
             "timeSettings": {
-                "from": time_from, "to": "now", "autoRefresh": "", "autoRefreshIntervals": [],
-                "hideTimepicker": False, "timezone": "browser",
+                "from": time_from,
+                "to": "now",
+                "autoRefresh": "",
+                "autoRefreshIntervals": [],
+                "hideTimepicker": False,
+                "timezone": "browser",
             },
             "links": list(links),
             "variables": list(variables),
@@ -1105,10 +1442,33 @@ DASHBOARD_INPUTS: dict[str, tuple[str, ...]] = {
     # Both ages belong on the page: showing only the 6-hourly data-plane age makes the daily named
     # recommendation queue look materially fresher than it is.
     "cost": ("adaptive_logs", "dataplane"),
-    "usage": ("irm_integrations", "irm_alert_groups", "faro_apps", "ml_jobs", "cloud_accounts", "pdc_networks", "reports_inventory", "playlists_inventory", "library_panels_inventory", "loki_volume", "rule_inventory", "stack_detail"),
+    "usage": (
+        "irm_integrations",
+        "irm_alert_groups",
+        "faro_apps",
+        "ml_jobs",
+        "cloud_accounts",
+        "pdc_networks",
+        "reports_inventory",
+        "playlists_inventory",
+        "library_panels_inventory",
+        "loki_volume",
+        "rule_inventory",
+        "stack_detail",
+    ),
     "maturity": ("dataplane", "label_inventory", "stack_detail"),
-    "risk": ("access_policies", "alert_routing", "dataplane", "fleet", "label_risk", "loki_config",
-             "org_members", "public_dashboards", "service_accounts", "stack_detail"),
+    "risk": (
+        "access_policies",
+        "alert_routing",
+        "dataplane",
+        "fleet",
+        "label_risk",
+        "loki_config",
+        "org_members",
+        "public_dashboards",
+        "service_accounts",
+        "stack_detail",
+    ),
     "value": ("dataplane", "label_inventory"),
     # Operations and Commercial read `grafanacloud-usage` DIRECTLY - no collector, no view, no input.
     # Their freshness is the datasource's own, which is why they get no input-age panel at all.
@@ -1126,7 +1486,11 @@ DASHBOARD_INPUTS: dict[str, tuple[str, ...]] = {
     # Pillar K combines the daily signal-label sweep with the existing dashboard and alert inventories.
     # The live usage panels carry datasource-native freshness and are called out separately in the banner.
     "coverage": (
-        "adaptive_traces", "alert_routing", "capability_adoption", "dashboard_inventory", "insights",
+        "adaptive_traces",
+        "alert_routing",
+        "capability_adoption",
+        "dashboard_inventory",
+        "insights",
         "signal_inventory",
     ),
 }
@@ -1240,28 +1604,34 @@ def banner_elements(dashboard: str = "estate") -> dict[str, Any]:
         return {"_banner": text_panel("How to read this", banner)}
 
     out: dict[str, Any] = {
-        "_banner": text_panel("How to read this",
-                              BANNER_MD + MIXED_BANNER_MD.get(dashboard, "") +
-                              (LABELLING_BANNER_MD if dashboard == "labelling" else "")),
-
+        "_banner": text_panel(
+            "How to read this",
+            BANNER_MD
+            + MIXED_BANNER_MD.get(dashboard, "")
+            + (LABELLING_BANNER_MD if dashboard == "labelling" else ""),
+        ),
         "_coverage": stat_panel(
             "Scan coverage",
             'gcinsight_scan_coverage_ratio{tier="t1"}',
-            unit="percentunit", decimals=1,
+            unit="percentunit",
+            decimals=1,
             description="Share of the SCANNABLE estate the hourly inventory sweep covered - paused "
-                        "stacks are excluded from the denominator, so 100% is achievable. Below 100% "
-                        "means stacks failed in that sampled sweep. This is historical scan coverage, "
-                        "not current membership or completeness of each retained view. A failed "
-                        "inventory does not turn the estate into zero; a missing sample is unknown."),
+            "stacks are excluded from the denominator, so 100% is achievable. Below 100% "
+            "means stacks failed in that sampled sweep. This is historical scan coverage, "
+            "not current membership or completeness of each retained view. A failed "
+            "inventory does not turn the estate into zero; a missing sample is unknown.",
+        ),
         "_freshness": stat_panel(
             "Inventory age",
             "time() - max_over_time("
             f'gcinsight_scan_completed_timestamp_seconds{{tier="t1"}}[{FRESHNESS_LOOKBACK}])',
-            unit="s", decimals=0,
+            unit="s",
+            decimals=0,
             description="Seconds since the latest hourly completion timestamp observed in Mimir "
-                        "within the lookback. This is the dead-man's switch series, not proof of "
-                        "current membership or successful S3 publication. A missing sample is "
-                        "unknown. Last-good views have their own publication and input ages below."),
+            "within the lookback. This is the dead-man's switch series, not proof of "
+            "current membership or successful S3 publication. A missing sample is "
+            "unknown. Last-good views have their own publication and input ages below.",
+        ),
     }
     for name in DASHBOARD_INPUTS.get(dashboard, ()):
         # `input_age_seconds` is the age AT EMISSION. A range query plus lastNotNull otherwise freezes
@@ -1273,10 +1643,12 @@ def banner_elements(dashboard: str = "estate") -> dict[str, Any]:
             f"{INPUT_LABELS[name]} age",
             f"time() - max_over_time(timestamp({selector})[{FRESHNESS_LOOKBACK}:]) + "
             f"last_over_time({selector}[{FRESHNESS_LOOKBACK}])",
-            unit="s", decimals=0,
+            unit="s",
+            decimals=0,
             description=INPUT_DESCRIPTIONS[name] + " This sampled T1 input-age metric describes "
-                        "that emission, not necessarily this dashboard's last-good S3 objects. "
-                        "Read per-view metadata below for those snapshots; missing is unknown.")
+            "that emission, not necessarily this dashboard's last-good S3 objects. "
+            "Read per-view metadata below for those snapshots; missing is unknown.",
+        )
     return out
 
 
@@ -1317,84 +1689,85 @@ INPUT_LABELS = {
 INPUT_DESCRIPTIONS = {
     "ai_billing": "Age of the aggregate-only AI month-to-date capture and dated history. Allowances are captured policy; snapshots are not final invoices. Live billing and identity panels query their datasource separately.",
     "loki_volume": "Age of the default-off 86400s top100 service_name volume response. "
-                   "Valid bounded responses are not exhaustive; total and remainder stay unknown.",
+    "Valid bounded responses are not exhaustive; total and remainder stay unknown.",
     "rule_inventory": "Age of the default-off minimized configured rule/current alert/silence counts. "
-                      "Independent unavailable routes stay null; not delivery or execution history.",    "label_inventory": "Age of the default-off daily minimized labelling input. Head-window Mimir "
-                       "counts and bounded 24h samples are not exhaustive inventories; scores depend "
-                       "on weighted coverage and catalogue version, not the age alone.",
+    "Independent unavailable routes stay null; not delivery or execution history.",
+    "label_inventory": "Age of the default-off daily minimized labelling input. Head-window Mimir "
+    "counts and bounded 24h samples are not exhaustive inventories; scores depend "
+    "on weighted coverage and catalogue version, not the age alone.",
     "library_panels_inventory": "Age of the default-off daily configured library panel count, after "
-                                "same-token folder-wide coverage and complete paging. Not usage or "
-                                "rendered instances; unreadable stacks are absent, never zero.",
+    "same-token folder-wide coverage and complete paging. Not usage or "
+    "rendered instances; unreadable stacks are absent, never zero.",
     "irm_alert_groups": "Age of the default-off IRM alert-group stats count. The count represents the API default window, not lifetime inventory; capped values are lower bounds and unreadable stacks are absent.",
     "playlists_inventory": "Age of the default-off configured playlist count, gathered daily. "
-                           "Not playback or activity; unreadable stacks remain absent.",
+    "Not playback or activity; unreadable stacks remain absent.",
     "reports_inventory": "Age of the default-off configured report count, including disabled objects. "
-                         "Not execution, delivery or scheduling activity; unreadable stacks are absent.",
+    "Not execution, delivery or scheduling activity; unreadable stacks are absent.",
     "pdc_networks": "Age of the default-off configured stack-attributed PDC policy count. "
-                    "Not connections or traffic; incomplete region/page coverage stays absent.",
+    "Not connections or traffic; incomplete region/page coverage stays absent.",
     "cloud_accounts": "Age of the default-off configured AWS account count. Other providers are unknown, "
-                      "not zero; not an all-provider total. Backend write isolation is unproven.",
+    "not zero; not an all-provider total. Backend write isolation is unproven.",
     "ml_jobs": "Age of the default-off configured forecast job count. Not query usage or job health; "
-               "unreadable stacks remain absent.",
+    "unreadable stacks remain absent.",
     "faro_apps": "Age of the default-off configured Faro app counts by web/mobile/unknown type. "
-                 "Not sessions or usage; unreadable stacks remain absent.",
+    "Not sessions or usage; unreadable stacks remain absent.",
     "irm_integrations": "Age of the default-off configured IRM integration count. "
-                        "Not usage, activity or alert volume; unreadable stacks remain absent.",
+    "Not usage, activity or alert volume; unreadable stacks remain absent.",
     "label_risk": "Age of the daily bounded four-signal label privacy sample. This measures when "
-                  "the input was gathered, not exhaustive backend coverage. Partial and unavailable "
-                  "signal populations and sampling limits are shown in the S3 risk coverage table.",
+    "the input was gathered, not exhaustive backend coverage. Partial and unavailable "
+    "signal populations and sampling limits are shown in the S3 risk coverage table.",
     "dataplane": "Age of the data-plane sweep these figures were computed from - cardinality, Adaptive "
-                 "Metrics recommendations and Fleet Management. Gathered every 6 hours, so this reads "
-                 "up to 6 hours even when everything is healthy. Past the staleness cap the panels "
-                 "that depend on it stop being republished rather than dropping to zero.",
+    "Metrics recommendations and Fleet Management. Gathered every 6 hours, so this reads "
+    "up to 6 hours even when everything is healthy. Past the staleness cap the panels "
+    "that depend on it stop being republished rather than dropping to zero.",
     "stack_detail": "Age of the per-stack identity sweep these figures were computed from - users, "
-                    "logins, plugins and service accounts. Gathered daily, so this reads up to 24 "
-                    "hours when healthy.",
+    "logins, plugins and service accounts. Gathered daily, so this reads up to 24 "
+    "hours when healthy.",
     "access_policies": "Age of the org access-policy list these figures were computed from. Gathered "
-                       "hourly with the inventory, so this should track the inventory age.",
+    "hourly with the inventory, so this should track the inventory age.",
     "assistant": "Age of the per-stack Assistant sweep these figures were computed from - messages, "
-                 "tokens, category x surface and tenant inventory, read from each stack's own Assistant "
-                 "API. Gathered daily, so this reads up to 24 hours when healthy. It does NOT cover the "
-                 "live `grafanacloud-usage` panels on this dashboard, which have no age of ours at all.",
+    "tokens, category x surface and tenant inventory, read from each stack's own Assistant "
+    "API. Gathered daily, so this reads up to 24 hours when healthy. It does NOT cover the "
+    "live `grafanacloud-usage` panels on this dashboard, which have no age of ours at all.",
     "fleet": "Age of the Fleet Management sweep behind the collector and pipeline figures. Gathered HOURLY, because a collector fleet changes by the minute - on ephemeral compute a pod reschedule registers a new collector and marks the old one inactive, so a stale reading here describes a fleet that has already moved on. If this climbs past an hour or two, the collector counts are describing the past.",
     "insights": "Age of the per-stack usage-insights sweep these figures were computed from - dashboard opens, viewers, panel queries and the public-dashboard check, read from each stack's own usage-insights datasource. Gathered daily, so this reads up to 24 hours when healthy. The figures themselves cover a rolling window ending at that sweep, so a 24-hour age means the window closed a day ago.",
     "dashboard_inventory": "Age of the complete per-stack dashboard inventory used to distinguish "
-                           "opened, unopened and unknown dashboards over the 31-day activity window. "
-                           "Gathered daily; read unknown rows as a coverage problem, never as unopened.",
+    "opened, unopened and unknown dashboards over the 31-day activity window. "
+    "Gathered daily; read unknown rows as a coverage problem, never as unopened.",
     "datasource_query_cost": "Age of the per-stack datasource query-cost sweep. It resolves query "
-                             "activity to datasource identity and preserves unavailable stacks as "
-                             "unknown rows, so read the named costs with their coverage state.",
+    "activity to datasource identity and preserves unavailable stacks as "
+    "unknown rows, so read the named costs with their coverage state.",
     "adaptive_traces": "Age of the daily count-only Adaptive Traces config, policy and recommendation "
-                       "inventory. This is not the usage panels' time window or achieved savings.",
+    "inventory. This is not the usage panels' time window or achieved savings.",
     "adaptive_logs": "Age of the Adaptive Logs recommendation sweep, read through each stack's own app-plugin proxy. Gathered daily, so this reads up to 24 hours when healthy. Note that the recommendation VOLUMES on this page are totals over a window the Adaptive Logs API does not name and cannot be asked to change, so this age tells you how current the recommendation SET is, not what period the bytes cover.",
     "public_dashboards": "Age of the per-stack public-dashboard inventory behind the policy counters. "
-                         "The endpoint returns a permission-filtered list, so read this with the "
-                         "measured-stack denominator: a stale or missing sweep must not look like "
-                         "compliance with the zero-public-dashboard policy.",
+    "The endpoint returns a permission-filtered list, so read this with the "
+    "measured-stack denominator: a stale or missing sweep must not look like "
+    "compliance with the zero-public-dashboard policy.",
     "alert_routing": "Age of the per-stack alert-rule and contact-point inventory behind the routing "
-                     "counters. Read it with the input-availability panel and measured-stack denominator: "
-                     "an unavailable or partial sweep must not look like fewer inherited or missing "
-                     "receivers.",
+    "counters. Read it with the input-availability panel and measured-stack denominator: "
+    "an unavailable or partial sweep must not look like fewer inherited or missing "
+    "receivers.",
     "service_accounts": "Age of the per-stack service-account inventory behind the credential counts "
-                        "and named table. Read it with coverage: an unavailable stack is excluded rather "
-                        "than counted as zero accounts.",
+    "and named table. Read it with coverage: an unavailable stack is excluded rather "
+    "than counted as zero accounts.",
     "org_members": "Age of the Grafana.com organisation membership response behind the Admin, Viewer "
-                   "and staff-access counts. This is one org-level population rather than a per-stack "
-                   "sample; if it is unavailable the metrics and named table are withheld, never zeroed.",
+    "and staff-access counts. This is one org-level population rather than a per-stack "
+    "sample; if it is unavailable the metrics and named table are withheld, never zeroed.",
     "signal_inventory": "Age of the explicitly-windowed Mimir, Loki, Tempo and Pyroscope label sweep "
-                        "behind the observed service, technology and cluster registers. Gathered daily; "
-                        "a failed stack contributes no row or per-stack metric rather than a zero.",
+    "behind the observed service, technology and cluster registers. Gathered daily; "
+    "a failed stack contributes no row or per-stack metric rather than a zero.",
     "capability_adoption": "Age of the bounded org-usage sweep behind capability opportunity counts. "
-                           "Rate-shaped signals and their populations share one 24-hour window; the "
-                           "named target view is withheld if this input or signal inventory is stale.",
+    "Rate-shaped signals and their populations share one 24-hour window; the "
+    "named target view is withheld if this input or signal inventory is stale.",
     "synthetic_inventory": "Age of the daily opt-in count-only Synthetic Monitoring inventory. "
-                           "Missing, ambiguous or unreadable stacks are omitted, not zero.",
+    "Missing, ambiguous or unreadable stacks are omitted, not zero.",
     "slo_inventory": "Age of the count-only SLO definition and configured burn-alerting inventory. "
-                     "Gathered daily; unknown source stays unknown and unreadable stacks are omitted.",
+    "Gathered daily; unknown source stays unknown and unreadable stacks are omitted.",
     "loki_config": "Age of the per-stack effective Loki retention and self-serve change-request "
-                   "sweep. Both routes are read independently, so a readable request queue does not "
-                   "stand in for unreadable effective limits, or the reverse. Gathered daily; stale "
-                   "inputs withhold their dependent views rather than publishing zeros.",
+    "sweep. Both routes are read independently, so a readable request queue does not "
+    "stand in for unreadable effective limits, or the reverse. Gathered daily; stale "
+    "inputs withhold their dependent views rather than publishing zeros.",
 }
 
 
@@ -1416,9 +1789,13 @@ BANNER_KEYS = ("_banner", "_coverage", "_freshness")
 # Loki, where the fields that make a finding actionable (worst label name, service-account name) are
 # permitted. Duplicating it here would be a third copy that could disagree with both.
 
-def findings_elements(pillar: str, kinds: Sequence[str],
-                      detail: Sequence[tuple[str, ...]] = (),
-                      ds_uid: str | None = None) -> dict[str, Any]:
+
+def findings_elements(
+    pillar: str,
+    kinds: Sequence[str],
+    detail: Sequence[tuple[str, ...]] = (),
+    ds_uid: str | None = None,
+) -> dict[str, Any]:
     """Findings count, trend, help, and the named rows behind them.
 
     `detail` is `(element_key, panel_title, view_name)` - optionally with a fourth item, the column
@@ -1441,18 +1818,18 @@ def findings_elements(pillar: str, kinds: Sequence[str],
             # differently, and green for either was actively misleading.
             thresholds=[(None, "yellow"), (10, "red")],
             description="Count of matching rows by finding kind, not necessarily distinct stacks. "
-                        "Estate-wide source: no stack dimension, so the Stack selector does not filter "
-                        "these counts. Worst first, from the latest "
-                        "scan of whichever tier can compute it. Amber and red rather than green because "
-                        "every bar here is a defect. A kind that is ABSENT rather than zero means no tier "
-                        "that ran could measure it - blank is not the same as none. The tables below name "
-                        "the stacks behind these counts.",
+            "Estate-wide source: no stack dimension, so the Stack selector does not filter "
+            "these counts. Worst first, from the latest "
+            "scan of whichever tier can compute it. Amber and red rather than green because "
+            "every bar here is a defect. A kind that is ABSENT rather than zero means no tier "
+            "that ran could measure it - blank is not the same as none. The tables below name "
+            "the stacks behind these counts.",
         ),
         "_findings_trend": timeseries_panel(
             "Estate-wide source | Findings over time",
             [(f"sum by (kind) ({selector})", "{{kind}}")],
             description="The durable record. Log retention is shorter than metric retention, so this "
-                        "trend outlives the Loki lines carrying the per-stack detail.",
+            "trend outlives the Loki lines carrying the per-stack detail.",
         ),
         "_findings_help": text_panel(
             "About these findings - and where the rest of the detail is",
@@ -1463,12 +1840,11 @@ def findings_elements(pillar: str, kinds: Sequence[str],
             "label findings count label-name rows, service-account risk counts account rows, and "
             "fast-scrape findings count pipeline rows. Stack-level kinds count matching stack rows. "
             "Detail tables marked Selected stacks narrow only their own rows, not the counts above. "
-            "A source table with no stack dimension remains unfiltered."
-            + POPULATION_HELP + "\n\n"
+            "A source table with no stack dimension remains unfiltered." + POPULATION_HELP + "\n\n"
             "FindingSpec evidence is shown below; static links open the canonical full registers. "
             "These links carry only the selected Stack and time context, never row identities. "
             "The separate capped finding-event record is in Loki: query "
-            "`{job=\"gcinsight\", event=\"finding\", pillar=\"" + pillar + "\"} | json` to get the "
+            '`{job="gcinsight", event="finding", pillar="' + pillar + '"} | json` to get the '
             "stack, the rank, and the fields that make each one actionable - the worst cardinality label, "
             "the service-account name, the admin count.\n\n"
             "Lines are capped at the worst 25 per kind to keep log volume sane. **The count above is the "
@@ -1488,10 +1864,14 @@ def findings_elements(pillar: str, kinds: Sequence[str],
         key, title, view = entry[0], entry[1], entry[2]
         schema = entry[3] if len(entry) > 3 else None
         out[key] = table_panel(
-            title, view, ds_uid, schema=schema,
+            title,
+            view,
+            ds_uid,
+            schema=schema,
             description="The named rows behind the counts above - which stacks, and the figures that "
-                        "decide whether each one matters. Honours the Stack selector, and every column is "
-                        "filterable, so this is where a reader turns a count into a work queue.")
+            "decide whether each one matters. Honours the Stack selector, and every column is "
+            "filterable, so this is where a reader turns a count into a work queue.",
+        )
     qualify_population(out)
     return out
 
@@ -1522,17 +1902,49 @@ class _PopulationExpression:
     and join/filter operands. Scalars contribute none. Never infer scope from a substring alone.
     """
 
-    _token = re.compile(r'\s*("(?:\\.|[^"\\])*"|\[(?:\d+[smhdwy])+(?::(?:\d+[smhdwy])*)?\]|'
-                        r'\d+(?:\.\d+)?|[A-Za-z_][A-Za-z_0-9:]*|=~|!~|!=|==|>=|<=|[{}(),@+*/%^<>!=\-])')
+    _token = re.compile(
+        r'\s*("(?:\\.|[^"\\])*"|\[(?:\d+[smhdwy])+(?::(?:\d+[smhdwy])*)?\]|'
+        r"\d+(?:\.\d+)?|[A-Za-z_][A-Za-z_0-9:]*|=~|!~|!=|==|>=|<=|[{}(),@+*/%^<>!=\-])"
+    )
     _aggregate = {"sum", "count", "max", "min", "avg"}
-    _arity = {"sum": 1, "count": 1, "max": 1, "min": 1, "avg": 1,
-              "topk": 2, "bottomk": 2, "count_values": 2, "clamp_min": 2,
-              "histogram_quantile": 2, "label_replace": 5, "time": 0,
-              "scalar": 1, "timestamp": 1, "avg_over_time": 1, "last_over_time": 1,
-              "max_over_time": 1, "min_over_time": 1, "sum_over_time": 1}
-    _precedence = {"or": 1, "unless": 1, "and": 2, "==": 3, "!=": 3, ">": 3,
-                   "<": 3, ">=": 3, "<=": 3, "+": 4, "-": 4, "*": 5, "/": 5,
-                   "%": 5, "^": 6}
+    _arity = {
+        "sum": 1,
+        "count": 1,
+        "max": 1,
+        "min": 1,
+        "avg": 1,
+        "topk": 2,
+        "bottomk": 2,
+        "count_values": 2,
+        "clamp_min": 2,
+        "histogram_quantile": 2,
+        "label_replace": 5,
+        "time": 0,
+        "scalar": 1,
+        "timestamp": 1,
+        "avg_over_time": 1,
+        "last_over_time": 1,
+        "max_over_time": 1,
+        "min_over_time": 1,
+        "sum_over_time": 1,
+    }
+    _precedence = {
+        "or": 1,
+        "unless": 1,
+        "and": 2,
+        "==": 3,
+        "!=": 3,
+        ">": 3,
+        "<": 3,
+        ">=": 3,
+        "<=": 3,
+        "+": 4,
+        "-": 4,
+        "*": 5,
+        "/": 5,
+        "%": 5,
+        "^": 6,
+    }
 
     def __init__(self, expression: str):
         if not isinstance(expression, str) or not expression.strip() or len(expression) > 16000:
@@ -1590,8 +2002,9 @@ class _PopulationExpression:
             arguments = 0
             if self.peek() != ")":
                 while True:
-                    string_argument = ((token == "count_values" and arguments == 0)
-                                       or (token == "label_replace" and arguments in {1, 2, 3, 4}))
+                    string_argument = (token == "count_values" and arguments == 0) or (
+                        token == "label_replace" and arguments in {1, 2, 3, 4}
+                    )
                     if string_argument:
                         if not self.take().startswith('"'):
                             raise ValueError("unsupported string argument")
@@ -1674,8 +2087,20 @@ def _expression_references(source: dict[str, Any]) -> set[str]:
     elif source.get("type") == "math":
         refs = set(re.findall(r"\$([A-Za-z_][A-Za-z_0-9]*)", expression))
         tree = ast.parse(re.sub(r"\$([A-Za-z_][A-Za-z_0-9]*)", "(0)", expression), mode="eval")
-        allowed = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Add, ast.Sub, ast.Mult, ast.Div,
-                   ast.Mod, ast.Pow, ast.UAdd, ast.USub, ast.Constant)
+        allowed = (
+            ast.Expression,
+            ast.BinOp,
+            ast.UnaryOp,
+            ast.Add,
+            ast.Sub,
+            ast.Mult,
+            ast.Div,
+            ast.Mod,
+            ast.Pow,
+            ast.UAdd,
+            ast.USub,
+            ast.Constant,
+        )
         for node in ast.walk(tree):
             if not isinstance(node, allowed):
                 raise ValueError("unsupported math")
@@ -1732,7 +2157,12 @@ def _query_populations(queries: list[dict[str, Any]]) -> set[str]:
 
 def qualify_population(elements: dict[str, Any]) -> None:
     """Qualify visible outputs only; unknown provenance outranks inferred selection or mixing."""
-    prefixes = ("Selected stacks", "Estate-wide source", "Mixed population scope", "Scope unresolved")
+    prefixes = (
+        "Selected stacks",
+        "Estate-wide source",
+        "Mixed population scope",
+        "Scope unresolved",
+    )
     for element in elements.values():
         spec = element["spec"]
         queries = spec["data"]["spec"]["queries"]
@@ -1746,10 +2176,9 @@ def qualify_population(elements: dict[str, Any]) -> None:
         title = spec["title"]
         for prefix in prefixes:
             if title.startswith(prefix + " | "):
-                title = title[len(prefix) + 3:]
+                title = title[len(prefix) + 3 :]
                 break
         spec["title"] = scope + " | " + title
-
 
 
 def stack_variable(ds_uid: str = PROM_UID) -> dict[str, Any]:
@@ -1765,7 +2194,7 @@ def stack_variable(ds_uid: str = PROM_UID) -> dict[str, Any]:
             "name": "stack",
             "label": "Stack",
             "description": "Retained Mimir labels, not current estate discovery. All selects retained "
-                           "rows; current membership is unknown without reliable inventory evidence.",
+            "rows; current membership is unknown without reliable inventory evidence.",
             # Scalar `current` on a single-select var; a list here has crashed renders.
             "current": {"text": "All", "value": "$__all"},
             "hide": "dontHide",

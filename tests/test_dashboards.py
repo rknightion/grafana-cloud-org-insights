@@ -23,7 +23,10 @@ class LabellingCardinalityLinksTest(unittest.TestCase):
         from bin import dashboards
 
         for prefix in ("gcinsight", "consumer"):
-            with self.subTest(prefix=prefix), mock.patch.object(dashboards, "DASHBOARD_UID_PREFIX", prefix):
+            with (
+                self.subTest(prefix=prefix),
+                mock.patch.object(dashboards, "DASHBOARD_UID_PREFIX", prefix),
+            ):
                 self._assert_links_resolve()
 
     def _assert_links_resolve(self):
@@ -32,16 +35,23 @@ class LabellingCardinalityLinksTest(unittest.TestCase):
         from bin import dashboards
 
         views = Path(__file__).resolve().parent.parent / "testdata" / "views"
-        with (mock.patch.object(build, "VIEWS_DIR", str(views)),
-              mock.patch.object(build, "BUCKET", "synthetic")):
-            assembled = {name: dashboards.assemble(name, "infinity-uid")
-                         for name in ("labelling", "risk", "cost")}
+        with (
+            mock.patch.object(build, "VIEWS_DIR", str(views)),
+            mock.patch.object(build, "BUCKET", "synthetic"),
+        ):
+            assembled = {
+                name: dashboards.assemble(name, "infinity-uid")
+                for name in ("labelling", "risk", "cost")
+            }
             documents = {name: result[1] for name, result in assembled.items()}
         links = documents["labelling"]["spec"]["elements"]["register"]["spec"]["links"]
         self.assertEqual(len(links), 2)
-        for link, name, key, view in zip(links,
-                ("risk", "cost"), ("label_cardinality", "cardinality"),
-                ("risk_label_cardinality", "cost_cardinality_outliers")):
+        for link, name, key, view in zip(
+            links,
+            ("risk", "cost"),
+            ("label_cardinality", "cardinality"),
+            ("risk_label_cardinality", "cost_cardinality_outliers"),
+        ):
             target = documents[name]["spec"]["elements"][key]["spec"]
             url = urlsplit(link["url"])
             self.assertEqual(url.path, f"/d/{dashboards.DASHBOARD_UID_PREFIX}-{name}")
@@ -61,15 +71,27 @@ class CollectorIntegrityTest(unittest.TestCase):
     def test_dispatched_skips_are_placed_and_separated_without_zero_fill(self):
         from bin import dashboards
         from tests.test_dashboard_coverage import consumers, selects
+
         document = dashboards.assemble("estate", "infinity-uid")[1]
         _fields, expressions, tabs = consumers({"estate": document})
         self.assertIn("b_skipped", tabs[("estate", "Scan health")])
-        for tier, reason in (("t1", "paused"), ("t2", "paused"),
-                             ("t2", "unavailable"), ("t3", "paused")):
+        for tier, reason in (
+            ("t1", "paused"),
+            ("t2", "paused"),
+            ("t2", "unavailable"),
+            ("t3", "paused"),
+        ):
             with self.subTest(tier=tier, reason=reason):
-                self.assertTrue(any(panel == "b_skipped" and selects(expr,
-                    "gcinsight_scan_stacks_skipped", {"tier": tier, "reason": reason})
-                    for _tab, panel, expr in expressions), "dispatched skip population omitted")
+                self.assertTrue(
+                    any(
+                        panel == "b_skipped"
+                        and selects(
+                            expr, "gcinsight_scan_stacks_skipped", {"tier": tier, "reason": reason}
+                        )
+                        for _tab, panel, expr in expressions
+                    ),
+                    "dispatched skip population omitted",
+                )
         panel = document["spec"]["elements"]["b_skipped"]["spec"]
         query = panel["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]
         self.assertEqual(query["legendFormat"], "{{tier}} / {{reason}}")
@@ -84,7 +106,10 @@ class CollectorIntegrityTest(unittest.TestCase):
 
     def test_failure_bars_use_endpoint_query_and_matching_tier_evidence(self):
         from bin import dashboards, alerts
-        panel = dashboards.assemble("estate", "infinity-uid")[1]["spec"]["elements"]["b_failed"]["spec"]
+
+        panel = dashboards.assemble("estate", "infinity-uid")[1]["spec"]["elements"]["b_failed"][
+            "spec"
+        ]
         query = panel["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]
         self.assertTrue(query["instant"], "range lastNotNull resurrects a historical healthy zero")
         self.assertFalse(query["range"])
@@ -93,7 +118,9 @@ class CollectorIntegrityTest(unittest.TestCase):
         for tier in ("t1", "t2", "t3"):
             with self.subTest(tier=tier):
                 self.assertIn(f'gcinsight_scan_stacks_failed{{tier="{tier}"}}[24h]', expr)
-                self.assertIn(f'gcinsight_scan_completed_timestamp_seconds{{tier="{tier}"}}[24h]', expr)
+                self.assertIn(
+                    f'gcinsight_scan_completed_timestamp_seconds{{tier="{tier}"}}[24h]', expr
+                )
                 self.assertIn(f'gcinsight_scan_coverage_ratio{{tier="{tier}"}}[24h]) == 1', expr)
                 self.assertIn(f"time() - {alerts.TIERS[tier][1]}", expr)
         self.assertNotIn('tier="t4"', expr)
@@ -102,6 +129,7 @@ class CollectorIntegrityTest(unittest.TestCase):
 
     def test_integrity_trends_have_visible_samples_and_do_not_fill_gaps(self):
         from bin import dashboards
+
         elements = dashboards.assemble("estate", "infinity-uid")[1]["spec"]["elements"]
         for key in ("t_coverage", "t_accounting", "t_carry", "t_inputs", "t_input_avail"):
             panel = elements[key]["spec"]
@@ -122,37 +150,109 @@ class CollectorIntegrityTest(unittest.TestCase):
                     self.assertNotRegex(query["expr"], r"over_time|vector\(0\)")
                 self.assertIn("gap", panel["description"].lower())
         # Non-integrity trends still deliberately connect sparse periodic observations.
-        self.assertTrue(elements["t_stacks"]["spec"]["vizConfig"]["spec"]["fieldConfig"]
-                        ["defaults"]["custom"]["spanNulls"])
+        self.assertTrue(
+            elements["t_stacks"]["spec"]["vizConfig"]["spec"]["fieldConfig"]["defaults"]["custom"][
+                "spanNulls"
+            ]
+        )
 
 
 class DashboardNameAndGenericTextTest(unittest.TestCase):
     """Read the publication artifact, not just the expression constants."""
 
     def test_population_classifier_rejects_mixed_terms_within_one_expression(self):
-        panel = build.stat_panel("Probe", 'sum(gcinsight_stack_active_series{stack=~"$stack"}) / sum(gcinsight_stack_active_series)')
+        panel = build.stat_panel(
+            "Probe",
+            'sum(gcinsight_stack_active_series{stack=~"$stack"}) / sum(gcinsight_stack_active_series)',
+        )
         build.qualify_population({"probe": panel})
         self.assertEqual(panel["spec"]["title"], "Mixed population scope | Probe")
 
     def test_population_classifier_resolves_visible_expression_dependencies(self):
-        selected = build.prom_query('sum(gcinsight_stack_active_series{stack=~"$stack"})', ref_id="A", hidden=True)
-        global_input = build.prom_query('sum(gcinsight_stack_active_series)', ref_id="B", hidden=True)
+        selected = build.prom_query(
+            'sum(gcinsight_stack_active_series{stack=~"$stack"})', ref_id="A", hidden=True
+        )
+        global_input = build.prom_query(
+            "sum(gcinsight_stack_active_series)", ref_id="B", hidden=True
+        )
         cases = {
-            "missing ref with hidden selected": ([selected, build.expression_query({"type": "math", "expression": "$Z"}, "E")], "Scope unresolved"),
-            "expression only missing ref": ([build.expression_query({"type": "math", "expression": "$Z"}, "E")], "Scope unresolved"),
-            "self cycle": ([build.expression_query({"type": "math", "expression": "$Z"}, "Z")], "Scope unresolved"),
-            "missing reduce input": ([selected, build.expression_query({"type": "reduce", "expression": "Z", "reducer": "last"}, "E")], "Scope unresolved"),
-            "cycle": ([selected, build.expression_query({"type": "math", "expression": "$D"}, "C", hidden=True),
-                       build.expression_query({"type": "math", "expression": "$C"}, "D")], "Scope unresolved"),
-            "mixed ratio": ([selected, global_input, build.expression_query({"type": "math", "expression": "$A / $B"}, "E")], "Mixed population scope"),
-            "unused hidden selected": ([selected, build.expression_query({"type": "reduce", "expression": "B", "reducer": "last"}, "D"), global_input], "Estate-wide source"),
-            "unsupported math syntax": ([selected, build.expression_query({"type": "math", "expression": "$A$A"}, "D")], "Scope unresolved"),
-            "bare math reference": ([selected, build.expression_query({"type": "math", "expression": "A + $A"}, "D")], "Scope unresolved"),
-            "unsupported expression type": ([selected, build.expression_query({"type": "mystery", "expression": "$A"}, "D")], "Scope unresolved"),
-            "missing PromQL in dependency": ([build.data_query("prometheus", "prom", {}, "B", hidden=True), selected,
-                                              build.expression_query({"type": "math", "expression": "$A / $B"}, "D")], "Scope unresolved"),
-            "transitive selected": ([selected, build.expression_query({"type": "reduce", "expression": "A", "reducer": "last"}, "C", hidden=True),
-                                    build.expression_query({"type": "math", "expression": "$C * 2"}, "D")], "Selected stacks"),
+            "missing ref with hidden selected": (
+                [selected, build.expression_query({"type": "math", "expression": "$Z"}, "E")],
+                "Scope unresolved",
+            ),
+            "expression only missing ref": (
+                [build.expression_query({"type": "math", "expression": "$Z"}, "E")],
+                "Scope unresolved",
+            ),
+            "self cycle": (
+                [build.expression_query({"type": "math", "expression": "$Z"}, "Z")],
+                "Scope unresolved",
+            ),
+            "missing reduce input": (
+                [
+                    selected,
+                    build.expression_query(
+                        {"type": "reduce", "expression": "Z", "reducer": "last"}, "E"
+                    ),
+                ],
+                "Scope unresolved",
+            ),
+            "cycle": (
+                [
+                    selected,
+                    build.expression_query({"type": "math", "expression": "$D"}, "C", hidden=True),
+                    build.expression_query({"type": "math", "expression": "$C"}, "D"),
+                ],
+                "Scope unresolved",
+            ),
+            "mixed ratio": (
+                [
+                    selected,
+                    global_input,
+                    build.expression_query({"type": "math", "expression": "$A / $B"}, "E"),
+                ],
+                "Mixed population scope",
+            ),
+            "unused hidden selected": (
+                [
+                    selected,
+                    build.expression_query(
+                        {"type": "reduce", "expression": "B", "reducer": "last"}, "D"
+                    ),
+                    global_input,
+                ],
+                "Estate-wide source",
+            ),
+            "unsupported math syntax": (
+                [selected, build.expression_query({"type": "math", "expression": "$A$A"}, "D")],
+                "Scope unresolved",
+            ),
+            "bare math reference": (
+                [selected, build.expression_query({"type": "math", "expression": "A + $A"}, "D")],
+                "Scope unresolved",
+            ),
+            "unsupported expression type": (
+                [selected, build.expression_query({"type": "mystery", "expression": "$A"}, "D")],
+                "Scope unresolved",
+            ),
+            "missing PromQL in dependency": (
+                [
+                    build.data_query("prometheus", "prom", {}, "B", hidden=True),
+                    selected,
+                    build.expression_query({"type": "math", "expression": "$A / $B"}, "D"),
+                ],
+                "Scope unresolved",
+            ),
+            "transitive selected": (
+                [
+                    selected,
+                    build.expression_query(
+                        {"type": "reduce", "expression": "A", "reducer": "last"}, "C", hidden=True
+                    ),
+                    build.expression_query({"type": "math", "expression": "$C * 2"}, "D"),
+                ],
+                "Selected stacks",
+            ),
         }
         for label, (queries, expected) in cases.items():
             with self.subTest(case=label):
@@ -162,10 +262,16 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
                 self.assertEqual(panel["spec"]["title"], expected + " | Probe")
 
     def test_population_classifier_missing_or_unsupported_promql_is_unresolved(self):
-        for expr in (None, "not valid promql", 'sum(gcinsight_stack_active_series{stack =~ "$stack"})',
-                     "gcinsight_stack_active_series gcinsight_stack_billed_users", "sum(",
-                     'sum(gcinsight_stack_active_series{stack=~"$other"})',
-                     'gcinsight_stack_active_series + "bad"', 'unknown_function(gcinsight_stack_active_series)'):
+        for expr in (
+            None,
+            "not valid promql",
+            'sum(gcinsight_stack_active_series{stack =~ "$stack"})',
+            "gcinsight_stack_active_series gcinsight_stack_billed_users",
+            "sum(",
+            'sum(gcinsight_stack_active_series{stack=~"$other"})',
+            'gcinsight_stack_active_series + "bad"',
+            "unknown_function(gcinsight_stack_active_series)",
+        ):
             with self.subTest(expr=expr):
                 panel = build.stat_panel("Probe", "placeholder")
                 source = panel["spec"]["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]
@@ -175,27 +281,53 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
                     source["expr"] = expr
                 build.qualify_population({"probe": panel})
                 # Valid alternative whitespace may be recognised as selected, never as global.
-                expected = ("Selected stacks | Probe", "Scope unresolved | Probe") if expr and "stack =~" in expr else ("Scope unresolved | Probe",)
+                expected = (
+                    ("Selected stacks | Probe", "Scope unresolved | Probe")
+                    if expr and "stack =~" in expr
+                    else ("Scope unresolved | Probe",)
+                )
                 self.assertIn(panel["spec"]["title"], expected)
 
     def test_population_titles_follow_real_selectors_not_table_or_rank_shape(self):
         from bin import dashboards
 
         expected = {
-            "cost": {"n_series": "Selected stacks", "n_ratio": "Estate-wide source",
-                     "n_savings_pct": "Estate-wide source", "b_al_top": "Estate-wide source",
-                     "headroom": "Selected stacks", "summary": "Estate-wide source"},
-            "maturity": {"n_ranked": "Selected stacks", "n_median": "Estate-wide source",
-                         "n_p90": "Estate-wide source", "n_worst": "Estate-wide source",
-                         "board": "Selected stacks", "b_unscored": "Estate-wide source"},
-            "value": {"n_unit": "Estate-wide source", "n_remediable": "Estate-wide source",
-                      "savings": "Estate-wide source", "b_oncall": "Estate-wide source"},
-            "risk": {"n_admin": "Estate-wide source", "risk": "Selected stacks",
-                     "n_coll_inactive_share": "Estate-wide source", "policies": "Estate-wide source"},
+            "cost": {
+                "n_series": "Selected stacks",
+                "n_ratio": "Estate-wide source",
+                "n_savings_pct": "Estate-wide source",
+                "b_al_top": "Estate-wide source",
+                "headroom": "Selected stacks",
+                "summary": "Estate-wide source",
+            },
+            "maturity": {
+                "n_ranked": "Selected stacks",
+                "n_median": "Estate-wide source",
+                "n_p90": "Estate-wide source",
+                "n_worst": "Estate-wide source",
+                "board": "Selected stacks",
+                "b_unscored": "Estate-wide source",
+            },
+            "value": {
+                "n_unit": "Estate-wide source",
+                "n_remediable": "Estate-wide source",
+                "savings": "Estate-wide source",
+                "b_oncall": "Estate-wide source",
+            },
+            "risk": {
+                "n_admin": "Estate-wide source",
+                "risk": "Selected stacks",
+                "n_coll_inactive_share": "Estate-wide source",
+                "policies": "Estate-wide source",
+            },
             "dashboards": {"n_views": "Estate-wide source", "tbl_usage": "Selected stacks"},
-            "coverage": {"n_services": "Selected stacks", "n_hosts": "Estate-wide source",
-                         "n_legacy": "Estate-wide source", "tbl_services": "Selected stacks",
-                         "n_at_reduction": "Estate-wide source"},
+            "coverage": {
+                "n_services": "Selected stacks",
+                "n_hosts": "Estate-wide source",
+                "n_legacy": "Estate-wide source",
+                "tbl_services": "Selected stacks",
+                "n_at_reduction": "Estate-wide source",
+            },
         }
         for name, panels in expected.items():
             elements = dashboards.assemble(name, "infinity-uid")[1]["spec"]["elements"]
@@ -203,10 +335,19 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
                 with self.subTest(dashboard=name, panel=key):
                     self.assertTrue(elements[key]["spec"]["title"].startswith(scope + " | "))
             banner = elements["_banner"]["spec"]["vizConfig"]["spec"]["options"]["content"]
-            for context in ("All", "single", "multiselect", "prefix", "historical", "not current inventory"):
+            for context in (
+                "All",
+                "single",
+                "multiselect",
+                "prefix",
+                "historical",
+                "not current inventory",
+            ):
                 self.assertIn(context, banner)
         maturity = dashboards.assemble("maturity", "infinity-uid")[1]["spec"]["elements"]
-        self.assertNotIn("denominator for every other number", maturity["n_ranked"]["spec"]["description"])
+        self.assertNotIn(
+            "denominator for every other number", maturity["n_ranked"]["spec"]["description"]
+        )
 
     def test_findings_scope_and_kind_units_are_visible_without_stack_dimension(self):
         from bin import dashboards
@@ -218,8 +359,16 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
                 self.assertTrue(spec["title"].startswith("Estate-wide source | "))
                 expr = spec["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]["expr"]
                 self.assertNotIn("$stack", expr)
-            help_text = elements["_findings_help"]["spec"]["vizConfig"]["spec"]["options"]["content"]
-            for text in ("no stack dimension", "matching rows", "label", "service-account", "pipeline"):
+            help_text = elements["_findings_help"]["spec"]["vizConfig"]["spec"]["options"][
+                "content"
+            ]
+            for text in (
+                "no stack dimension",
+                "matching rows",
+                "label",
+                "service-account",
+                "pipeline",
+            ):
                 self.assertIn(text, help_text)
             self.assertNotIn("Count of STACKS", elements["_findings_now"]["spec"]["description"])
 
@@ -231,23 +380,36 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
         self.assertTrue(variable["multi"])
         self.assertTrue(variable["includeAll"])
         self.assertEqual(variable["allValue"], ".*")
-        query = spec["elements"]["board"]["spec"]["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]
+        query = spec["elements"]["board"]["spec"]["data"]["spec"]["queries"][0]["spec"]["query"][
+            "spec"
+        ]
         self.assertEqual(query["filterExpression"], 'Stack =~ "^(${stack:regex})$"')
         # Substitute the published regex contract locally, not a browser or Infinity execution claim.
-        for selection, expected in ((".*", ["obs-hub", "obs-hub-dev", "other"]),
-                                    ("obs-hub", ["obs-hub"]),
-                                    ("(obs-hub|other)", ["obs-hub", "other"])):
+        for selection, expected in (
+            (".*", ["obs-hub", "obs-hub-dev", "other"]),
+            ("obs-hub", ["obs-hub"]),
+            ("(obs-hub|other)", ["obs-hub", "other"]),
+        ):
             pattern = query["filterExpression"].split('"')[1].replace("${stack:regex}", selection)
-            self.assertEqual([s for s in ("obs-hub", "obs-hub-dev", "other") if re.search(pattern, s)], expected)
-        ranked = spec["elements"]["n_ranked"]["spec"]["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]
-        self.assertEqual(ranked["expr"], f'count(gcinsight_maturity_score{{stack=~"$stack",version="{RUBRIC_VERSION}"}})')
+            self.assertEqual(
+                [s for s in ("obs-hub", "obs-hub-dev", "other") if re.search(pattern, s)], expected
+            )
+        ranked = spec["elements"]["n_ranked"]["spec"]["data"]["spec"]["queries"][0]["spec"][
+            "query"
+        ]["spec"]
+        self.assertEqual(
+            ranked["expr"],
+            f'count(gcinsight_maturity_score{{stack=~"$stack",version="{RUBRIC_VERSION}"}})',
+        )
         self.assertIn("Selected stacks", spec["elements"]["board"]["spec"]["title"])
 
     def test_assembled_interpretation_respects_producer_windows_and_unknown_absence(self):
         from bin import dashboards
 
-        artifacts = {name: dashboards.assemble(name, "infinity-uid")[1]["spec"]
-                     for name in ("operations", "coverage", "value", "usage", "risk", "ai")}
+        artifacts = {
+            name: dashboards.assemble(name, "infinity-uid")[1]["spec"]
+            for name in ("operations", "coverage", "value", "usage", "risk", "ai")
+        }
         for name, keys in {
             "operations": ("n_engagement", "b_teamengage", "t_engagement"),
             "coverage": ("n_value_engagement",),
@@ -258,8 +420,12 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
                         # The duplicate is a canonical Operations link, not a second withheld-share panel.
                         self.assertNotIn(key, artifacts[name]["elements"])
                         panel = artifacts["operations"]["elements"]["n_engagement"]["spec"]
-                        links = artifacts[name]["elements"]["_canonical_operations_outcome"]["spec"]["links"]
-                        self.assertTrue(any(f"viewPanel={panel['id']}" in link["url"] for link in links))
+                        links = artifacts[name]["elements"]["_canonical_operations_outcome"][
+                            "spec"
+                        ]["links"]
+                        self.assertTrue(
+                            any(f"viewPanel={panel['id']}" in link["url"] for link in links)
+                        )
                     else:
                         panel = artifacts[name]["elements"][key]["spec"]
                     self.assertIn("withheld", panel["title"].lower())
@@ -272,20 +438,38 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
             panel = ops[key]["spec"]
             with self.subTest(panel=key):
                 self.assertIn("gauge", panel["title"].lower())
-                self.assertNotRegex(panel["description"].lower(), r"lifetime|only ever rise|cumulative counter")
-        for key in ("n_mtta", "n_mttr", "n_mtta_mean", "n_tail", "n_tail_share",
-                    "b_ackdist", "t_response", "b_teamtail", "n_engaged"):
+                self.assertNotRegex(
+                    panel["description"].lower(), r"lifetime|only ever rise|cumulative counter"
+                )
+        for key in (
+            "n_mtta",
+            "n_mttr",
+            "n_mtta_mean",
+            "n_tail",
+            "n_tail_share",
+            "b_ackdist",
+            "t_response",
+            "b_teamtail",
+            "n_engaged",
+        ):
             with self.subTest(panel=key):
                 self.assertIn("7d", ops[key]["spec"]["title"])
                 self.assertIn("seven days", ops[key]["spec"]["description"])
-        for name, key in (("usage", "b_profiles"), ("value", "b_sm_active"),
-                          ("ai", "tbl_ai_stack_messages")):
+        for name, key in (
+            ("usage", "b_profiles"),
+            ("value", "b_sm_active"),
+            ("ai", "tbl_ai_stack_messages"),
+        ):
             panel = artifacts[name]["elements"][key]["spec"]
             with self.subTest(dashboard=name, panel=key):
                 self.assertIn("unknown", panel["description"].lower())
-                self.assertNotRegex(panel["description"].lower(),
-                                    r"measured absence|ran no billable checks|was not collected")
-        self.assertIn("configured", artifacts["usage"]["elements"]["n_types"]["spec"]["title"].lower())
+                self.assertNotRegex(
+                    panel["description"].lower(),
+                    r"measured absence|ran no billable checks|was not collected",
+                )
+        self.assertIn(
+            "configured", artifacts["usage"]["elements"]["n_types"]["spec"]["title"].lower()
+        )
         for key in ("n_deadrules", "b_deadrules"):
             text = artifacts["risk"]["elements"][key]["spec"]["description"].lower()
             self.assertIn("review", text)
@@ -293,17 +477,27 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
 
     def test_coverage_observation_populations_and_call_list_disclaim_human_adoption(self):
         from bin import dashboards
+
         _, artifact = dashboards.assemble("coverage", "infinity-uid")
         elements = artifact["spec"]["elements"]
-        for key, view in (("tbl_adoption", "coverage_capability_adoption"),
-                          ("tbl_adoption_targets", "coverage_capability_opportunities")):
+        for key, view in (
+            ("tbl_adoption", "coverage_capability_adoption"),
+            ("tbl_adoption_targets", "coverage_capability_opportunities"),
+        ):
             spec = elements[key]["spec"]
             query = spec["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]
             self.assertTrue(query["url"].endswith(view + ".json"))
             self.assertEqual(query["root_selector"], "rows")
             self.assertEqual(query["parser"], "backend")
-            for text in ("Synthetic Monitoring", "Kubernetes", "Knowledge Graph", "PDC",
-                         "non-paused live stacks", "missing series", "not human adoption"):
+            for text in (
+                "Synthetic Monitoring",
+                "Kubernetes",
+                "Knowledge Graph",
+                "PDC",
+                "non-paused live stacks",
+                "missing series",
+                "not human adoption",
+            ):
                 self.assertIn(text, spec["description"])
         self.assertIn("alert-group gauge", elements["tbl_adoption"]["spec"]["description"])
 
@@ -312,15 +506,19 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
 
         _, artifact = dashboards.assemble("usage", "infinity-uid")
         panel = artifact["spec"]["elements"]["b_app_hosts"]["spec"]
-        expressions = [q["spec"]["query"]["spec"]["expr"]
-                       for q in panel["data"]["spec"]["queries"]]
-        self.assertEqual(expressions, [
-            "sum(grafanacloud_instance_app_o11y_host_count)",
-            "sum(grafanacloud_instance_app_o11y_host_v2_count)",
-            "sum(grafanacloud_instance_app_o11y_host_v3_count)",
-        ])
-        for old in ("grafanacloud_instance_app_o11y_host_count_v2",
-                    "grafanacloud_instance_app_o11y_host_count_v3"):
+        expressions = [q["spec"]["query"]["spec"]["expr"] for q in panel["data"]["spec"]["queries"]]
+        self.assertEqual(
+            expressions,
+            [
+                "sum(grafanacloud_instance_app_o11y_host_count)",
+                "sum(grafanacloud_instance_app_o11y_host_v2_count)",
+                "sum(grafanacloud_instance_app_o11y_host_v3_count)",
+            ],
+        )
+        for old in (
+            "grafanacloud_instance_app_o11y_host_count_v2",
+            "grafanacloud_instance_app_o11y_host_count_v3",
+        ):
             self.assertNotIn(old, " ".join(expressions))
 
     # Explicit witnessed names, not derived from the implementation's panel registry.
@@ -357,7 +555,9 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
                 self.assertTrue(query["spec"]["range"])
                 self.assertFalse(query["spec"]["instant"])
                 self.assertTrue(expr.startswith(f'({metric}{{stack_id!=""}}) * on(stack_id)'))
-                self.assertNotRegex(expr, r"sum\s*(?:by|\()|\*\s*100|/\s*100|or\s+vector|rate\(|increase\(")
+                self.assertNotRegex(
+                    expr, r"sum\s*(?:by|\()|\*\s*100|/\s*100|or\s+vector|rate\(|increase\("
+                )
                 self.assertIn("group_left(slug)", expr)
                 self.assertIn("count by(stack_id)", expr)
                 self.assertEqual(query["spec"]["legendFormat"], "__auto")
@@ -368,11 +568,20 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
                 self.assertNotIn("thresholds", fields["defaults"])
                 self.assertNotIn("mappings", fields["defaults"])
                 self.assertEqual(fields["overrides"], [])
-                for text in (metric, "Units: unverified", "Producer window: unverified",
-                             "absence", "not health", "not summed", "Stack selector does not filter"):
+                for text in (
+                    metric,
+                    "Units: unverified",
+                    "Producer window: unverified",
+                    "absence",
+                    "not health",
+                    "not summed",
+                    "Stack selector does not filter",
+                ):
                     self.assertIn(text, spec["description"])
-        self.assertIn("Backend health", [t["spec"]["title"]
-                                       for t in artifact["spec"]["layout"]["spec"]["tabs"]])
+        self.assertIn(
+            "Backend health",
+            [t["spec"]["title"] for t in artifact["spec"]["layout"]["spec"]["tabs"]],
+        )
 
     def test_export_freshness_is_sample_age_not_inferred_sync_age(self):
         from bin import dashboards
@@ -380,7 +589,10 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
         _, artifact = dashboards.assemble("operations", "infinity-uid")
         panel = artifact["spec"]["elements"]["health_export_sample_age"]["spec"]
         expr = panel["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]["expr"]
-        self.assertIn('time() - timestamp(grafanacloud_logs_instance_cloud_logs_export_status{stack_id!=""})', expr)
+        self.assertIn(
+            'time() - timestamp(grafanacloud_logs_instance_cloud_logs_export_status{stack_id!=""})',
+            expr,
+        )
         self.assertEqual(panel["vizConfig"]["spec"]["fieldConfig"]["defaults"]["unit"], "s")
         self.assertTrue(panel["vizConfig"]["spec"]["options"]["legend"]["showLegend"])
         for text in ("Units: verified", "PromQL", "not file sync freshness", "not health"):
@@ -396,23 +608,35 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
 
         _, artifact = dashboards.assemble("operations", "infinity-uid")
         panels = artifact["spec"]["elements"]
-        for key, succeeded in (("health_export_observed_24h", False),
-                               ("health_export_succeeded_24h", True)):
+        for key, succeeded in (
+            ("health_export_observed_24h", False),
+            ("health_export_succeeded_24h", True),
+        ):
             spec = panels[key]["spec"]
             query = spec["data"]["spec"]["queries"][0]["spec"]["query"]
             expr = query["spec"]["expr"]
-            self.assertIn("count_over_time(grafanacloud_logs_instance_cloud_logs_export_status", expr)
+            self.assertIn(
+                "count_over_time(grafanacloud_logs_instance_cloud_logs_export_status", expr
+            )
             self.assertIn("[24h]", expr)
             self.assertEqual('status="succeeded"' in expr, succeeded)
-            self.assertIn('count by(stack_id)', expr)
-            self.assertNotIn('or vector', expr)
-            self.assertNotIn('sum(', expr)
+            self.assertIn("count by(stack_id)", expr)
+            self.assertNotIn("or vector", expr)
+            self.assertNotIn("sum(", expr)
             self.assertTrue(query["spec"]["instant"])
             self.assertIn("not export jobs", spec["description"])
             self.assertIn("unavailable", spec["description"])
-        for key, exact in (("health_grafana_evaluations", "grafanacloud_grafana_instance_alerting_rule_evaluations_total:rate5m"),
-                           ("health_grafana_failures", "grafanacloud_grafana_instance_alerting_rule_evaluation_failures_total:rate5m"),
-                           ("health_grafana_groups", "grafanacloud_grafana_instance_alerting_rule_group_rules")):
+        for key, exact in (
+            (
+                "health_grafana_evaluations",
+                "grafanacloud_grafana_instance_alerting_rule_evaluations_total:rate5m",
+            ),
+            (
+                "health_grafana_failures",
+                "grafanacloud_grafana_instance_alerting_rule_evaluation_failures_total:rate5m",
+            ),
+            ("health_grafana_groups", "grafanacloud_grafana_instance_alerting_rule_group_rules"),
+        ):
             spec = panels[key]["spec"]
             expr = spec["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]["expr"]
             self.assertIn(exact, expr)
@@ -422,17 +646,24 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
     def test_raw_usage_join_refuses_ambiguous_or_nonunit_info(self):
         expr = build.usage_observation_by_slug('source{stack_id!=""}')
         self.assertTrue(expr.startswith('(source{stack_id!=""}) * on(stack_id) group_left(slug)'))
-        self.assertIn('max by(stack_id, slug) (grafanacloud_grafana_instance_info{stack_id!="",slug!=""} == 1)', expr)
-        self.assertIn('(count by(stack_id) (grafanacloud_grafana_instance_info{stack_id!=""}) == 1)', expr)
+        self.assertIn(
+            'max by(stack_id, slug) (grafanacloud_grafana_instance_info{stack_id!="",slug!=""} == 1)',
+            expr,
+        )
+        self.assertIn(
+            '(count by(stack_id) (grafanacloud_grafana_instance_info{stack_id!=""}) == 1)', expr
+        )
 
     def test_assembled_dashboard_text_has_no_deployment_contract_claims(self):
         from bin import dashboards
 
-        forbidden = (r"\b20\d{2}-\d{2}-\d{2}\b|\$3M|36-month|whole 36-month|"
-                     r"forecast to 0\.3%|millions of series of|11\.4M active|"
-                     r"invents a 26-stack outage|estate-wide maximum is under 20|"
-                     r"Every tier currently sits|MAJORITY of messages|"
-                     r"this (?:spend-commit )?contract reports no bundled allowance")
+        forbidden = (
+            r"\b20\d{2}-\d{2}-\d{2}\b|\$3M|36-month|whole 36-month|"
+            r"forecast to 0\.3%|millions of series of|11\.4M active|"
+            r"invents a 26-stack outage|estate-wide maximum is under 20|"
+            r"Every tier currently sits|MAJORITY of messages|"
+            r"this (?:spend-commit )?contract reports no bundled allowance"
+        )
         for name in dashboards.BUILDERS:
             _, artifact = dashboards.assemble(name, "infinity-uid")
             texts = [artifact["spec"]["description"]]
@@ -448,15 +679,20 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
 
         _, artifact = dashboards.assemble("commercial", "infinity-uid")
         for key, metrics in {
-            "n_term_elapsed": ("grafanacloud_org_contract_start_date",
-                               "grafanacloud_org_contract_end_date"),
+            "n_term_elapsed": (
+                "grafanacloud_org_contract_start_date",
+                "grafanacloud_org_contract_end_date",
+            ),
             "n_months_contract": ("grafanacloud_org_contract_end_date",),
-            "t_burn": ("grafanacloud_org_contract_start_date",
-                       "grafanacloud_org_contract_end_date"),
+            "t_burn": (
+                "grafanacloud_org_contract_start_date",
+                "grafanacloud_org_contract_end_date",
+            ),
         }.items():
             panel = artifact["spec"]["elements"][key]["spec"]
-            expressions = " ".join(q["spec"]["query"]["spec"]["expr"]
-                                   for q in panel["data"]["spec"]["queries"])
+            expressions = " ".join(
+                q["spec"]["query"]["spec"]["expr"] for q in panel["data"]["spec"]["queries"]
+            )
             for metric in metrics:
                 with self.subTest(panel=key, metric=metric):
                     self.assertIn(metric, expressions)
@@ -471,15 +707,23 @@ class DashboardNameAndGenericTextTest(unittest.TestCase):
         from bin import dashboards
 
         source = pathlib.Path(dashboards.__file__).read_text()
-        comments = [token.string for token in tokenize.generate_tokens(io.StringIO(source).readline)
-                    if token.type == tokenize.COMMENT]
-        docstrings = [ast.get_docstring(node) or "" for node in ast.walk(ast.parse(source))
-                      if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef))]
-        self.assertNotRegex(" ".join(comments + docstrings),
-                            r"\b20\d{2}-\d{2}-\d{2}\b|36\.55|36\.64|11\.95M|"
-                            r"58,235\.43|76,521\.76|18,286\.33|11,242\.33|5,180\.75|"
-                            r"14,677,233|8,610,789|11,692|8,700|1,069|11,549|"
-                            r"75\.9%|11\.8%|6\.65%|11\.73%|4,458|2,439|3\.9x")
+        comments = [
+            token.string
+            for token in tokenize.generate_tokens(io.StringIO(source).readline)
+            if token.type == tokenize.COMMENT
+        ]
+        docstrings = [
+            ast.get_docstring(node) or ""
+            for node in ast.walk(ast.parse(source))
+            if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef))
+        ]
+        self.assertNotRegex(
+            " ".join(comments + docstrings),
+            r"\b20\d{2}-\d{2}-\d{2}\b|36\.55|36\.64|11\.95M|"
+            r"58,235\.43|76,521\.76|18,286\.33|11,242\.33|5,180\.75|"
+            r"14,677,233|8,610,789|11,692|8,700|1,069|11,549|"
+            r"75\.9%|11\.8%|6\.65%|11\.73%|4,458|2,439|3\.9x",
+        )
 
 
 class CostContextPublicationTest(unittest.TestCase):
@@ -487,12 +731,14 @@ class CostContextPublicationTest(unittest.TestCase):
 
     def artifact(self, card=None):
         from bin import dashboards
+
         return dashboards.assemble("cost", "infinity-uid", rate_card=card)[1]["spec"]
 
     @staticmethod
     def expressions(panel):
-        return [q["spec"]["query"]["spec"]["expr"]
-                for q in panel["spec"]["data"]["spec"]["queries"]]
+        return [
+            q["spec"]["query"]["spec"]["expr"] for q in panel["spec"]["data"]["spec"]["queries"]
+        ]
 
     def test_raw_vendor_quantities_keep_dimensions_and_unknown_semantics(self):
         spec = self.artifact()
@@ -508,8 +754,9 @@ class CostContextPublicationTest(unittest.TestCase):
             self.assertEqual(self.expressions(panel), [metric])
             self.assertIn(metric, panel["spec"]["description"])
             self.assertIn("unit and window unverified", panel["spec"]["description"])
-            self.assertEqual(panel["spec"]["vizConfig"]["spec"]["fieldConfig"]
-                             ["defaults"]["unit"], "short")
+            self.assertEqual(
+                panel["spec"]["vizConfig"]["spec"]["fieldConfig"]["defaults"]["unit"], "short"
+            )
         context = {k: v for k, v in spec["elements"].items() if k.startswith("context_")}
         self.assertTrue(context)
         for key, panel in context.items():
@@ -518,8 +765,12 @@ class CostContextPublicationTest(unittest.TestCase):
             self.assertNotIn("gcinsight_", " ".join(self.expressions(panel)))
             self.assertNotIn("$stack", " ".join(self.expressions(panel)))
         titles = [tab["spec"]["title"] for tab in spec["layout"]["spec"]["tabs"]]
-        for title in ("Vendor attribution", "Included allowance context", "DPM reconciliation",
-                      "Seat context"):
+        for title in (
+            "Vendor attribution",
+            "Included allowance context",
+            "DPM reconciliation",
+            "Seat context",
+        ):
             self.assertIn(title, titles)
 
     def test_allowance_zero_is_unfiltered_and_not_a_quota_ratio(self):
@@ -530,17 +781,24 @@ class CostContextPublicationTest(unittest.TestCase):
             ("context_allow_grafana", "grafana_billable_users", "grafana_included_users"),
         ):
             panel = spec["elements"][key]
-            self.assertEqual(self.expressions(panel), [f"grafanacloud_org_{usage}", f"grafanacloud_org_{included}"])
+            self.assertEqual(
+                self.expressions(panel),
+                [f"grafanacloud_org_{usage}", f"grafanacloud_org_{included}"],
+            )
             self.assertIn("Zero included is valid", panel["spec"]["description"])
             self.assertIn("not quota headroom", panel["spec"]["description"])
 
     def test_dpm_model_is_separate_and_absence_does_not_fall_back_to_vendor(self):
         from collector import ratecard
+
         def card_for(basis):
             return ratecard.loads(
                 "dimension,rate,per,unit,included,currency,period,billing_basis,included_dpm\n"
                 f"metrics_series,7,1000,series,0,GBP,month,{basis},"
-                + ("4" if basis == "dpm_aware" else "") + "\n")
+                + ("4" if basis == "dpm_aware" else "")
+                + "\n"
+            )
+
         for card in (None, card_for("base_rate_only")):
             spec = self.artifact(card)
             absent = spec["elements"]["context_model_unavailable"]["spec"]
@@ -556,12 +814,17 @@ class CostContextPublicationTest(unittest.TestCase):
         self.assertIn("sum by(stack_id)", expr)
         self.assertNotIn("billable_usage", expr)
         self.assertNotIn("org_metrics", expr)
-        row = next(row for tab in spec["layout"]["spec"]["tabs"]
-                   if tab["spec"]["title"] == "DPM reconciliation"
-                   for row in tab["spec"]["layout"]["spec"]["rows"]
-                   if row["spec"]["title"] == "Model and vendor: separate populations and windows")
-        self.assertEqual(_placed_names(row), ["context_model_usage", "context_vendor_stack",
-                                              "context_vendor_org"])
+        row = next(
+            row
+            for tab in spec["layout"]["spec"]["tabs"]
+            if tab["spec"]["title"] == "DPM reconciliation"
+            for row in tab["spec"]["layout"]["spec"]["rows"]
+            if row["spec"]["title"] == "Model and vendor: separate populations and windows"
+        )
+        self.assertEqual(
+            _placed_names(row),
+            ["context_model_usage", "context_vendor_stack", "context_vendor_org"],
+        )
 
     def test_seats_never_invent_a_matched_cohort_or_plugin_active_count(self):
         spec = self.artifact()
@@ -584,20 +847,29 @@ class LibraryPanelPublicationTest(unittest.TestCase):
     def test_optional_usage_table_schema_freshness_and_errors(self):
         from bin import dashboards
         from collector.pillars import library_panels
+
         original = build.read_view
         _, assembled = dashboards.assemble("usage", "infinity-uid")
         panel = assembled["spec"]["elements"]["library_panels_inventory"]["spec"]
         query = panel["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]
         self.assertEqual(query["root_selector"], "rows")
         self.assertEqual(query["parser"], "backend")
-        self.assertEqual([(c["selector"], c["type"]) for c in query["columns"]], list(library_panels.SCHEMA))
+        self.assertEqual(
+            [(c["selector"], c["type"]) for c in query["columns"]], list(library_panels.SCHEMA)
+        )
         self.assertIn("_age_library_panels_inventory", assembled["spec"]["elements"])
         self.assertIn("not usage", panel["description"])
-        for error in (FileNotFoundError("absent"), PermissionError("denied"), ValueError("malformed")):
+        for error in (
+            FileNotFoundError("absent"),
+            PermissionError("denied"),
+            ValueError("malformed"),
+        ):
+
             def read(name):
                 if name == "library_panels_inventory":
                     raise error
                 return original(name)
+
             with mock.patch.object(build, "read_view", side_effect=read):
                 if isinstance(error, FileNotFoundError):
                     _, without = dashboards.assemble("usage", "infinity-uid")
@@ -622,9 +894,16 @@ class DashboardCliRateCardTest(unittest.TestCase):
                 mock.patch.object(dashboards, "assemble", return_value=("uid", {})),
                 mock.patch.object(scan, "load_ratecard") as load_ratecard,
                 mock.patch.dict("os.environ", {}, clear=True),
-                mock.patch("sys.argv", [
-                    "dashboards.py", "--out", output, "--ds-uid", "prom",
-                ]),
+                mock.patch(
+                    "sys.argv",
+                    [
+                        "dashboards.py",
+                        "--out",
+                        output,
+                        "--ds-uid",
+                        "prom",
+                    ],
+                ),
             ):
                 self.assertEqual(dashboards.main(), 0)
 
@@ -643,7 +922,8 @@ class DashboardCliRateCardTest(unittest.TestCase):
             mock.patch.object(dashboards, "resolve_ds_uid", return_value="prom"),
             mock.patch.object(dashboards, "resolve_folder_uid", return_value="folder"),
             mock.patch.object(
-                scan, "load_ratecard",
+                scan,
+                "load_ratecard",
                 side_effect=dashboards.ratecard_model.InvalidRateCard("bad card"),
             ),
             mock.patch.object(dashboards, "publish") as publish,
@@ -673,8 +953,7 @@ class LayoutCompletenessTest(unittest.TestCase):
 
     def test_the_dashboard_builder_runs_the_assertion(self):
         with self.assertRaises(build.OrphanedElement):
-            build.dashboard("t", "d", {"a": {}, "unused": {}},
-                            [build.tab("Tab", ["a"])])
+            build.dashboard("t", "d", {"a": {}, "unused": {}}, [build.tab("Tab", ["a"])])
 
 
 class ColumnGenerationTest(unittest.TestCase):
@@ -705,8 +984,12 @@ class ColumnGenerationTest(unittest.TestCase):
     @mock.patch.object(build, "BUCKET", "test-bucket")
     def test_treemap_accepts_an_explicit_empty_view_schema(self, _read_view):
         panel = build.treemap_panel(
-            "Cardinality", "empty", "infinity",
-            text_field="Stack", size_field="Values", color_by_field="Worst",
+            "Cardinality",
+            "empty",
+            "infinity",
+            text_field="Stack",
+            size_field="Values",
+            color_by_field="Worst",
             schema=((" Stack", "string"), ("Values", "number"), ("Worst", "number")),
         )
 
@@ -716,20 +999,34 @@ class ColumnGenerationTest(unittest.TestCase):
             [" Stack", "Values", "Worst"],
         )
 
-    @mock.patch.object(build, "read_view", return_value={"rows": [{" Stack": "a", "Pipeline": "p"}]})
+    @mock.patch.object(
+        build, "read_view", return_value={"rows": [{" Stack": "a", "Pipeline": "p"}]}
+    )
     @mock.patch.object(build, "BUCKET", "test-bucket")
     def test_a_declared_column_the_live_view_predates_still_builds(self, _read_view):
         """An upgrade publishes dashboards before the next scan writes the pillar's new column."""
         schema = ((" Stack", "string"), ("Pipeline", "string"), ("Imported modules", "number"))
-        panel = build.table_panel("Scrape intervals", "v", "infinity", schema=schema,
-                                  columns=["Stack", "Pipeline", "Imported modules"])
+        panel = build.table_panel(
+            "Scrape intervals",
+            "v",
+            "infinity",
+            schema=schema,
+            columns=["Stack", "Pipeline", "Imported modules"],
+        )
         query = panel["spec"]["data"]["spec"]["queries"][0]
         columns = query["spec"]["query"]["spec"]["columns"]
-        self.assertEqual([c["selector"] for c in columns], [" Stack", "Pipeline", "Imported modules"])
+        self.assertEqual(
+            [c["selector"] for c in columns], [" Stack", "Pipeline", "Imported modules"]
+        )
         self.assertEqual(columns[-1]["type"], "number")
         with self.assertRaisesRegex(ValueError, "not in the view"):
-            build.table_panel("Scrape intervals", "v", "infinity", schema=schema,
-                              columns=["Stack", "Never declared"])
+            build.table_panel(
+                "Scrape intervals",
+                "v",
+                "infinity",
+                schema=schema,
+                columns=["Stack", "Never declared"],
+            )
 
     def test_the_leading_space_is_stripped_from_the_display_text(self):
         """The space forces order in Infinity's alphabetising parser; it must not reach the header."""
@@ -738,10 +1035,12 @@ class ColumnGenerationTest(unittest.TestCase):
         self.assertEqual(cols[0]["text"], "Stack")
 
     def test_types_are_inferred(self):
-        view = {"rows": [
-            {"n": 1, "f": 1.5, "b": True, "s": "x"},
-            {"n": 2, "f": 2.5, "b": False, "s": "y"},
-        ]}
+        view = {
+            "rows": [
+                {"n": 1, "f": 1.5, "b": True, "s": "x"},
+                {"n": 2, "f": 2.5, "b": False, "s": "y"},
+            ]
+        }
         types = {c["selector"]: c["type"] for c in build.columns_for(view)}
         self.assertEqual(types, {"n": "number", "f": "number", "b": "boolean", "s": "string"})
 
@@ -823,8 +1122,7 @@ class NoInstantQueriesTest(unittest.TestCase):
         """Range topk returns the union of members seen at every step, so exact-K needs a display cap."""
         panel = build.barchart_panel("x", "topk(15, up)", limit=15)
         transforms = panel["spec"]["data"]["spec"]["transformations"]
-        self.assertEqual([item["spec"]["id"] for item in transforms],
-                         ["reduce", "sortBy", "limit"])
+        self.assertEqual([item["spec"]["id"] for item in transforms], ["reduce", "sortBy", "limit"])
         self.assertEqual(transforms[2]["spec"]["options"], {"limitField": 15})
 
     def test_timeseries_panels_are_range_queries(self):
@@ -834,13 +1132,18 @@ class NoInstantQueriesTest(unittest.TestCase):
         self.assertFalse(spec["instant"])
 
     def test_no_builder_produces_an_instant_query_by_default(self):
-        panels = [build.stat_panel("s", "up"), build.barchart_panel("b", "up"),
-                  build.timeseries_panel("t", [("up", "a")]),
-                  build.prometheus_table_panel("p", "topk(100, up)")]
+        panels = [
+            build.stat_panel("s", "up"),
+            build.barchart_panel("b", "up"),
+            build.timeseries_panel("t", [("up", "a")]),
+            build.prometheus_table_panel("p", "topk(100, up)"),
+        ]
         for panel in panels:
             for pq in panel["spec"]["data"]["spec"]["queries"]:
-                self.assertFalse(pq["spec"]["query"]["spec"]["instant"],
-                                 f"{panel['spec']['title']} uses an instant query")
+                self.assertFalse(
+                    pq["spec"]["query"]["spec"]["instant"],
+                    f"{panel['spec']['title']} uses an instant query",
+                )
 
     def test_multiple_expressions_get_distinct_ref_ids(self):
         panel = build.timeseries_panel("x", [("a", "1"), ("b", "2"), ("c", "3")])
@@ -849,7 +1152,8 @@ class NoInstantQueriesTest(unittest.TestCase):
 
     def test_cross_datasource_ratio_reduces_each_range_before_math(self):
         panel = build.cross_source_ratio_stat_panel(
-            "unit value", ("sum(spend)", build.USAGE_UID),
+            "unit value",
+            ("sum(spend)", build.USAGE_UID),
             ("sum(gcinsight_assets)", build.PROM_UID),
         )
         queries = panel["spec"]["data"]["spec"]["queries"]
@@ -868,13 +1172,19 @@ class NoInstantQueriesTest(unittest.TestCase):
 
     def test_prometheus_table_reduces_sorts_and_renames_the_display_columns(self):
         panel = build.prometheus_table_panel(
-            "Top 100", "topk(100, up)", legend="{{slug}}",
-            label_column="Stack", value_column="Tokens", unit="short")
+            "Top 100",
+            "topk(100, up)",
+            legend="{{slug}}",
+            label_column="Stack",
+            value_column="Tokens",
+            unit="short",
+        )
         transforms = panel["spec"]["data"]["spec"]["transformations"]
-        self.assertEqual([t["spec"]["id"] for t in transforms],
-                         ["reduce", "sortBy", "organize"])
-        self.assertEqual(transforms[1]["spec"]["options"]["sort"],
-                         [{"field": build.REDUCED_VALUE_FIELD, "desc": True}])
+        self.assertEqual([t["spec"]["id"] for t in transforms], ["reduce", "sortBy", "organize"])
+        self.assertEqual(
+            transforms[1]["spec"]["options"]["sort"],
+            [{"field": build.REDUCED_VALUE_FIELD, "desc": True}],
+        )
         rename = transforms[2]["spec"]["options"]["renameByName"]
         self.assertEqual(rename, {"Field": "Stack", build.REDUCED_VALUE_FIELD: "Tokens"})
         self.assertEqual(panel["spec"]["vizConfig"]["group"], "table")
@@ -890,8 +1200,12 @@ class PanelShapeTest(unittest.TestCase):
 
     def test_query_sets_parser_root_selector_and_columns(self):
         q = {
-            "parser": "backend", "root_selector": "rows", "columns": self.cols,
-            "format": "table", "type": "json", "source": "url",
+            "parser": "backend",
+            "root_selector": "rows",
+            "columns": self.cols,
+            "format": "table",
+            "type": "json",
+            "source": "url",
         }
         self.assertEqual(q["parser"], "backend")
         self.assertEqual(q["root_selector"], "rows")
@@ -909,8 +1223,9 @@ class PanelShapeTest(unittest.TestCase):
         self.assertEqual(layout["kind"], "AutoGridLayout")
 
     def test_tabs_layout_is_used_not_a_flat_grid(self):
-        dash = build.dashboard("t", "d", {"a": build.text_panel("x", "y")},
-                               [build.tab("One", ["a"])])
+        dash = build.dashboard(
+            "t", "d", {"a": build.text_panel("x", "y")}, [build.tab("One", ["a"])]
+        )
         self.assertEqual(dash["spec"]["layout"]["kind"], "TabsLayout")
         self.assertEqual(dash["apiVersion"], "dashboard.grafana.app/v2")
 
@@ -921,8 +1236,9 @@ class PanelShapeTest(unittest.TestCase):
 
     def test_week_start_is_omitted_from_time_settings(self):
         """Setting `weekStart` has crashed renders."""
-        dash = build.dashboard("t", "d", {"a": build.text_panel("x", "y")},
-                               [build.tab("One", ["a"])])
+        dash = build.dashboard(
+            "t", "d", {"a": build.text_panel("x", "y")}, [build.tab("One", ["a"])]
+        )
         self.assertNotIn("weekStart", dash["spec"]["timeSettings"])
 
 
@@ -950,8 +1266,9 @@ class SharedFurnitureTest(unittest.TestCase):
                 for name in inputs:
                     key = f"_age_{name}"
                     self.assertIn(key, el, f"{dashboard} depends on {name} but shows no age for it")
-                    expr = (el[key]["spec"]["data"]["spec"]["queries"][0]
-                            ["spec"]["query"]["spec"]["expr"])
+                    expr = el[key]["spec"]["data"]["spec"]["queries"][0]["spec"]["query"]["spec"][
+                        "expr"
+                    ]
                     self.assertIn(f'input="{name}"', expr)
                     self.assertIn("gcinsight_input_age_seconds", expr)
                     self.assertIn('tier="t1"', expr)
@@ -964,6 +1281,7 @@ class SharedFurnitureTest(unittest.TestCase):
         needing an input the table omits, it shows a freshness figure that does not cover its own
         contents  -  the same class of error as the T1-everywhere default."""
         from collector.emit import hydrate
+
         for name in ("estate", "cost", "usage", "maturity", "risk", "value"):
             with self.subTest(dashboard=name):
                 needed = set()
@@ -971,16 +1289,20 @@ class SharedFurnitureTest(unittest.TestCase):
                     needed |= hydrate.VIEW_INPUTS.get(view, frozenset())
                 needed |= set(build.DASHBOARD_METRIC_INPUTS.get(name, ()))
                 self.assertEqual(
-                    set(build.DASHBOARD_INPUTS[name]), needed,
+                    set(build.DASHBOARD_INPUTS[name]),
+                    needed,
                     f"{name} renders views needing {sorted(needed)} but declares "
-                    f"{sorted(build.DASHBOARD_INPUTS[name])}")
+                    f"{sorted(build.DASHBOARD_INPUTS[name])}",
+                )
 
     def test_metric_only_inputs_are_not_hidden_by_the_view_derived_freshness_gate(self):
         """Risk's public-dashboard counters come from an optional per-stack input before its named view
         can be published. A view-only derivation would omit that input age and let a stale compliance
         count look current."""
-        self.assertEqual(build.DASHBOARD_METRIC_INPUTS["risk"],
-                         ("alert_routing", "org_members", "public_dashboards"))
+        self.assertEqual(
+            build.DASHBOARD_METRIC_INPUTS["risk"],
+            ("alert_routing", "org_members", "public_dashboards"),
+        )
         self.assertIn("alert_routing", build.DASHBOARD_INPUTS["risk"])
         self.assertIn("org_members", build.DASHBOARD_INPUTS["risk"])
         self.assertIn("public_dashboards", build.DASHBOARD_INPUTS["risk"])
@@ -1000,15 +1322,17 @@ class SharedFurnitureTest(unittest.TestCase):
 
     def test_freshness_reads_the_dead_mans_switch_series(self):
         """The same series alerting uses (PLAN 1.8), so a stale dashboard and a failed scan are one signal."""
-        expr = (build.banner_elements()["_freshness"]["spec"]["data"]["spec"]["queries"][0]
-                ["spec"]["query"]["spec"]["expr"])
+        expr = build.banner_elements()["_freshness"]["spec"]["data"]["spec"]["queries"][0]["spec"][
+            "query"
+        ]["spec"]["expr"]
         self.assertIn("gcinsight_scan_completed_timestamp_seconds", expr)
         self.assertTrue(expr.startswith("time() -"), "age, not the raw timestamp")
         self.assertIn("max_over_time", expr)
 
     def test_banner_warns_that_blank_is_not_zero(self):
-        content = (build.text_panel("t", build.BANNER_MD)["spec"]["vizConfig"]["spec"]
-                   ["options"]["content"])
+        content = build.text_panel("t", build.BANNER_MD)["spec"]["vizConfig"]["spec"]["options"][
+            "content"
+        ]
         self.assertIn("not measurable, not zero", content)
         self.assertIn("denominator", content)
         self.assertIn("billed", content.lower())
@@ -1026,15 +1350,21 @@ class SharedFurnitureTest(unittest.TestCase):
         cut to 3, and described the data-plane tier as weekly after it moved to 6-hourly. State the RULE
         and point at the panel that measures it; never bake the measurement into the prose.
         """
-        for label, content in (("scan banner", build.BANNER_MD),
-                               ("live-datasource banner", build.LIVE_BANNER_MD)):
+        for label, content in (
+            ("scan banner", build.BANNER_MD),
+            ("live-datasource banner", build.LIVE_BANNER_MD),
+        ):
             with self.subTest(banner=label):
                 self.assertNotRegex(
-                    content, r"\d+(\.\d+)?%",
-                    "a literal percentage in always-on banner text will go stale unnoticed")
+                    content,
+                    r"\d+(\.\d+)?%",
+                    "a literal percentage in always-on banner text will go stale unnoticed",
+                )
                 self.assertNotRegex(
-                    content, r"\b\d+\s*(day|days|week|weeks|hour|hours)\b",
-                    "a literal duration here duplicates a constant in code and will drift from it")
+                    content,
+                    r"\b\d+\s*(day|days|week|weeks|hour|hours)\b",
+                    "a literal duration here duplicates a constant in code and will drift from it",
+                )
 
     def test_the_stack_variable_is_prometheus_backed_not_infinity(self):
         """Forcing a prometheus query kind onto an Infinity-backed variable renders a 500."""
@@ -1067,10 +1397,14 @@ class SharedFurnitureTest(unittest.TestCase):
             self.assertTrue(link["includeVars"])
 
     def test_dashboard_accepts_variables_and_links(self):
-        dash = build.dashboard("t", "d", {"a": build.text_panel("x", "y")},
-                               [build.tab("One", ["a"])],
-                               variables=[build.stack_variable()],
-                               links=build.cross_links("gcinsight-estate"))
+        dash = build.dashboard(
+            "t",
+            "d",
+            {"a": build.text_panel("x", "y")},
+            [build.tab("One", ["a"])],
+            variables=[build.stack_variable()],
+            links=build.cross_links("gcinsight-estate"),
+        )
         self.assertEqual([v["spec"]["name"] for v in dash["spec"]["variables"]], ["stack"])
         # Derived, not hardcoded: cross_links emits one link per SIBLING, so this is len(DASHBOARDS) - 1.
         # A literal here broke the moment a seventh dashboard was added, which is noise rather than signal.
@@ -1089,17 +1423,23 @@ class ProtocolAdoptionUsesTheStacksOwnDatasourceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         import bin.dashboards as dash
+
         _, _, _, cls.el, cls.tabs = dash.d_usage("infinity-uid")
 
     def _ds_uids(self, key: str) -> set[str]:
         panel = self.el[key]
-        return {q["spec"]["query"]["datasource"]["name"]
-                for q in panel["spec"]["data"]["spec"]["queries"]}
+        return {
+            q["spec"]["query"]["datasource"]["name"]
+            for q in panel["spec"]["data"]["spec"]["queries"]
+        }
 
     def test_every_otlp_panel_points_at_the_usage_datasource(self):
         for key in ("n_otlp", "n_otlp_floor", "t_otlp"):
-            self.assertEqual(self._ds_uids(key), {build.USAGE_UID},
-                             f"{key} is not reading the stack's own usage datasource")
+            self.assertEqual(
+                self._ds_uids(key),
+                {build.USAGE_UID},
+                f"{key} is not reading the stack's own usage datasource",
+            )
 
     def test_the_other_panels_still_point_at_our_write_target(self):
         """The passthrough must not have changed the default for everything else."""
@@ -1107,8 +1447,11 @@ class ProtocolAdoptionUsesTheStacksOwnDatasourceTest(unittest.TestCase):
 
     def test_the_threshold_in_the_panel_matches_the_shared_constant(self):
         from collector.pillars.cost import USAGE_FLOOR
-        exprs = " ".join(q["spec"]["query"]["spec"]["expr"]
-                         for q in self.el["n_otlp"]["spec"]["data"]["spec"]["queries"])
+
+        exprs = " ".join(
+            q["spec"]["query"]["spec"]["expr"]
+            for q in self.el["n_otlp"]["spec"]["data"]["spec"]["queries"]
+        )
         self.assertIn(str(USAGE_FLOOR), exprs)
 
     def test_no_otlp_panel_uses_the_stack_variable(self):
@@ -1143,42 +1486,136 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
     """
 
     USAGE_KEYS = {
-        "risk": ("n_discard", "n_logdrop", "b_reason", "b_discard", "t_dataloss",
-                 "n_traceincomplete", "b_trace", "n_trace_discard", "n_metadata_discard",
-                 "b_trace_discard", "b_metadata_discard",
-                 "n_notiffail", "n_deadrules", "n_evalfail",
-                 "b_deadrules", "b_notif", "t_alerting"),
-        "usage": ("n_otlp", "n_otlp_floor", "t_otlp", "n_logs_unread", "n_logs_unread_bytes",
-                  "b_logs_unread", "t_logs_unread", "n_pods", "n_hosts", "n_intseries",
-                  "n_intshare", "b_asset_counts", "b_observed_objects", "b_integrations",
-                  "b_integration_hosts", "b_profiles",
-                  "b_app_hosts", "n_infra_host_hours", "n_infra_container_hours",
-                  "n_db_host_hours", "n_fe_sessions", "n_fe_session_rate", "t_workload"),
-        "cost": ("n_savings", "n_savings_pct", "n_savings_stacks", "n_aggregating",
-                 "b_savings", "t_savings"),
-        "value": ("n_oncall", "b_oncall", "n_activated", "b_activation", "n_nativehist",
-                  "n_exemplars", "t_capability", "n_k6_active", "b_k6_active",
-                  "n_sm_active", "b_sm_active"),
+        "risk": (
+            "n_discard",
+            "n_logdrop",
+            "b_reason",
+            "b_discard",
+            "t_dataloss",
+            "n_traceincomplete",
+            "b_trace",
+            "n_trace_discard",
+            "n_metadata_discard",
+            "b_trace_discard",
+            "b_metadata_discard",
+            "n_notiffail",
+            "n_deadrules",
+            "n_evalfail",
+            "b_deadrules",
+            "b_notif",
+            "t_alerting",
+        ),
+        "usage": (
+            "n_otlp",
+            "n_otlp_floor",
+            "t_otlp",
+            "n_logs_unread",
+            "n_logs_unread_bytes",
+            "b_logs_unread",
+            "t_logs_unread",
+            "n_pods",
+            "n_hosts",
+            "n_intseries",
+            "n_intshare",
+            "b_asset_counts",
+            "b_observed_objects",
+            "b_integrations",
+            "b_integration_hosts",
+            "b_profiles",
+            "b_app_hosts",
+            "n_infra_host_hours",
+            "n_infra_container_hours",
+            "n_db_host_hours",
+            "n_fe_sessions",
+            "n_fe_session_rate",
+            "t_workload",
+        ),
+        "cost": (
+            "n_savings",
+            "n_savings_pct",
+            "n_savings_stacks",
+            "n_aggregating",
+            "b_savings",
+            "t_savings",
+        ),
+        "value": (
+            "n_oncall",
+            "b_oncall",
+            "n_activated",
+            "b_activation",
+            "n_nativehist",
+            "n_exemplars",
+            "t_capability",
+            "n_k6_active",
+            "b_k6_active",
+            "n_sm_active",
+            "b_sm_active",
+        ),
         # Withheld shares are query-free text, validated by OnCallEngagementContractTest.
-        "operations": ("n_engaged", "n_engaged_denom",
-                       "n_mtta", "n_mttr", "n_mtta_mean", "n_tail", "n_tail_share", "b_ackdist",
-                       "t_response", "n_unowned_all", "n_unowned_acked", "n_unowned_svc",
-                       "b_teamtail", "b_teamvol", "b_service_owner", "n_groups", "n_notified",
-                       "b_integration", "b_service", "t_state"),
-        "commercial": ("n_commit", "n_consumed", "n_consumed_share", "n_balance", "n_term_elapsed",
-                       "n_months_metric", "n_months_contract", "n_runrate", "b_runrate", "t_runrate",
-                       "t_metrics_share", "t_burn", "t_balance"),
-        "ai": ("n_assistant_users", "n_active_stacks", "n_token_users", "n_tokens",
-               "n_token_stacks", "n_assistant_overage", "n_token_overage",
-               "tbl_stack_users", "tbl_stack_tokens", "t_users", "t_tokens",
-               "n_top2_share", "n_top10_share", "tbl_people", "tbl_services",
-               "tbl_stack_assistant_cost", "n_included_users", "n_additional_tokens",
-               "n_included_additional_tokens"),
+        "operations": (
+            "n_engaged",
+            "n_engaged_denom",
+            "n_mtta",
+            "n_mttr",
+            "n_mtta_mean",
+            "n_tail",
+            "n_tail_share",
+            "b_ackdist",
+            "t_response",
+            "n_unowned_all",
+            "n_unowned_acked",
+            "n_unowned_svc",
+            "b_teamtail",
+            "b_teamvol",
+            "b_service_owner",
+            "n_groups",
+            "n_notified",
+            "b_integration",
+            "b_service",
+            "t_state",
+        ),
+        "commercial": (
+            "n_commit",
+            "n_consumed",
+            "n_consumed_share",
+            "n_balance",
+            "n_term_elapsed",
+            "n_months_metric",
+            "n_months_contract",
+            "n_runrate",
+            "b_runrate",
+            "t_runrate",
+            "t_metrics_share",
+            "t_burn",
+            "t_balance",
+        ),
+        "ai": (
+            "n_assistant_users",
+            "n_active_stacks",
+            "n_token_users",
+            "n_tokens",
+            "n_token_stacks",
+            "n_assistant_overage",
+            "n_token_overage",
+            "tbl_stack_users",
+            "tbl_stack_tokens",
+            "t_users",
+            "t_tokens",
+            "n_top2_share",
+            "n_top10_share",
+            "tbl_people",
+            "tbl_services",
+            "tbl_stack_assistant_cost",
+            "n_included_users",
+            "n_additional_tokens",
+            "n_included_additional_tokens",
+        ),
     }
 
     @classmethod
     def setUpClass(cls) -> None:
         import bin.dashboards as dash
+
         cls.dash = dash
         cls.built = {name: dash.BUILDERS[name]("infinity-uid") for name in cls.USAGE_KEYS}
 
@@ -1205,26 +1642,32 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
         for name, keys in self.USAGE_KEYS.items():
             for key in keys:
                 uids = {q["spec"]["query"]["datasource"]["name"] for q in self._queries(name, key)}
-                self.assertEqual(uids, {build.USAGE_UID},
-                                 f"{name}.{key} would render empty forever: {uids}")
+                self.assertEqual(
+                    uids, {build.USAGE_UID}, f"{name}.{key} would render empty forever: {uids}"
+                )
 
     def test_bar_charts_route_too(self):
         """`barchart_panel` had no `ds_uid` until this change  -  the passthrough is the fix being tested."""
         for name, key in (("risk", "b_reason"), ("cost", "b_savings"), ("value", "b_oncall")):
             self.assertEqual(
                 {q["spec"]["query"]["datasource"]["name"] for q in self._queries(name, key)},
-                {build.USAGE_UID})
+                {build.USAGE_UID},
+            )
 
     def test_the_default_is_still_our_write_target(self):
         """A regression here would silently repoint every existing panel on all six dashboards."""
         self.assertEqual(
-            build.barchart_panel("t", "x")["spec"]["data"]["spec"]["queries"][0]
-                 ["spec"]["query"]["datasource"]["name"],
-            build.PROM_UID)
+            build.barchart_panel("t", "x")["spec"]["data"]["spec"]["queries"][0]["spec"]["query"][
+                "datasource"
+            ]["name"],
+            build.PROM_UID,
+        )
         for name, key in (("risk", "t_admin"), ("cost", "t_series"), ("value", "b_features")):
             self.assertEqual(
                 {q["spec"]["query"]["datasource"]["name"] for q in self._queries(name, key)},
-                {build.PROM_UID}, f"{name}.{key} was repointed by accident")
+                {build.PROM_UID},
+                f"{name}.{key} was repointed by accident",
+            )
 
     # --- 2. stacks, not label combinations ---------------------------------------------------------
     def test_a_bare_count_is_only_used_on_metrics_measured_as_one_series_per_stack(self):
@@ -1255,33 +1698,53 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
                 measured,
                 f"{label} counts {metric} without by(stack_id) and its cardinality is not in "
                 f"evidence/usage-datasource-signals.json. Add it to bin/probe_usage_signals.py and "
-                f"re-run, or aggregate by(stack_id) instead of assuming.")
+                f"re-run, or aggregate by(stack_id) instead of assuming.",
+            )
             self.assertEqual(
-                measured["series"], measured["distinct_stack_id"],
+                measured["series"],
+                measured["distinct_stack_id"],
                 f"{label} counts {metric} directly, but it is measured at {measured['series']} series "
                 f"over {measured['distinct_stack_id']} stacks  -  the count overstates. Wrap it in "
-                f"sum by(stack_id) or count by(stack_id).")
+                f"sum by(stack_id) or count by(stack_id).",
+            )
 
     def test_the_metrics_with_several_series_per_stack_are_always_aggregated(self):
         """The other half: for any metric measured as multi-series, no panel may count it bare."""
         card = _usage_evidence()["label_cardinality"]
-        multi = {m for m, v in card.items()
-                 if isinstance(v, dict) and v["series"] != v["distinct_stack_id"]}
-        self.assertTrue(multi, "no multi-series metric in the evidence  -  the probe may have failed")
+        multi = {
+            m
+            for m, v in card.items()
+            if isinstance(v, dict) and v["series"] != v["distinct_stack_id"]
+        }
+        self.assertTrue(
+            multi, "no multi-series metric in the evidence  -  the probe may have failed"
+        )
         for label, expr in self._all_usage_exprs():
             for metric in multi:
                 if metric in expr and "count(" in expr:
-                    self.assertIn("by(stack_id)", expr,
-                                  f"{label} counts {metric}, which has several series per stack")
+                    self.assertIn(
+                        "by(stack_id)",
+                        expr,
+                        f"{label} counts {metric}, which has several series per stack",
+                    )
 
     def test_named_panels_join_through_stack_id_to_a_slug(self):
         """The only way to name a stack from this datasource. A missing join leaves numeric ids."""
-        for name, key in (("risk", "b_discard"), ("risk", "b_trace"), ("risk", "b_deadrules"),
-                          ("risk", "b_notif"), ("usage", "b_logs_unread"), ("cost", "b_savings"),
-                          ("value", "b_oncall")):
+        for name, key in (
+            ("risk", "b_discard"),
+            ("risk", "b_trace"),
+            ("risk", "b_deadrules"),
+            ("risk", "b_notif"),
+            ("usage", "b_logs_unread"),
+            ("cost", "b_savings"),
+            ("value", "b_oncall"),
+        ):
             for expr in self._exprs(name, key):
-                self.assertIn(f"group_left(slug) {build.USAGE_INFO}", expr,
-                              f"{name}.{key} has no slug join, so its bars are numeric stack ids")
+                self.assertIn(
+                    f"group_left(slug) {build.USAGE_INFO}",
+                    expr,
+                    f"{name}.{key} has no slug join, so its bars are numeric stack ids",
+                )
 
     def test_no_panel_uses_the_stack_variable(self):
         """`$stack` is a slug; this datasource has no slug label, so it would match nothing."""
@@ -1301,23 +1764,37 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
         for key in ("n_traceincomplete",):
             for expr in self._exprs("risk", key):
                 self.assertIn("percentage_complete_traces_flushed", expr)
-                literals = [float(tok) for tok in expr.replace("<", " ").replace(")", " ").split()
-                            if _is_number(tok)]
+                literals = [
+                    float(tok)
+                    for tok in expr.replace("<", " ").replace(")", " ").split()
+                    if _is_number(tok)
+                ]
                 self.assertTrue(literals, f"no threshold found in {expr}")
                 for value in literals:
                     self.assertLessEqual(
-                        value, 1.0,
+                        value,
+                        1.0,
                         f"risk.{key} thresholds a 0-1 ratio at {value}  -  that matches EVERY stack that "
-                        f"reports and invents an estate-wide trace outage")
+                        f"reports and invents an estate-wide trace outage",
+                    )
 
     def test_the_unit_trap_is_recorded_in_the_evidence(self):
         import json
         import pathlib
-        doc = json.loads((pathlib.Path(__file__).resolve().parent.parent / "testdata"
-                          / "usage-datasource-signals.json").read_text())
+
+        doc = json.loads(
+            (
+                pathlib.Path(__file__).resolve().parent.parent
+                / "testdata"
+                / "usage-datasource-signals.json"
+            ).read_text()
+        )
         self.assertIn("RATIO", doc["source"]["unit_trap"])
-        self.assertLessEqual(doc["trace_quality"]["max_ratio_observed"], 1.0,
-                             "the metric now exceeds 1.0, so it is not a ratio  -  recheck the thresholds")
+        self.assertLessEqual(
+            doc["trace_quality"]["max_ratio_observed"],
+            1.0,
+            "the metric now exceeds 1.0, so it is not a ratio  -  recheck the thresholds",
+        )
 
     # --- one definition per number -----------------------------------------------------------------
     def test_a_stat_and_its_trend_share_one_expression(self):
@@ -1332,10 +1809,14 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
             ("cost", "n_savings", "t_savings", "SAVINGS_SERIES"),
         ):
             expected = getattr(self.dash, const)
-            self.assertEqual(self._exprs(name, stat_key), [expected],
-                             f"{name}.{stat_key} no longer uses {const}")
-            self.assertIn(expected, self._exprs(name, trend_key),
-                          f"{name}.{trend_key} plots something other than {const}")
+            self.assertEqual(
+                self._exprs(name, stat_key), [expected], f"{name}.{stat_key} no longer uses {const}"
+            )
+            self.assertIn(
+                expected,
+                self._exprs(name, trend_key),
+                f"{name}.{trend_key} plots something other than {const}",
+            )
 
     def test_the_discard_count_excludes_deliberate_drops(self):
         """Adaptive Metrics dropping what it was configured to drop is not data loss. Counting it would
@@ -1371,9 +1852,11 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
             if not any(marker in expr for marker in self.RATE_SHAPED):
                 continue
             self.assertRegex(
-                expr, r"(max|min|avg)_over_time",
+                expr,
+                r"(max|min|avg)_over_time",
                 f"{label} compares a rate-shaped series instantaneously. Wrap it in max_over_time "
-                f"[{self.dash.WINDOW}]. Expr: {expr}")
+                f"[{self.dash.WINDOW}]. Expr: {expr}",
+            )
 
     def test_the_window_is_one_definition(self):
         """Rate-shaped findings use one operational window; lifetime counters may look back farther."""
@@ -1383,8 +1866,9 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
                 continue
             windows.update(re.findall(r"\[(\d+[smhd])(?::\d+[smhd])?\]", expr))
         self.assertTrue(windows, "no windowed expression found at all")
-        self.assertEqual(windows, {self.dash.WINDOW},
-                         f"more than one look-back window in use: {sorted(windows)}")
+        self.assertEqual(
+            windows, {self.dash.WINDOW}, f"more than one look-back window in use: {sorted(windows)}"
+        )
 
     def test_gauge_shaped_series_are_not_needlessly_windowed(self):
         """The converse. Savings and active-series are gauges; wrapping them adds nothing and makes the
@@ -1396,8 +1880,11 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
         """Without the ingest side, this counts empty stacks and becomes the inventory again  -  which is
         exactly how the metrics half of this finding turned out to be an artifact."""
         for expr in self._exprs("usage", "n_logs_unread") + self._exprs("usage", "b_logs_unread"):
-            self.assertIn("bytes_received_per_second", expr,
-                          "the unread-logs panels must require the stack to be INGESTING")
+            self.assertIn(
+                "bytes_received_per_second",
+                expr,
+                "the unread-logs panels must require the stack to be INGESTING",
+            )
             self.assertIn("query_bytes", expr)
             self.assertIn(" and ", expr)
 
@@ -1427,21 +1914,28 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
         cannot support any upper bound at all. The tail must be a COUNT above the top finite bucket.
         """
         import re as _re
+
         for label, expr in self._all_usage_exprs():
             for q in _re.findall(r"histogram_quantile\(\s*([0-9.]+)", expr):
                 self.assertLessEqual(
-                    float(q), 0.5,
+                    float(q),
+                    0.5,
                     f"{label} uses histogram_quantile({q}) on buckets that top out at "
                     f"{self.dash.TOP_BUCKET}s  -  it will silently return the top bucket. Express the "
-                    f"tail as a count above the top bucket instead.")
+                    f"tail as a count above the top bucket instead.",
+                )
 
     def test_bucket_selectors_use_the_decimal_le_values(self):
         """`le="3600"` matches NOTHING and renders an empty panel; the label value is `3600.0`."""
         import re as _re
+
         for label, expr in self._all_usage_exprs():
             for le in _re.findall(r'le="([^"+]+)"', expr):
-                self.assertIn(".", le,
-                              f"{label} selects le={le!r} without a decimal point  -  matches no series")
+                self.assertIn(
+                    ".",
+                    le,
+                    f"{label} selects le={le!r} without a decimal point  -  matches no series",
+                )
 
     def test_acknowledgement_distribution_uses_disjoint_bands(self):
         """Cumulative buckets make the reader subtract every adjacent pair by hand."""
@@ -1467,8 +1961,7 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
         exprs = self._exprs("operations", "b_teamtail")
         self.assertTrue(exprs)
         for expr in exprs:
-            self.assertRegex(expr, r">=\s*\d+",
-                             "operations.b_teamtail has no minimum-volume floor")
+            self.assertRegex(expr, r">=\s*\d+", "operations.b_teamtail has no minimum-volume floor")
         self.assertEqual(self._exprs("operations", "b_teamengage"), [])
 
     def test_per_team_tail_share_chart_renders_ratios_as_percentages(self):
@@ -1481,8 +1974,13 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
     def test_rate_breakdowns_render_as_rates_and_say_so(self):
         """Peak `*_per_second`/`:rate5m` values must not look like event counts."""
         panels = self._panels("risk")
-        for key in ("b_discard", "b_integration_fail", "b_notif_by_stack_integration",
-                    "b_deadrules", "b_notif"):
+        for key in (
+            "b_discard",
+            "b_integration_fail",
+            "b_notif_by_stack_integration",
+            "b_deadrules",
+            "b_notif",
+        ):
             spec = panels[key]["spec"]
             unit = spec["vizConfig"]["spec"]["fieldConfig"]["defaults"]["unit"]
             self.assertEqual(unit, "ops", f"risk.{key} renders a per-second value as {unit!r}")
@@ -1500,8 +1998,11 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
         the trace population is 39 instantaneously and 230 over 24h, which moved span-metric adoption
         from an apparent 46% to a real 10%."""
         for const in ("METRICS_STACKS", "TRACES_STACKS"):
-            self.assertIn("max_over_time", getattr(self.dash, const),
-                          f"{const} is an instantaneous count and will not match the numerators")
+            self.assertIn(
+                "max_over_time",
+                getattr(self.dash, const),
+                f"{const} is an instantaneous count and will not match the numerators",
+            )
         for expr in self._exprs("value", "t_capability"):
             self.assertIn("max_over_time", expr)
 
@@ -1540,13 +2041,18 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
     def test_integration_inventory_is_discovered_from_the_integration_label(self):
         expr = self._exprs("usage", "b_integrations")[0]
         self.assertIn("sum by(integration)", expr)
-        self.assertNotRegex(expr, r'integration\s*[!=]=?\s*"',
-                            "the technology inventory is filtering a maintained integration list")
+        self.assertNotRegex(
+            expr,
+            r'integration\s*[!=]=?\s*"',
+            "the technology inventory is filtering a maintained integration list",
+        )
 
     def test_named_oncall_catalogue_keeps_service_and_owner_together(self):
         expr = self._exprs("operations", "b_service_owner")[0]
         self.assertIn("sum by(service_name, team)", expr)
-        legend = self._queries("operations", "b_service_owner")[0]["spec"]["query"]["spec"]["legendFormat"]
+        legend = self._queries("operations", "b_service_owner")[0]["spec"]["query"]["spec"][
+            "legendFormat"
+        ]
         self.assertIn("{{service_name}}", legend)
         self.assertIn("{{team}}", legend)
 
@@ -1572,8 +2078,17 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
     # These are not style preferences. A future edit that quietly relaxes them changes what a
     # customer-visible dashboard asserts
     # about their contract. That is worth a test each.
-    FORECAST_WORDS = ("underspend", "under-spend", "unconsumed", "will leave", "projected",
-                      "projection", "shortfall", "leave on the table", "forecast to")
+    FORECAST_WORDS = (
+        "underspend",
+        "under-spend",
+        "unconsumed",
+        "will leave",
+        "projected",
+        "projection",
+        "shortfall",
+        "leave on the table",
+        "forecast to",
+    )
 
     def test_the_burn_panels_state_no_conclusion(self):
         """Show the two lines and assert nothing. Any projection belongs in a deployment-specific review.
@@ -1584,15 +2099,26 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
         for key in ("t_burn", "t_balance", "n_consumed_share", "n_term_elapsed"):
             desc = self._panels("commercial")[key]["spec"]["description"].lower()
             for word in self.FORECAST_WORDS:
-                self.assertNotIn(word, desc,
-                                 f"commercial.{key} description asserts a projection ({word!r})  -  that "
-                                 f"was explicitly excluded from the dashboard")
+                self.assertNotIn(
+                    word,
+                    desc,
+                    f"commercial.{key} description asserts a projection ({word!r})  -  that "
+                    f"was explicitly excluded from the dashboard",
+                )
 
     def test_unknown_currency_panels_do_not_format_as_money(self):
         """An inferred-currency caveat cannot justify a visible currency formatter."""
         panels = self._panels("commercial")
-        for key in ("n_commit", "n_consumed", "n_balance", "n_runrate", "n_reconcile",
-                    "t_runrate", "t_balance", "b_runrate"):
+        for key in (
+            "n_commit",
+            "n_consumed",
+            "n_balance",
+            "n_runrate",
+            "n_reconcile",
+            "t_runrate",
+            "t_balance",
+            "b_runrate",
+        ):
             panel = panels[key]["spec"]
             self.assertIn("unknown", panel["description"])
             self.assertEqual(panel["vizConfig"]["spec"]["fieldConfig"]["defaults"]["unit"], "short")
@@ -1601,8 +2127,9 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
     def test_the_ratio_panels_are_unit_free(self):
         """Ratios need no currency, which makes them the safe figures to quote. Keep them percentunit."""
         for key in ("n_consumed_share", "n_term_elapsed", "t_metrics_share", "t_burn"):
-            unit = (self._panels("commercial")[key]["spec"]["vizConfig"]["spec"]
-                    ["fieldConfig"]["defaults"]["unit"])
+            unit = self._panels("commercial")[key]["spec"]["vizConfig"]["spec"]["fieldConfig"][
+                "defaults"
+            ]["unit"]
             self.assertEqual(unit, "percentunit", f"commercial.{key} is not a unit-free ratio")
 
     def test_the_two_months_panels_are_not_confusable(self):
@@ -1636,13 +2163,15 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
         is parsed, so the declared type is inert.
         """
         from collector.pillars import ai as ai_pillar
+
         for view, schema in sorted(ai_pillar.VIEW_SCHEMAS.items()):
             with self.subTest(view=view):
                 live = build.read_view(view)
                 if not (live.get("rows") or []):
                     self.skipTest(f"{view} is empty live, so there is nothing to compare against")
-                self.assertEqual([sel for sel, _ in schema],
-                                 [c["selector"] for c in build.columns_for(live)])
+                self.assertEqual(
+                    [sel for sel, _ in schema], [c["selector"] for c in build.columns_for(live)]
+                )
 
     def test_ai_usage_mixes_live_and_collected_sources_and_says_so(self):
         """It was live-datasource-only until the per-stack reader shipped (PLAN 17E). Declaring it so
@@ -1666,14 +2195,18 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
             expr = self._exprs("ai", key)[0]
             self.assertIn("topk(100", expr.replace("\n", ""), key)
             transforms = panel["spec"]["data"]["spec"]["transformations"]
-            self.assertEqual(transforms[1]["spec"]["options"]["sort"],
-                             [{"field": build.REDUCED_VALUE_FIELD, "desc": True}], key)
+            self.assertEqual(
+                transforms[1]["spec"]["options"]["sort"],
+                [{"field": build.REDUCED_VALUE_FIELD, "desc": True}],
+                key,
+            )
 
     def test_ai_usage_distinguishes_unique_org_users_from_multi_stack_memberships(self):
         panels = self._panels("ai")
         headline = panels["n_assistant_users"]["spec"]
-        self.assertEqual(self._exprs("ai", "n_assistant_users"),
-                         ["sum(grafanacloud_org_assistant_users)"])
+        self.assertEqual(
+            self._exprs("ai", "n_assistant_users"), ["sum(grafanacloud_org_assistant_users)"]
+        )
         self.assertIn("org-level", headline["description"].lower())
         self.assertIn("double-count", headline["description"].lower())
 
@@ -1750,16 +2283,36 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
         self.assertIn("Savings available", self._tabs("cost"))
         self.assertIn("Workload", self._tabs("usage"))
         self.assertIn("Capability gaps", self._tabs("value"))
-        self.assertEqual(self._tabs("operations"),
-                         ["Logs retention", "Engagement", "Response time", "Ownership",
-                          "Alert flow", "Backend health"])
-        self.assertEqual(self._tabs("commercial"),
-                         ["Commitment", "Reported billing", "Consumption observations"])
-        self.assertEqual(self._tabs("ai"),
-                         ["Overview", "Adoption by stack", "Assistant use per stack",
-                          "Recorded surfaces", "Enablement and configuration", "Collection coverage",
-                          "Token consumption", "Token-series categories", "Commercial",
-                          "Feature activity", "AI cost model"])
+        self.assertEqual(
+            self._tabs("operations"),
+            [
+                "Logs retention",
+                "Engagement",
+                "Response time",
+                "Ownership",
+                "Alert flow",
+                "Backend health",
+            ],
+        )
+        self.assertEqual(
+            self._tabs("commercial"), ["Commitment", "Reported billing", "Consumption observations"]
+        )
+        self.assertEqual(
+            self._tabs("ai"),
+            [
+                "Overview",
+                "Adoption by stack",
+                "Assistant use per stack",
+                "Recorded surfaces",
+                "Enablement and configuration",
+                "Collection coverage",
+                "Token consumption",
+                "Token-series categories",
+                "Commercial",
+                "Feature activity",
+                "AI cost model",
+            ],
+        )
 
     def test_the_unused_capability_tab_was_renamed_not_duplicated(self):
         """It claimed capability was unused; for `incident` that was false. The tab now says what it
@@ -1770,8 +2323,7 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
 
     def test_the_oncall_disproof_sits_in_the_same_tab_as_the_claim(self):
         """Separating them is how the wrong reading survived. They must be seen together."""
-        tab = next(t for t in self.built["value"][4]
-                   if t["spec"]["title"] == "Capability flags")
+        tab = next(t for t in self.built["value"][4] if t["spec"]["title"] == "Capability flags")
         placed = set(_placed_names(tab))
         self.assertLessEqual({"b_features", "n_oncall", "b_oncall"}, placed)
 
@@ -1784,9 +2336,10 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
         unchecked. Never re-inline this.
         """
         import bin.dashboards as dash
+
         for name in dash.BUILDERS:
             with self.subTest(dashboard=name):
-                uid, spec = dash.assemble(name, "infinity-uid")   # raises OrphanedElement
+                uid, spec = dash.assemble(name, "infinity-uid")  # raises OrphanedElement
                 self.assertTrue(uid)
                 tabs = spec["spec"]["layout"]["spec"]["tabs"]
                 self.assertTrue(tabs)
@@ -1809,6 +2362,7 @@ class Stage19DashboardContractsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import bin.dashboards as dash
+
         cls.dash = dash
 
     @staticmethod
@@ -1823,6 +2377,7 @@ class Stage19DashboardContractsTest(unittest.TestCase):
     @staticmethod
     def _card(*, basis="dpm_aware"):
         from collector import ratecard
+
         included_dpm = "4" if basis == "dpm_aware" else ""
         return ratecard.loads(
             "dimension,rate,per,unit,included,currency,period,billing_basis,included_dpm,notes\n"
@@ -1835,31 +2390,57 @@ class Stage19DashboardContractsTest(unittest.TestCase):
 
     def test_dashboard_usage_wires_the_complete_opening_inventory_and_query_cost(self):
         from unittest.mock import patch
+
         targets = {"insights_dashboard_opening_31d", "insights_datasource_query_cost"}
         real_read = build.read_view
+
         def read_view(name):
             return {"rows": []} if name in targets else real_read(name)
-        with patch.object(self.dash, "_published_views_exist",
-                          side_effect=lambda *names: all(name in targets for name in names)), \
-                patch.object(build, "read_view", side_effect=read_view):
+
+        with (
+            patch.object(
+                self.dash,
+                "_published_views_exist",
+                side_effect=lambda *names: all(name in targets for name in names),
+            ),
+            patch.object(build, "read_view", side_effect=read_view),
+        ):
             _uid, _title, _desc, panels, tabs = self.dash.d_dashboards("infinity-uid")
 
         opening = panels["tbl_opening_inventory"]
-        self.assertEqual(self._selectors(opening), [
-            " Stack", "Dashboard", "Folder", "Dashboard uid", "State", "Views (31d)",
-            "Coverage detail",
-        ])
+        self.assertEqual(
+            self._selectors(opening),
+            [
+                " Stack",
+                "Dashboard",
+                "Folder",
+                "Dashboard uid",
+                "State",
+                "Views (31d)",
+                "Coverage detail",
+            ],
+        )
         opening_prose = (opening["spec"]["title"] + " " + opening["spec"]["description"]).lower()
         self.assertIn("complete", opening_prose)
         self.assertIn("unknown", opening_prose)
 
         query_cost = panels["tbl_datasource_query_cost"]
-        self.assertEqual(self._selectors(query_cost), [
-            " Stack", "Datasource", "Datasource uid", "Datasource type",
-            "State", "Cumulative duration (ms)", "Cache hit %", "Coverage detail",
-        ])
-        query_cost_prose = (query_cost["spec"]["title"] + " " +
-                            query_cost["spec"]["description"]).lower()
+        self.assertEqual(
+            self._selectors(query_cost),
+            [
+                " Stack",
+                "Datasource",
+                "Datasource uid",
+                "Datasource type",
+                "State",
+                "Cumulative duration (ms)",
+                "Cache hit %",
+                "Coverage detail",
+            ],
+        )
+        query_cost_prose = (
+            query_cost["spec"]["title"] + " " + query_cost["spec"]["description"]
+        ).lower()
         self.assertIn("unknown", query_cost_prose)
         tab_elements = {tab["spec"]["title"]: set(_placed_names(tab)) for tab in tabs}
         self.assertIn("tbl_opening_inventory", tab_elements["Dashboard opening inventory"])
@@ -1874,12 +2455,20 @@ class Stage19DashboardContractsTest(unittest.TestCase):
 
     def test_risk_exposes_org_role_counts_staff_state_and_named_members(self):
         from unittest.mock import patch
+
         real_read = build.read_view
+
         def read_view(name):
             return {"rows": []} if name == "risk_org_members" else real_read(name)
-        with patch.object(self.dash, "_published_views_exist",
-                          side_effect=lambda *names: names == ("risk_org_members",)), \
-                patch.object(build, "read_view", side_effect=read_view):
+
+        with (
+            patch.object(
+                self.dash,
+                "_published_views_exist",
+                side_effect=lambda *names: names == ("risk_org_members",),
+            ),
+            patch.object(build, "read_view", side_effect=read_view),
+        ):
             _uid, _title, _desc, panels, tabs = self.dash.d_risk("infinity-uid")
 
         self.assertIn("gcinsight_risk_org_members_admins", self._expr(panels["n_org_admins"]))
@@ -1887,20 +2476,36 @@ class Stage19DashboardContractsTest(unittest.TestCase):
         staff = self._expr(panels["b_org_staff_access"])
         self.assertIn("gcinsight_risk_org_members_staff_access", staff)
         self.assertIn("status", staff)
-        self.assertEqual(self._selectors(panels["org_members"]), [
-            "Name", "Email", "Login", "Role", "MFA enabled", "Member since", "Staff access",
-            "Staff access expires", "Staff access reason", "Staff access ticket",
-        ])
+        self.assertEqual(
+            self._selectors(panels["org_members"]),
+            [
+                "Name",
+                "Email",
+                "Login",
+                "Role",
+                "MFA enabled",
+                "Member since",
+                "Staff access",
+                "Staff access expires",
+                "Staff access reason",
+                "Staff access ticket",
+            ],
+        )
         access = next(tab for tab in tabs if tab["spec"]["title"] == "Access")
         self.assertLessEqual(
             {"n_org_admins", "n_org_viewers", "b_org_staff_access", "org_members"},
             set(_placed_names(access)),
         )
-        member_row = next(row for row in access["spec"]["layout"]["spec"]["rows"]
-                          if "org_members" in _placed_names(row))
+        member_row = next(
+            row
+            for row in access["spec"]["layout"]["spec"]["rows"]
+            if "org_members" in _placed_names(row)
+        )
         self.assertFalse(member_row["spec"]["collapse"])
         for key in ("n_org_admins", "n_org_viewers", "b_org_staff_access"):
-            prose = (panels[key]["spec"]["title"] + " " + panels[key]["spec"]["description"]).lower()
+            prose = (
+                panels[key]["spec"]["title"] + " " + panels[key]["spec"]["description"]
+            ).lower()
             self.assertNotRegex(prose, r"target|grade|score")
 
     def test_range_topk_union_has_an_exact_k_companion_and_explains_the_delta(self):
@@ -1918,8 +2523,9 @@ class Stage19DashboardContractsTest(unittest.TestCase):
             [item["spec"]["id"] for item in endpoint["data"]["spec"]["transformations"]],
             ["reduce", "sortBy", "limit"],
         )
-        self.assertEqual(endpoint["data"]["spec"]["transformations"][-1]["spec"]["options"],
-                         {"limitField": 15})
+        self.assertEqual(
+            endpoint["data"]["spec"]["transformations"][-1]["spec"]["options"], {"limitField": 15}
+        )
 
     def test_cardinality_treemap_is_a_companion_to_the_exact_native_table(self):
         _uid, _title, _desc, panels, tabs = self.dash.d_cost("infinity-uid")
@@ -1929,9 +2535,14 @@ class Stage19DashboardContractsTest(unittest.TestCase):
         self.assertEqual(options["textField"], "Stack")
         self.assertEqual(options["sizeField"], "Label values")
         self.assertEqual(options["colorByField"], "Worst label values")
-        self.assertEqual(options["labelFields"], [
-            "Active series", "Worst label", "Worst label values",
-        ])
+        self.assertEqual(
+            options["labelFields"],
+            [
+                "Active series",
+                "Worst label",
+                "Worst label values",
+            ],
+        )
         self.assertIn("area", treemap["description"].lower())
         self.assertIn("label values", treemap["description"].lower())
         self.assertNotIn("colour shows", treemap["description"].lower())
@@ -1954,14 +2565,12 @@ class Stage19DashboardContractsTest(unittest.TestCase):
     def test_dpm_panels_are_absent_without_a_dpm_aware_metrics_rate(self):
         for card in (None, self._card(basis="base_rate_only")):
             with self.subTest(card=card):
-                _uid, _title, _desc, panels, tabs = self.dash.d_cost(
-                    "infinity-uid", rate_card=card)
+                _uid, _title, _desc, panels, tabs = self.dash.d_cost("infinity-uid", rate_card=card)
                 self.assertFalse(any(key.startswith("dpm_") for key in panels))
                 self.assertNotIn("DPM-aware savings", [tab["spec"]["title"] for tab in tabs])
 
     def test_dpm_panels_use_deployed_card_constants_and_max_each_stack_before_sum(self):
-        _uid, _title, _desc, panels, tabs = self.dash.d_cost(
-            "infinity-uid", rate_card=self._card())
+        _uid, _title, _desc, panels, tabs = self.dash.d_cost("infinity-uid", rate_card=self._card())
         self.assertIn("DPM-aware savings", [tab["spec"]["title"] for tab in tabs])
         keys = ("dpm_before", "dpm_after", "dpm_saving", "dpm_by_stack")
         for key in keys:
@@ -1999,19 +2608,25 @@ class Stage19DashboardContractsTest(unittest.TestCase):
 
 def _re_search(pattern: str, text: str):
     import re as _re
+
     return _re.search(pattern, text)
 
 
 def _usage_evidence():
     import json
     import pathlib as _p
-    return json.loads((_p.Path(__file__).resolve().parent.parent / "testdata"
-                       / "usage-datasource-signals.json").read_text())
+
+    return json.loads(
+        (
+            _p.Path(__file__).resolve().parent.parent / "testdata" / "usage-datasource-signals.json"
+        ).read_text()
+    )
 
 
 def _metric_in(expr: str) -> str | None:
     """The `grafanacloud_*` metric name an expression selects, recording-rule suffix included."""
     import re as _re
+
     found = _re.findall(r"grafanacloud_[a-z0-9_]+(?::[a-z0-9]+)?", expr)
     return found[0] if found else None
 
@@ -2031,6 +2646,7 @@ def _views_referenced_by(dashboard: str) -> set[str]:
     `DASHBOARD_INPUTS` fails the freshness test instead of quietly showing an age that does not cover it.
     """
     import bin.dashboards as dash
+
     _uid, _title, _desc, elements, _tabs = dash.BUILDERS[dashboard]("infinity-uid")
     found: set[str] = set()
 
@@ -2083,8 +2699,17 @@ class CrossLinkShapeTest(unittest.TestCase):
     """
 
     # Exactly the schema's required set. A link missing any of these is stored with a zero value.
-    REQUIRED = ("title", "type", "icon", "tooltip", "tags",
-                "asDropdown", "targetBlank", "includeVars", "keepTime")
+    REQUIRED = (
+        "title",
+        "type",
+        "icon",
+        "tooltip",
+        "tags",
+        "asDropdown",
+        "targetBlank",
+        "includeVars",
+        "keepTime",
+    )
 
     def setUp(self) -> None:
         self.links = build.cross_links("gcinsight-usage")
@@ -2092,8 +2717,11 @@ class CrossLinkShapeTest(unittest.TestCase):
     def test_links_are_flat_not_kind_spec_wrapped(self):
         """THE BUG. A `spec` wrapper is silently dropped and every field falls back to empty."""
         for link in self.links:
-            self.assertNotIn("kind", link,
-                             "DashboardLink is flat  -  a kind/spec wrapper is discarded by the API")
+            self.assertNotIn(
+                "kind",
+                link,
+                "DashboardLink is flat  -  a kind/spec wrapper is discarded by the API",
+            )
             self.assertNotIn("spec", link)
 
     def test_every_required_field_is_present(self):
@@ -2135,20 +2763,38 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
         if with_metadata:
             panel = build.rules_coverage_panel("Neutral title", "cost_summary", "infinity")
         elif with_infinity:
-            query = build.data_query(build.INFINITY_TYPE, "infinity", {
-                "parser": "backend", "root_selector": "rows",
-                "columns": [{"selector": " Stack", "text": "Stack", "type": "string"}],
-                "url": "https://example.invalid/views/example.json",
-                "filterExpression": 'Stack =~ "^(obs-hub)$"',
-            }, "A")
-            panel = build._panel("table", "", [query], build.viz("table", {  # noqa: SLF001
-                "options": {}, "fieldConfig": {"defaults": {}, "overrides": []},
-            }))
+            query = build.data_query(
+                build.INFINITY_TYPE,
+                "infinity",
+                {
+                    "parser": "backend",
+                    "root_selector": "rows",
+                    "columns": [{"selector": " Stack", "text": "Stack", "type": "string"}],
+                    "url": "https://example.invalid/views/example.json",
+                    "filterExpression": 'Stack =~ "^(obs-hub)$"',
+                },
+                "A",
+            )
+            panel = build._panel(
+                "table",
+                "",
+                [query],
+                build.viz(
+                    "table",
+                    {  # noqa: SLF001
+                        "options": {},
+                        "fieldConfig": {"defaults": {}, "overrides": []},
+                    },
+                ),
+            )
         else:
             panel = build.text_panel("text", "content")
         return build.dashboard(
-            "title", "description", {"panel": panel},
-            [build.tab("tab", ["panel"])], links=links,
+            "title",
+            "description",
+            {"panel": panel},
+            [build.tab("tab", ["panel"])],
+            links=links,
         )
 
     @staticmethod
@@ -2157,6 +2803,7 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
 
     def test_valid_persisted_envelopes_pass(self):
         import bin.dashboards as dash
+
         spec = self._spec(with_infinity=True, links=build.cross_links("gcinsight-estate"))
         dash.verify_persisted("uid", spec, self._resource("uid", spec))
 
@@ -2169,6 +2816,7 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
     def test_a_persisted_flat_link_losing_its_title_is_refused(self):
         import copy
         import bin.dashboards as dash
+
         spec = self._spec(links=build.cross_links("gcinsight-estate"))
         saved = copy.deepcopy(self._resource("uid", spec))
         saved["spec"]["links"][0]["title"] = ""
@@ -2178,6 +2826,7 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
     def test_a_persisted_infinity_query_losing_columns_is_refused(self):
         import copy
         import bin.dashboards as dash
+
         spec = self._spec(with_infinity=True)
         saved = copy.deepcopy(self._resource("uid", spec))
         query_spec = saved["spec"]["elements"]["panel"]["spec"]["data"]["spec"]["queries"][0][
@@ -2196,9 +2845,7 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
             "url": lambda query: query["spec"].__setitem__(
                 "url", "https://wrong.invalid/view.json"
             ),
-            "datasource": lambda query: query.__setitem__(
-                "datasource", {"name": "wrong-uid"}
-            ),
+            "datasource": lambda query: query.__setitem__("datasource", {"name": "wrong-uid"}),
             "group": lambda query: query.__setitem__("group", "prometheus"),
             "parser": lambda query: query["spec"].__setitem__("parser", "frontend"),
             "root_selector": lambda query: query["spec"].__setitem__("root_selector", "meta"),
@@ -2208,8 +2855,9 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
             with self.subTest(label=label):
                 spec = self._spec(with_infinity=True)
                 saved = copy.deepcopy(self._resource("uid", spec))
-                query = saved["spec"]["elements"]["panel"]["spec"]["data"]["spec"] \
-                    ["queries"][0]["spec"]["query"]
+                query = saved["spec"]["elements"]["panel"]["spec"]["data"]["spec"]["queries"][0][
+                    "spec"
+                ]["query"]
                 mutate(query)
                 with self.assertRaisesRegex(ValueError, "query|DataQuery"):
                     dash.verify_persisted("uid", spec, saved)
@@ -2220,8 +2868,9 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
 
         spec = self._spec(with_infinity=True)
         saved = copy.deepcopy(self._resource("uid", spec))
-        spec["spec"]["elements"]["panel"]["spec"]["data"]["spec"]["queries"][0] \
-            ["spec"]["query"] = None
+        spec["spec"]["elements"]["panel"]["spec"]["data"]["spec"]["queries"][0]["spec"]["query"] = (
+            None
+        )
         with self.assertRaisesRegex(ValueError, "expected Infinity query.*no query spec"):
             dash.verify_persisted("uid", spec, saved)
 
@@ -2231,8 +2880,9 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
 
         spec = self._spec(with_metadata=True)
         saved = copy.deepcopy(self._resource("uid", spec))
-        saved["spec"]["elements"]["panel"]["spec"]["data"]["spec"]["queries"][0] \
-            ["spec"]["query"]["spec"]["root_selector"] = "rows"
+        saved["spec"]["elements"]["panel"]["spec"]["data"]["spec"]["queries"][0]["spec"]["query"][
+            "spec"
+        ]["root_selector"] = "rows"
         with self.assertRaisesRegex(ValueError, "root_selector.*changed"):
             dash.verify_persisted("uid", spec, saved)
 
@@ -2247,8 +2897,9 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
                     spec = self._spec(with_infinity=True)
                     saved = copy.deepcopy(self._resource("uid", spec))
                     target = spec if boundary == "authored" else saved
-                    query_spec = target["spec"]["elements"]["panel"]["spec"]["data"] \
-                        ["spec"]["queries"][0]["spec"]["query"]["spec"]
+                    query_spec = target["spec"]["elements"]["panel"]["spec"]["data"]["spec"][
+                        "queries"
+                    ][0]["spec"]["query"]["spec"]
                     if label == "missing":
                         query_spec.pop("root_selector")
                     else:
@@ -2271,6 +2922,7 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
     def test_a_persisted_panel_id_change_is_refused(self):
         import copy
         import bin.dashboards as dash
+
         spec = self._spec()
         saved = copy.deepcopy(self._resource("uid", spec))
         saved["spec"]["elements"]["panel"]["spec"]["id"] += 1
@@ -2280,37 +2932,55 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
     def test_business_charts_executable_options_round_trip_exactly(self):
         import copy
         import bin.dashboards as dash
+
         panel = build._panel(  # noqa: SLF001
-            "chart", "", [], build.viz("volkovlabs-echarts-panel", {
-                "options": {"getOption": "return {series: []};", "theme": "dark"},
-                "fieldConfig": {"defaults": {}, "overrides": []},
-            }),
+            "chart",
+            "",
+            [],
+            build.viz(
+                "volkovlabs-echarts-panel",
+                {
+                    "options": {"getOption": "return {series: []};", "theme": "dark"},
+                    "fieldConfig": {"defaults": {}, "overrides": []},
+                },
+            ),
         )
-        spec = build.dashboard("title", "description", {"panel": panel},
-                               [build.tab("tab", ["panel"])])
+        spec = build.dashboard(
+            "title", "description", {"panel": panel}, [build.tab("tab", ["panel"])]
+        )
         saved = copy.deepcopy(self._resource("uid", spec))
-        saved["spec"]["elements"]["panel"]["spec"]["vizConfig"]["spec"]["options"] \
-            ["getOption"] = "return {};"
+        saved["spec"]["elements"]["panel"]["spec"]["vizConfig"]["spec"]["options"]["getOption"] = (
+            "return {};"
+        )
         with self.assertRaisesRegex(ValueError, "getOption"):
             dash.verify_persisted("uid", spec, saved)
 
     def test_third_party_nested_options_cannot_be_silently_dropped(self):
         import copy
         import bin.dashboards as dash
+
         panel = build._panel(  # noqa: SLF001
-            "table", "", [], build.viz("volkovlabs-table-panel", {
-                "options": {
-                    "tables": [{"name": "main", "pagination": {"enabled": True, "size": 50}}],
-                    "editing": {"enabled": False},
+            "table",
+            "",
+            [],
+            build.viz(
+                "volkovlabs-table-panel",
+                {
+                    "options": {
+                        "tables": [{"name": "main", "pagination": {"enabled": True, "size": 50}}],
+                        "editing": {"enabled": False},
+                    },
+                    "fieldConfig": {"defaults": {}, "overrides": []},
                 },
-                "fieldConfig": {"defaults": {}, "overrides": []},
-            }),
+            ),
         )
-        spec = build.dashboard("title", "description", {"panel": panel},
-                               [build.tab("tab", ["panel"])])
+        spec = build.dashboard(
+            "title", "description", {"panel": panel}, [build.tab("tab", ["panel"])]
+        )
         saved = copy.deepcopy(self._resource("uid", spec))
-        del saved["spec"]["elements"]["panel"]["spec"]["vizConfig"]["spec"]["options"] \
-            ["tables"][0]["pagination"]
+        del saved["spec"]["elements"]["panel"]["spec"]["vizConfig"]["spec"]["options"]["tables"][0][
+            "pagination"
+        ]
         with self.assertRaisesRegex(ValueError, "pagination"):
             dash.verify_persisted("uid", spec, saved)
 
@@ -2321,8 +2991,9 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
 
         for contract in ("ordinary", "metadata"):
             with self.subTest(contract=contract):
-                spec = self._spec(with_infinity=contract == "ordinary",
-                                  with_metadata=contract == "metadata")
+                spec = self._spec(
+                    with_infinity=contract == "ordinary", with_metadata=contract == "metadata"
+                )
                 calls = []
                 saved = copy.deepcopy(self._resource("uid", spec))
 
@@ -2340,8 +3011,7 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
                 self.assertEqual(response, saved)
                 self.assertEqual(calls[1][2]["spec"], spec["spec"])
                 self.assertEqual(saved["spec"], spec["spec"])
-                self.assertEqual([method for method, _path, _body in calls],
-                                 ["GET", "POST", "GET"])
+                self.assertEqual([method for method, _path, _body in calls], ["GET", "POST", "GET"])
 
 
 class EveryPanelExplainsItselfTest(unittest.TestCase):
@@ -2359,6 +3029,7 @@ class EveryPanelExplainsItselfTest(unittest.TestCase):
 
     def _panels(self):
         import bin.dashboards as dash
+
         for name, builder in dash.BUILDERS.items():
             _, _, _, el, _ = builder("infinity-uid")
             el = {**build.banner_elements(), **el}
@@ -2376,20 +3047,24 @@ class EveryPanelExplainsItselfTest(unittest.TestCase):
 
     def test_every_panel_has_a_tooltip(self):
         for label, spec in self._panels():
-            self.assertTrue((spec.get("description") or "").strip(),
-                            f"{label} ({spec.get('title')!r}) has no description, so its info tooltip is "
-                            f"absent and the number is unexplained in the product")
+            self.assertTrue(
+                (spec.get("description") or "").strip(),
+                f"{label} ({spec.get('title')!r}) has no description, so its info tooltip is "
+                f"absent and the number is unexplained in the product",
+            )
 
     def test_no_tooltip_is_too_short_to_be_useful(self):
         """A three-word description passes a presence check and explains nothing."""
         for label, spec in self._panels():
             desc = (spec.get("description") or "").strip()
             self.assertGreaterEqual(
-                len(desc), self.MIN_LENGTH,
-                f"{label} tooltip is {len(desc)} chars  -  too short to define anything: {desc!r}")
+                len(desc),
+                self.MIN_LENGTH,
+                f"{label} tooltip is {len(desc)} chars  -  too short to define anything: {desc!r}",
+            )
 
     def test_a_tooltip_never_just_restates_the_title(self):
-        """"Stickiness" described as "the stickiness" is the failure this catches."""
+        """ "Stickiness" described as "the stickiness" is the failure this catches."""
         for label, spec in self._panels():
             title = (spec.get("title") or "").strip().lower().rstrip(".")
             desc = (spec.get("description") or "").strip().lower().rstrip(".")
@@ -2401,11 +3076,11 @@ class EveryPanelExplainsItselfTest(unittest.TestCase):
         Keyed on the panel whose tooltip must carry the definition, and a word that definition needs.
         """
         wanted = {
-            "usage.n_stick": ("daily", "monthly"),        # stickiness == DAU/MAU
-            "maturity.n_p90": ("90%",),                   # what a percentile means here
-            "maturity.n_ranked": ("denominator",),        # why it is not the estate total
-            "estate.n_users": ("billing", "adoption"),    # billed vs active users
-            "cost.n_ratio": ("billed",),                  # which user count the ratio uses
+            "usage.n_stick": ("daily", "monthly"),  # stickiness == DAU/MAU
+            "maturity.n_p90": ("90%",),  # what a percentile means here
+            "maturity.n_ranked": ("denominator",),  # why it is not the estate total
+            "estate.n_users": ("billing", "adoption"),  # billed vs active users
+            "cost.n_ratio": ("billed",),  # which user count the ratio uses
             "operations.n_engaged": ("response", "seven days"),  # separately qualified count
         }
         found = dict(self._panels())
@@ -2413,8 +3088,9 @@ class EveryPanelExplainsItselfTest(unittest.TestCase):
             self.assertIn(label, found, f"{label} no longer exists  -  update this list")
             desc = (found[label].get("description") or "").lower()
             for term in terms:
-                self.assertIn(term.lower(), desc,
-                              f"{label} tooltip does not explain {term!r}: {desc[:110]!r}")
+                self.assertIn(
+                    term.lower(), desc, f"{label} tooltip does not explain {term!r}: {desc[:110]!r}"
+                )
 
     def test_the_ownership_tooltip_does_not_describe_the_obsolete_partial_view(self):
         """Hydration replaced the two-row limited-run artifact with the full owner directory."""
@@ -2429,7 +3105,8 @@ class EveryPanelExplainsItselfTest(unittest.TestCase):
         """The panel already shows the live value; dated copies in help text drift and contradict it."""
         for label, spec in self._panels():
             self.assertNotRegex(
-                spec["description"], r"(?i)measured\s+202\d-",
+                spec["description"],
+                r"(?i)measured\s+202\d-",
                 f"{label} embeds a dated live measurement in its tooltip",
             )
 
@@ -2440,6 +3117,7 @@ class RecentDashboardPresentationContractsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import bin.dashboards as dash
+
         cls.dash = dash
         cls.risk = dash.d_risk("infinity-uid")[3]
         cls.ai = dash.d_ai("infinity-uid")[3]
@@ -2450,16 +3128,19 @@ class RecentDashboardPresentationContractsTest(unittest.TestCase):
     @staticmethod
     def _visible_columns(panel):
         organize = panel["spec"]["data"]["spec"]["transformations"][0]["spec"]["options"]
-        return [name for name, _index in sorted(organize["indexByName"].items(),
-                                                key=lambda item: item[1])
-                if not organize["excludeByName"].get(name)]
+        return [
+            name
+            for name, _index in sorted(organize["indexByName"].items(), key=lambda item: item[1])
+            if not organize["excludeByName"].get(name)
+        ]
 
     def test_fleet_headlines_show_active_inactive_share_and_enabled_configuration(self):
         for key in ("n_coll_active", "n_coll_inactive", "n_coll_inactive_share", "n_pipe_enabled"):
             self.assertIn(key, self.risk)
         panel = self.risk["n_coll_inactive_share"]["spec"]
-        self.assertEqual(panel["vizConfig"]["spec"]["fieldConfig"]["defaults"]["unit"],
-                         "percentunit")
+        self.assertEqual(
+            panel["vizConfig"]["spec"]["fieldConfig"]["defaults"]["unit"], "percentunit"
+        )
         expr = panel["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]["expr"]
         self.assertIn("gcinsight_risk_collectors_inactive", expr)
         self.assertIn("gcinsight_risk_collectors_active", expr)
@@ -2467,20 +3148,31 @@ class RecentDashboardPresentationContractsTest(unittest.TestCase):
     def test_retention_status_table_and_coverage_stats_are_placed_and_typed(self):
         _uid, dashboard = self.dash.assemble("risk", "infinity-uid")
         panels = dashboard["spec"]["elements"]
-        logs_tab = next(tab for tab in dashboard["spec"]["layout"]["spec"]["tabs"]
-                        if tab["spec"]["title"] == "Logs retention")
+        logs_tab = next(
+            tab
+            for tab in dashboard["spec"]["layout"]["spec"]["tabs"]
+            if tab["spec"]["title"] == "Logs retention"
+        )
         placed = _placed_names(logs_tab)
         self.assertIn("retention_policy_status", placed)
         self.assertIn("retention_policy_gaps", placed)
-        query = panels["retention_policy_status"]["spec"]["data"]["spec"]["queries"][0][
-            "spec"]["query"]["spec"]
+        query = panels["retention_policy_status"]["spec"]["data"]["spec"]["queries"][0]["spec"][
+            "query"
+        ]["spec"]
         self.assertTrue(query["url"].endswith("/views/risk_retention_policy_status.json"))
         self.assertEqual(query["parser"], "backend")
         self.assertEqual(query["root_selector"], "rows")
-        self.assertEqual([(col["text"], col["type"]) for col in query["columns"]], [
-            ("Stack", "string"), ("Selector", "string"), ("Expected days", "number"),
-            ("Effective days", "number"), ("Streams (7d)", "number"), ("Status", "string"),
-        ])
+        self.assertEqual(
+            [(col["text"], col["type"]) for col in query["columns"]],
+            [
+                ("Stack", "string"),
+                ("Selector", "string"),
+                ("Expected days", "number"),
+                ("Effective days", "number"),
+                ("Streams (7d)", "number"),
+                ("Status", "string"),
+            ],
+        )
         for key, metric in {
             "n_retention_measured": "gcinsight_risk_retention_stacks_measured",
             "n_retention_policy_compliant": "gcinsight_risk_retention_policy_compliant_stacks",
@@ -2488,8 +3180,10 @@ class RecentDashboardPresentationContractsTest(unittest.TestCase):
             "n_retention_policy_unreadable": "gcinsight_risk_retention_policy_unreadable_stacks",
         }.items():
             self.assertIn(key, placed)
-            self.assertEqual(panels[key]["spec"]["data"]["spec"]["queries"][0][
-                "spec"]["query"]["spec"]["expr"], metric)
+            self.assertEqual(
+                panels[key]["spec"]["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]["expr"],
+                metric,
+            )
 
     def test_retention_status_table_is_withheld_until_view_is_published(self):
         from unittest.mock import patch
@@ -2545,7 +3239,8 @@ class RecentDashboardPresentationContractsTest(unittest.TestCase):
         self.assertIn('kind="high_confidence"', high_expr)
         self.assertIn('kind="possible"', possible_expr)
         self.assertEqual(
-            measured_expr, "gcinsight_risk_label_cardinality_stacks_measured",
+            measured_expr,
+            "gcinsight_risk_label_cardinality_stacks_measured",
         )
         self.assertIn("mimir", high["description"].lower())
         self.assertIn("top 20", high["description"].lower())
@@ -2556,8 +3251,7 @@ class RecentDashboardPresentationContractsTest(unittest.TestCase):
         self.assertIn("mimir", prose)
         self.assertIn("top 20", prose)
         self.assertIn("does not cover loki, tempo or pyroscope", prose)
-        tab = next(tab for tab in risk[4]
-                   if tab["spec"]["title"] == "Label cardinality")
+        tab = next(tab for tab in risk[4] if tab["spec"]["title"] == "Label cardinality")
         rows = tab["spec"]["layout"]["spec"]["rows"]
         self.assertEqual(
             _placed_names(rows[0])[:2],
@@ -2572,8 +3266,10 @@ class RecentDashboardPresentationContractsTest(unittest.TestCase):
         def fake_table(title, view_name, _ds, **_kwargs):
             return build.text_panel(title, view_name)
 
-        with mock.patch.object(self.dash, "_published_views_exist", return_value=True), \
-                mock.patch.object(build, "table_panel", side_effect=fake_table):
+        with (
+            mock.patch.object(self.dash, "_published_views_exist", return_value=True),
+            mock.patch.object(build, "table_panel", side_effect=fake_table),
+        ):
             cost = self.dash.d_cost("infinity-uid")
             risk = self.dash.d_risk("infinity-uid")
 
@@ -2583,23 +3279,42 @@ class RecentDashboardPresentationContractsTest(unittest.TestCase):
         self.assertIn("adaptive_logs_recommendations", cost_tabs["Adaptive Logs"])
         self.assertIn("adaptive_metric_recommendations", cost_tabs["Savings available"])
 
-        for key in ("public_dashboards", "alert_routing_inventory", "alert_routing_findings",
-                    "label_cardinality"):
+        for key in (
+            "public_dashboards",
+            "alert_routing_inventory",
+            "alert_routing_findings",
+            "label_cardinality",
+        ):
             self.assertIn(key, risk[3])
         risk_tabs = {tab["spec"]["title"]: set(_placed_names(tab)) for tab in risk[4]}
         self.assertIn("public_dashboards", risk_tabs["Public dashboards"])
         self.assertLessEqual(
-            {"alert_routing_inventory", "alert_routing_findings"}, risk_tabs["Alert routing"],
+            {"alert_routing_inventory", "alert_routing_findings"},
+            risk_tabs["Alert routing"],
         )
         self.assertIn("label_cardinality", risk_tabs["Label cardinality"])
 
     def test_service_account_inventory_is_a_named_same_tab_drilldown(self):
         self.assertEqual(
             self._visible_columns(self.risk["sa_inventory"]),
-            ["Stack", "Service account", "Kind", "Role", "Assigned roles", "Role read",
-             "Tokens", "Expired tokens", "Non-expiring tokens", "Never-used tokens",
-             "Stale live tokens (90d)", "Nearest token expiry", "Token read", "Token hygiene",
-             "Disabled", "Flag"],
+            [
+                "Stack",
+                "Service account",
+                "Kind",
+                "Role",
+                "Assigned roles",
+                "Role read",
+                "Tokens",
+                "Expired tokens",
+                "Non-expiring tokens",
+                "Never-used tokens",
+                "Stale live tokens (90d)",
+                "Nearest token expiry",
+                "Token read",
+                "Token hygiene",
+                "Disabled",
+                "Flag",
+            ],
         )
         scope = self.risk["t_sa_scope"]["spec"]
         content = scope["vizConfig"]["spec"]["options"]["content"]
@@ -2611,11 +3326,24 @@ class RecentDashboardPresentationContractsTest(unittest.TestCase):
     def test_ai_reconciliation_table_exposes_the_source_disagreements_and_token_split(self):
         self.assertEqual(
             self._visible_columns(self.ai["tbl_ai_reconciliation"]),
-            ["Stack", "Region", "Messages", "Messages categorised", "Messages uncategorised",
-             "Categorised exceeds total", "Chat tokens", "Investigation tokens",
-             "Investigations created", "Investigations by Assistant", "Investigations by user",
-             "Tenant skills", "Tenant rules", "Tenant automations", "Tenant MCP integrations",
-             "Detail"],
+            [
+                "Stack",
+                "Region",
+                "Messages",
+                "Messages categorised",
+                "Messages uncategorised",
+                "Categorised exceeds total",
+                "Chat tokens",
+                "Investigation tokens",
+                "Investigations created",
+                "Investigations by Assistant",
+                "Investigations by user",
+                "Tenant skills",
+                "Tenant rules",
+                "Tenant automations",
+                "Tenant MCP integrations",
+                "Detail",
+            ],
         )
 
     def test_ai_full_table_exposes_the_stack_population_it_already_collects(self):
@@ -2630,8 +3358,11 @@ class RecentDashboardPresentationContractsTest(unittest.TestCase):
             desc = self.risk[key]["spec"]["description"]
             self.assertNotRegex(desc, r"(?i)\b(?:about|roughly)\s+\d")
             self.assertNotRegex(desc, r"\b\d+\s+(?:of\s+\d+|stacks configured)")
-        self.assertNotIn("t_fleet", self.risk,
-                         "one axis must not mix collector registrations with a count of stacks")
+        self.assertNotIn(
+            "t_fleet",
+            self.risk,
+            "one axis must not mix collector registrations with a count of stacks",
+        )
 
     def test_maturity_panels_pin_the_current_rubric_version(self):
         def expressions(value):
@@ -2671,8 +3402,17 @@ class RecentDashboardPresentationContractsTest(unittest.TestCase):
         )
         self.assertEqual(
             self._visible_columns(elements["fleet_pipelines"]),
-            ["Stack", "Pipeline", "Enabled", "Source", "Enabled collectors targeted",
-             "Collectors targeted", "Config type", "Matchers", "Updated at"],
+            [
+                "Stack",
+                "Pipeline",
+                "Enabled",
+                "Source",
+                "Enabled collectors targeted",
+                "Collectors targeted",
+                "Config type",
+                "Matchers",
+                "Updated at",
+            ],
         )
         collectors = next(tab for tab in tabs if tab["spec"]["title"] == "Collectors")
         placed = set(_placed_names(collectors))
@@ -2744,21 +3484,31 @@ class RecentDashboardPresentationContractsTest(unittest.TestCase):
 
     def test_pillar_j_presents_public_dashboards_as_observed_activity_not_inventory(self):
         """Usage events prove exposure, but cannot say when sharing was configured or enumerate it."""
-        _uid, _title, dashboard_description, elements, _tabs = self.dash.d_dashboards("infinity-uid")
-        self.assertEqual(elements["n_public"]["spec"]["title"],
-                         "Public dashboards observed in use")
-        self.assertEqual(elements["n_public_events"]["spec"]["title"],
-                         "Public dashboard opens")
-        self.assertEqual(elements["t_public"]["spec"]["title"],
-                         "Public dashboard opens over time, by stack - changing top-N membership")
-        prose = " ".join([
-            dashboard_description,
-            *(f"{elements[key]['spec']['title']} {elements[key]['spec']['description']}"
-              for key in ("n_public", "n_public_events", "tbl_public", "t_public")),
-        ]).lower()
+        _uid, _title, dashboard_description, elements, _tabs = self.dash.d_dashboards(
+            "infinity-uid"
+        )
+        self.assertEqual(elements["n_public"]["spec"]["title"], "Public dashboards observed in use")
+        self.assertEqual(elements["n_public_events"]["spec"]["title"], "Public dashboard opens")
+        self.assertEqual(
+            elements["t_public"]["spec"]["title"],
+            "Public dashboard opens over time, by stack - changing top-N membership",
+        )
+        prose = " ".join(
+            [
+                dashboard_description,
+                *(
+                    f"{elements[key]['spec']['title']} {elements[key]['spec']['description']}"
+                    for key in ("n_public", "n_public_events", "tbl_public", "t_public")
+                ),
+            ]
+        ).lower()
         for stale_claim in (
-            "being made public", "compliance deliverable", "compliance check",
-            "policy target", "any value above zero is a breach", "measurable nowhere else",
+            "being made public",
+            "compliance deliverable",
+            "compliance check",
+            "policy target",
+            "any value above zero is a breach",
+            "measurable nowhere else",
         ):
             self.assertNotIn(stale_claim, prose)
         self.assertIn("configured inventory", prose)
@@ -2766,8 +3516,14 @@ class RecentDashboardPresentationContractsTest(unittest.TestCase):
 
     def test_pillar_j_every_per_stack_trend_honours_the_stack_selector(self):
         for key in (
-            "t_viewers", "t_viewed", "t_views", "t_public", "t_anon", "t_panel_queries",
-            "t_cache", "t_errors",
+            "t_viewers",
+            "t_viewed",
+            "t_views",
+            "t_public",
+            "t_anon",
+            "t_panel_queries",
+            "t_cache",
+            "t_errors",
         ):
             with self.subTest(panel=key):
                 queries = self.dashboard_usage[key]["spec"]["data"]["spec"]["queries"]
@@ -2814,6 +3570,7 @@ class CoverageOutcomeValueTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import bin.dashboards as dashboards
+
         cls.dash = dashboards
         cls.elements = dashboards.d_coverage("infinity-uid")[3]
 
@@ -2847,10 +3604,13 @@ class CoverageOutcomeValueTest(unittest.TestCase):
         self.assertNotIn("gcinsight_estate_active_users", billed)
         # Product quantities no longer form an unsupported USD/service unit price. Keep both raw
         # inputs visible independently; the billed-user diagnostic above is a separate existing model.
-        self.assertEqual(self._exprs("n_spend_app_service"), [
-            "sum(grafanacloud_org_app_o11y_overage)",
-            "sum(grafanacloud_app_observability_service_entity_count)",
-        ])
+        self.assertEqual(
+            self._exprs("n_spend_app_service"),
+            [
+                "sum(grafanacloud_org_app_o11y_overage)",
+                "sum(grafanacloud_app_observability_service_entity_count)",
+            ],
+        )
 
     def test_service_register_names_completeness_without_claiming_protection(self):
         spec = self.elements["tbl_services"]["spec"]
@@ -2873,11 +3633,16 @@ def dashboard_coverage_inventory():
 
     with tempfile.TemporaryDirectory() as directory:
         make_local_views.main(["--out", directory])
-        payloads = {p.stem: json.loads(p.read_text()) for p in pathlib.Path(directory).glob("*.json")}
-        with (mock.patch.object(build, "VIEWS_DIR", directory),
-              mock.patch.object(build, "BUCKET", "synthetic-coverage")):
-            assembled = {name: dashboards.assemble(name, "infinity-uid")[1]
-                         for name in dashboards.BUILDERS}
+        payloads = {
+            p.stem: json.loads(p.read_text()) for p in pathlib.Path(directory).glob("*.json")
+        }
+        with (
+            mock.patch.object(build, "VIEWS_DIR", directory),
+            mock.patch.object(build, "BUCKET", "synthetic-coverage"),
+        ):
+            assembled = {
+                name: dashboards.assemble(name, "infinity-uid")[1] for name in dashboards.BUILDERS
+            }
 
     rendered = {}
     metric_panels = {}
@@ -2889,14 +3654,19 @@ def dashboard_coverage_inventory():
             hidden = set()
             for transform in data.get("transformations", []):
                 if transform["spec"]["id"] == "organize":
-                    hidden.update(k for k, v in transform["spec"]["options"]
-                                  .get("excludeByName", {}).items() if v)
+                    hidden.update(
+                        k
+                        for k, v in transform["spec"]["options"].get("excludeByName", {}).items()
+                        if v
+                    )
             for query in data.get("queries", []):
                 inner = query["spec"]["query"]
                 spec = inner["spec"]
                 expr = spec.get("expr", "")
                 for metric in budget.CATALOGUE:
-                    if EveryEmittedMetricIsRenderedOrAlertedTest._contains_metric(expr, metric.name):
+                    if EveryEmittedMetricIsRenderedOrAlertedTest._contains_metric(
+                        expr, metric.name
+                    ):
                         metric_panels.setdefault(metric.name, []).append(reference)
                 if inner["group"] != build.INFINITY_TYPE:
                     continue
@@ -2906,10 +3676,13 @@ def dashboard_coverage_inventory():
                 view = match.group(1)
                 root = spec.get("root_selector", "")
                 from tests.test_dashboard_coverage import strip_stack_projection
+
                 root = strip_stack_projection(root)
                 # Only this exact type-preserving tenant projection retains source lineage.
-                if root == ('rows ~> |$|{"enabled": $type(enabled) = "boolean" ? enabled : null, '
-                            '"authenticationFailed": $type(authenticationFailed) = "boolean" ? authenticationFailed : null}|'):
+                if root == (
+                    'rows ~> |$|{"enabled": $type(enabled) = "boolean" ? enabled : null, '
+                    '"authenticationFailed": $type(authenticationFailed) = "boolean" ? authenticationFailed : null}|'
+                ):
                     root = "rows"
                 # This exact optional-object expression selects the same observed field lineage;
                 # arbitrary expressions are not credited as displaying a guessed metadata path.
@@ -2923,23 +3696,29 @@ def dashboard_coverage_inventory():
                     if display in hidden:
                         continue
                     if viz["group"] == "marcusolsson-treemap-panel" and display not in (
-                        options.get("textField"), options.get("sizeField"),
-                        options.get("colorByField"), *options.get("labelFields", []),
+                        options.get("textField"),
+                        options.get("sizeField"),
+                        options.get("colorByField"),
+                        *options.get("labelFields", []),
                     ):
                         continue
-                    rendered.setdefault((view, f"{root}.{column['selector']}"), []).append(reference)
+                    rendered.setdefault((view, f"{root}.{column['selector']}"), []).append(
+                        reference
+                    )
 
     fields = []
     for view, payload in sorted(payloads.items()):
         # Rows are tabular: a nested object selected as one column is rendered as that object.
         selectors = {key for row in payload["rows"] for key in row}
         paths = {f"rows.{key}" for key in selectors}
+
         def leaves(value, prefix):
             if isinstance(value, dict) and value:
                 for key, child in value.items():
                     yield from leaves(child, f"{prefix}.{key}")
             else:
                 yield prefix
+
         paths.update(leaves(payload["meta"], "meta"))
         for field in sorted(paths):
             panels = sorted(set(rendered.get((view, field), [])))
@@ -2948,6 +3727,7 @@ def dashboard_coverage_inventory():
             # deliberately not credited to scan/input-age metrics: those describe another publication.
             # Shared finite private/audit debts, not rendered-field credit.
             from tests.test_dashboard_coverage import PRIVATE_EVIDENCE_DEBTS
+
             envelope_omissions = {
                 **{path: debt[0] for path, debt in PRIVATE_EVIDENCE_DEBTS.items()},
                 "meta.generated_at": "Exact-object metadata panels present this timestamp as Snapshot generated at and derived publication age.",
@@ -2960,14 +3740,24 @@ def dashboard_coverage_inventory():
             if not panels:
                 reason = envelope_omissions.get(field, "")
                 parts = field.split(".")
-                if len(parts) == 4 and parts[:2] == ["meta", "inputs"] and parts[2] in hydrate.INPUT_OWNER:
+                if (
+                    len(parts) == 4
+                    and parts[:2] == ["meta", "inputs"]
+                    and parts[2] in hydrate.INPUT_OWNER
+                ):
                     if parts[3] == "source":
                         reason = f"{parts[2]} provenance origin is diagnostic audit detail, not a product finding; retained in the object."
                     elif parts[3] == "age_seconds":
                         reason = f"{parts[2]} age at this object's publication is audit detail, not current age. Dashboard input-age panels evolve with time and are not credited as rendering this snapshot field."
-            fields.append({"view": view, "field": field, "panels": panels,
-                           "classification": "rendered" if panels else "deliberate" if reason else "gap",
-                           "reason": reason})
+            fields.append(
+                {
+                    "view": view,
+                    "field": field,
+                    "panels": panels,
+                    "classification": "rendered" if panels else "deliberate" if reason else "gap",
+                    "reason": reason,
+                }
+            )
 
     alerts = (pathlib.Path(__file__).resolve().parent.parent / "bin" / "alerts.py").read_text()
     metrics = []
@@ -2981,18 +3771,30 @@ def dashboard_coverage_inventory():
             reason = "Never emitted: superseded by Pillar J's public-dashboard counter."
         elif getattr(metric, "store", None) == "view":
             classification = "deliberate"
-            reason = "Catalogue view-budget entry, not a Mimir metric; fields inventoried separately."
-        metrics.append({"metric": metric.name, "panels": panels, "alerted": alerted,
-                        "classification": classification, "reason": reason})
-    return {"fields": fields, "metrics": metrics,
-            "unobserved_views": sorted(set(hydrate.VIEW_INPUTS) - set(payloads)),
-            "empty_views": sorted(view for view, payload in payloads.items() if not payload["rows"]),
-            "limitations": [
-                "Empty fixture views have no observed row fields; their declared fallback columns are not proof of published field coverage.",
-                "The local fixture publishes input source/age_seconds only; live hydration's available/tier/stale/state/reason variants are unobserved.",
-                "Nested row objects are inventoried as the selected JSON-valued column; metadata is inventoried recursively.",
-                "Metric references are actual assembled PromQL queries; alert-only classification searches the alert definitions, not prose on dashboards.",
-            ]}
+            reason = (
+                "Catalogue view-budget entry, not a Mimir metric; fields inventoried separately."
+            )
+        metrics.append(
+            {
+                "metric": metric.name,
+                "panels": panels,
+                "alerted": alerted,
+                "classification": classification,
+                "reason": reason,
+            }
+        )
+    return {
+        "fields": fields,
+        "metrics": metrics,
+        "unobserved_views": sorted(set(hydrate.VIEW_INPUTS) - set(payloads)),
+        "empty_views": sorted(view for view, payload in payloads.items() if not payload["rows"]),
+        "limitations": [
+            "Empty fixture views have no observed row fields; their declared fallback columns are not proof of published field coverage.",
+            "The local fixture publishes input source/age_seconds only; live hydration's available/tier/stale/state/reason variants are unobserved.",
+            "Nested row objects are inventoried as the selected JSON-valued column; metadata is inventoried recursively.",
+            "Metric references are actual assembled PromQL queries; alert-only classification searches the alert definitions, not prose on dashboards.",
+        ],
+    }
 
 
 class EveryPublishedViewIsRenderedSomewhereTest(unittest.TestCase):
@@ -3013,15 +3815,19 @@ class EveryPublishedViewIsRenderedSomewhereTest(unittest.TestCase):
     def setUpClass(cls):
         import json
         import pathlib
+
         fixture = pathlib.Path(__file__).resolve().parent / "fixtures" / "compose_inputs.json"
         if not fixture.exists():
-            raise unittest.SkipTest(f"{fixture} absent - regenerate with bin/make_compose_fixture.py")
+            raise unittest.SkipTest(
+                f"{fixture} absent - regenerate with bin/make_compose_fixture.py"
+            )
         cls.data = json.loads(fixture.read_text())
 
     def _produced(self) -> set[str]:
         from collector.coverage import Coverage
         from collector.emit import hydrate
         from collector.pillars import compose
+
         stacks = self.data["stacks"]
         cov = Coverage(tier="tX", total=len(stacks))
         for i in range(self.data["scanned"]):
@@ -3032,9 +3838,12 @@ class EveryPublishedViewIsRenderedSomewhereTest(unittest.TestCase):
 
     def test_tenant_lineage_only_credits_exact_projection_on_assembled_inventory(self):
         from bin import dashboards
+
         original = dashboards.assemble
-        selector = ('rows ~> |$|{"enabled": $type(enabled) = "boolean" ? enabled : null, '
-                    '"authenticationFailed": $type(authenticationFailed) = "boolean" ? authenticationFailed : null}|')
+        selector = (
+            'rows ~> |$|{"enabled": $type(enabled) = "boolean" ? enabled : null, '
+            '"authenticationFailed": $type(authenticationFailed) = "boolean" ? authenticationFailed : null}|'
+        )
 
         def inventory(root, unknown_column=False):
             def assemble(name, *args, **kwargs):
@@ -3048,30 +3857,44 @@ class EveryPublishedViewIsRenderedSomewhereTest(unittest.TestCase):
                             if column["selector"] == "enabled":
                                 column["selector"] = "fabricated"
                 return result
+
             with mock.patch.object(dashboards, "assemble", side_effect=assemble):
-                return [row for row in dashboard_coverage_inventory()["fields"]
-                        if row["view"] == "ai_tenant_config" and row["field"].startswith("rows.")]
+                return [
+                    row
+                    for row in dashboard_coverage_inventory()["fields"]
+                    if row["view"] == "ai_tenant_config" and row["field"].startswith("rows.")
+                ]
 
         baseline = inventory(selector)
         self.assertTrue(baseline)
         self.assertTrue(all(row["panels"] for row in baseline))
-        for mutation in (selector.replace('"enabled":', '"fabricated":'),
-                         selector.replace('enabled : null', 'true : false'),
-                         selector + '[enabled = true]', 'rows.{"enabled": enabled}',
-                         'rows.enabled', 'rows[enabled = true]'):
+        for mutation in (
+            selector.replace('"enabled":', '"fabricated":'),
+            selector.replace("enabled : null", "true : false"),
+            selector + "[enabled = true]",
+            'rows.{"enabled": enabled}',
+            "rows.enabled",
+            "rows[enabled = true]",
+        ):
             with self.subTest(root=mutation):
                 self.assertTrue(all(not row["panels"] for row in inventory(mutation)))
         unknown = inventory(selector, unknown_column=True)
-        self.assertEqual(next(row for row in unknown if row["field"] == "rows.enabled")["panels"], [])
+        self.assertEqual(
+            next(row for row in unknown if row["field"] == "rows.enabled")["panels"], []
+        )
         from tests.test_dashboard_coverage import STACK_PRESENTATION_PROJECTIONS
+
         suffix = STACK_PRESENTATION_PROJECTIONS[0]
         self.assertTrue(all(row["panels"] for row in inventory(selector + suffix)))
-        for mutation in (suffix.replace(': null', ': "invented"'),
-                         suffix.replace(': $type', ', "forged": true, "x": $type'),
-                         suffix + '[enabled = true]', suffix + '.Stack'):
+        for mutation in (
+            suffix.replace(": null", ': "invented"'),
+            suffix.replace(": $type", ', "forged": true, "x": $type'),
+            suffix + "[enabled = true]",
+            suffix + ".Stack",
+        ):
             self.assertTrue(all(not row["panels"] for row in inventory(selector + mutation)))
         # Keep the pre-existing optional-object recognizer independently usable.
-        optional = inventory('$exists(rows) ? [rows] : []')
+        optional = inventory("$exists(rows) ? [rows] : []")
         self.assertTrue(all(row["panels"] for row in optional))
 
     def test_every_published_field_is_rendered_or_deliberate(self):
@@ -3081,12 +3904,14 @@ class EveryPublishedViewIsRenderedSomewhereTest(unittest.TestCase):
 
     def test_every_view_the_pillars_produce_has_a_panel(self):
         import bin.dashboards as dash
+
         rendered: set[str] = set()
         for name in dash.BUILDERS:
             rendered |= _views_referenced_by(name)
         orphans = sorted(self._produced() - rendered - self.EXEMPT)
         self.assertEqual(
-            orphans, [],
+            orphans,
+            [],
             f"published to S3 every run and rendered nowhere: {orphans}. Bind a panel to it, or add it "
             f"to EXEMPT with the reason it must not be rendered.",
         )
@@ -3124,26 +3949,36 @@ class EveryEmittedMetricIsRenderedOrAlertedTest(unittest.TestCase):
         import json
         import pathlib
         import bin.dashboards as dash
+
         blobs = [json.dumps(dash.assemble(name, "infinity-uid")[1]) for name in dash.BUILDERS]
-        blobs.append((pathlib.Path(__file__).resolve().parent.parent / "bin" / "alerts.py").read_text())
+        blobs.append(
+            (pathlib.Path(__file__).resolve().parent.parent / "bin" / "alerts.py").read_text()
+        )
         cls.haystack = "\n".join(blobs)
 
     @staticmethod
     def _contains_metric(text: str, name: str) -> bool:
-        return re.search(
-            rf"(?<![A-Za-z0-9_:]){re.escape(name)}(?![A-Za-z0-9_:])", text,
-        ) is not None
+        return (
+            re.search(
+                rf"(?<![A-Za-z0-9_:]){re.escape(name)}(?![A-Za-z0-9_:])",
+                text,
+            )
+            is not None
+        )
 
     def test_every_declared_metric_appears_on_a_dashboard_or_in_an_alert(self):
         from collector.emit import budget
+
         orphans = sorted(
-            m.name for m in budget.CATALOGUE
+            m.name
+            for m in budget.CATALOGUE
             if getattr(m, "store", None) != "view"
             and m.name not in self.NEVER_EMITTED
             and not self._contains_metric(self.haystack, m.name)
         )
         self.assertEqual(
-            orphans, [],
+            orphans,
+            [],
             f"emitted every run and rendered nowhere: {orphans}. Add a panel or an alert, or add it to "
             f"NEVER_EMITTED with the reason it is declared but not emitted.",
         )
@@ -3151,6 +3986,7 @@ class EveryEmittedMetricIsRenderedOrAlertedTest(unittest.TestCase):
     def test_never_emitted_entries_are_really_never_emitted(self):
         """An entry that starts being emitted must lose its exemption, not keep hiding behind it."""
         import pathlib
+
         src = "\n".join(
             p.read_text()
             for p in (pathlib.Path(__file__).resolve().parent.parent / "collector").rglob("*.py")
@@ -3164,6 +4000,7 @@ class EveryEmittedMetricIsRenderedOrAlertedTest(unittest.TestCase):
 class LabellingDashboardTest(unittest.TestCase):
     def test_registered_shipping_consumer_exists(self):
         import bin.dashboards as dash
+
         self.assertIn("labelling", dash.BUILDERS)
         self.assertEqual(dash.PILLAR_OF["labelling"], "L")
         self.assertIn(("gcinsight-labelling", "Labelling"), build.DASHBOARDS)
@@ -3173,17 +4010,24 @@ class LabellingDashboardTest(unittest.TestCase):
         import json
         import bin.dashboards as dash
         from tests.test_dashboard_coverage import consumers
+
         document = dash.assemble("labelling", "infinity-offline")[1]
 
         def assert_context(doc):
             fields, expressions, tabs = consumers({"labelling": doc})
-            score_tabs = {tab for tab, _panel, expr in expressions if "gcinsight_labelling_score" in expr}
+            score_tabs = {
+                tab for tab, _panel, expr in expressions if "gcinsight_labelling_score" in expr
+            }
             score_tabs.update(fields.get(("labelling_stack_summary", "rows.Score"), set()))
             self.assertTrue(score_tabs)
             for tab in score_tabs:
                 for column in ("Coverage", "Catalogue version"):
-                    self.assertIn(tab, fields.get(("labelling_stack_summary", f"rows.{column}"), set()),
-                                  f"Score on {tab} lacks {column}")
+                    self.assertIn(
+                        tab,
+                        fields.get(("labelling_stack_summary", f"rows.{column}"), set()),
+                        f"Score on {tab} lacks {column}",
+                    )
+
         assert_context(document)
         broken = copy.deepcopy(document)
         for element in broken["spec"]["elements"].values():
@@ -3201,24 +4045,37 @@ class LabellingDashboardTest(unittest.TestCase):
     def test_per_signal_and_not_evaluated_tables_use_public_results(self):
         import bin.dashboards as dash
         from collector.pillars import labelling
+
         document = dash.assemble("labelling", "infinity-offline")[1]
         elements = document["spec"]["elements"]
         for signal in labelling.SIGNALS:
-            q = elements[f"rules_{signal}"]["spec"]["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]
+            q = elements[f"rules_{signal}"]["spec"]["data"]["spec"]["queries"][0]["spec"]["query"][
+                "spec"
+            ]
             self.assertIn(f'Signal == "{signal}"', q["filterExpression"])
             self.assertIn("rows", q["root_selector"])
         q = elements["not_evaluated"]["spec"]["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]
         self.assertIn('Result == "not_evaluated"', q["filterExpression"])
-        self.assertEqual(set(build.DASHBOARD_INPUTS["labelling"]), {"label_inventory", "signal_inventory"})
+        self.assertEqual(
+            set(build.DASHBOARD_INPUTS["labelling"]), {"label_inventory", "signal_inventory"}
+        )
 
 
 class EnumDebtDispositionTest(unittest.TestCase):
-    KINDS = ("active_series", "alert_rules", "dashboards_per_user", "datasource_types",
-             "maturity_score", "series_per_billed_user", "signals_in_use")
+    KINDS = (
+        "active_series",
+        "alert_rules",
+        "dashboards_per_user",
+        "datasource_types",
+        "maturity_score",
+        "series_per_billed_user",
+        "signals_in_use",
+    )
 
     def test_each_benchmark_has_a_separate_placed_population_trend(self):
         from bin import dashboards
         from tests.test_dashboard_coverage import consumers
+
         doc = dashboards.assemble("value", "infinity-uid")[1]
         _fields, expressions, tabs = consumers({"value": doc})
         for kind in self.KINDS:
@@ -3233,23 +4090,37 @@ class EnumDebtDispositionTest(unittest.TestCase):
                 self.assertTrue(q["range"])
                 self.assertFalse(q["instant"])
                 self.assertNotIn("_", q["legendFormat"])
-                self.assertEqual(panel["vizConfig"]["spec"]["fieldConfig"]["defaults"]["unit"], "short")
+                self.assertEqual(
+                    panel["vizConfig"]["spec"]["fieldConfig"]["defaults"]["unit"], "short"
+                )
                 self.assertIn("upper-middle", panel["description"])
                 self.assertIn("population", panel["description"])
                 self.assertIn("not historical", panel["description"])
-        text = " ".join(doc["spec"]["elements"][f"t_bench_{k}"]["spec"]["description"] for k in self.KINDS)
-        for contract in ("truthy", "zero", "currentActiveUsers", "billingActiveUsers", "0-100", "not human"):
+        text = " ".join(
+            doc["spec"]["elements"][f"t_bench_{k}"]["spec"]["description"] for k in self.KINDS
+        )
+        for contract in (
+            "truthy",
+            "zero",
+            "currentActiveUsers",
+            "billingActiveUsers",
+            "0-100",
+            "not human",
+        ):
             self.assertIn(contract, text)
 
     def test_matched_names_and_t4_completion_have_meaningful_placement(self):
         from bin import dashboards, alerts
         from tests.test_dashboard_coverage import consumers
+
         doc = dashboards.assemble("coverage", "infinity-uid")[1]
         _fields, _expr, tabs = consumers({"coverage": doc})
         self.assertIn("n_metric_matched", tabs[("coverage", "Classification evidence")])
         panel = doc["spec"]["elements"]["n_metric_matched"]["spec"]
-        self.assertEqual(panel["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]["expr"],
-                         'gcinsight_coverage_metric_names{kind="matched"}')
+        self.assertEqual(
+            panel["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]["expr"],
+            'gcinsight_coverage_metric_names{kind="matched"}',
+        )
         for contract in ("per-stack", "not globally distinct", "not a coverage share"):
             self.assertIn(contract, panel["description"])
         doc = dashboards.assemble("estate", "infinity-uid")[1]
@@ -3260,9 +4131,12 @@ class EnumDebtDispositionTest(unittest.TestCase):
         self.assertEqual(len(queries), len(alerts.TIERS))
         for tier, query in zip(alerts.TIERS, queries):
             q = query["spec"]["query"]["spec"]
-            self.assertEqual(q["expr"], 'time() - max_over_time('
-                             f'gcinsight_scan_completed_timestamp_seconds{{tier="{tier}"}}'
-                             f'[{build.FRESHNESS_LOOKBACK}])')
+            self.assertEqual(
+                q["expr"],
+                "time() - max_over_time("
+                f'gcinsight_scan_completed_timestamp_seconds{{tier="{tier}"}}'
+                f"[{build.FRESHNESS_LOOKBACK}])",
+            )
             self.assertEqual(q["legendFormat"], tier)
             self.assertTrue(q["range"])
         custom = panel["vizConfig"]["spec"]["fieldConfig"]["defaults"]["custom"]

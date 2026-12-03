@@ -24,7 +24,7 @@ fmt-check:
 [group('check')]
 [script('bash')]
 lint:
-    for f in requirements-dev.txt pyproject.toml Pipfile poetry.lock setup.py setup.cfg; do
+    for f in requirements-dev.txt Pipfile poetry.lock setup.py setup.cfg; do
       if [ -e "$f" ]; then
         echo "error: $f exists - the collector has one dependency file, requirements.txt." >&2
         echo "error: adding a package means a reviewed, hash-pinned line there and an image rebuild." >&2

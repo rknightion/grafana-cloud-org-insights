@@ -1,4 +1,5 @@
 """Opt-in presentation of the observer's bounded, private outcome evidence."""
+
 from __future__ import annotations
 
 import json
@@ -6,7 +7,11 @@ import json
 from collector.dashboards import build
 
 RECEIPT_VIEWS = (
-    "cost_summary", "usage_summary", "risk_summary", "value_summary", "coverage_summary",
+    "cost_summary",
+    "usage_summary",
+    "risk_summary",
+    "value_summary",
+    "coverage_summary",
 )
 COLUMNS = (
     ("tier", "Tier", "string"),
@@ -43,7 +48,7 @@ def selector(tier: str) -> str:
     # retains the time and fractional seconds without changing the instant.
     if tier not in ("t1", "t2", "t3", "t4"):
         raise ValueError("unsupported outcome tier")
-    return f'''(
+    return f"""(
   $age := function($stamp) {{ (
     $n := $type($stamp) = "string" ? ($millis() - $toMillis($replace($stamp, /\\+00:00$/, "Z"))) / 1000 : null;
     $type($n) = "number" ? ($n >= -300 ? $max([0, $n]) : null) : null
@@ -81,36 +86,60 @@ def selector(tier: str) -> str:
       "membership": "Unknown"
     }}
   ) }})[]
-)'''
+)"""
 
 
 def elements(ds: str) -> dict:
     panels = {"_outcome_help": build.text_panel("Collector outcome evidence", HELP)}
     for tier in ("t1", "t2", "t3", "t4"):
-        query = build.data_query(build.INFINITY_TYPE, ds, {
-            "type": "json", "source": "url", "format": "table", "parser": "backend",
-            "root_selector": selector(tier),
-            "columns": [{"selector": key, "text": label, "type": kind}
-                        for key, label, kind in COLUMNS],
-            "url": f"{build.bucket_url()}/views/outcomes/{tier}.json",
-            "url_options": {"method": "GET"},
-        }, "A")
+        query = build.data_query(
+            build.INFINITY_TYPE,
+            ds,
+            {
+                "type": "json",
+                "source": "url",
+                "format": "table",
+                "parser": "backend",
+                "root_selector": selector(tier),
+                "columns": [
+                    {"selector": key, "text": label, "type": kind} for key, label, kind in COLUMNS
+                ],
+                "url": f"{build.bucket_url()}/views/outcomes/{tier}.json",
+                "url_options": {"method": "GET"},
+            },
+            "A",
+        )
         panels[f"_outcome_{tier}"] = build._panel(
-            f"{tier.upper()} | Latest observed outcomes and dated successes", HELP, [query],
-            build.viz("table", {
-                "options": {"showHeader": True, "footer": {"show": False, "fields": []}},
-                "fieldConfig": {"defaults": {"noValue": "Unknown"}, "overrides": [
-                    {"matcher": {"id": "byName", "options": "Observer age (s)"},
-                     "properties": [{"id": "unit", "value": "s"}]},
-                ]},
-            }),
+            f"{tier.upper()} | Latest observed outcomes and dated successes",
+            HELP,
+            [query],
+            build.viz(
+                "table",
+                {
+                    "options": {"showHeader": True, "footer": {"show": False, "fields": []}},
+                    "fieldConfig": {
+                        "defaults": {"noValue": "Unknown"},
+                        "overrides": [
+                            {
+                                "matcher": {"id": "byName", "options": "Observer age (s)"},
+                                "properties": [{"id": "unit", "value": "s"}],
+                            },
+                        ],
+                    },
+                },
+            ),
         )
     return panels
 
 
 def tab() -> dict:
-    return build.rows_tab("Collector outcomes", [
-        build.row("How to read outcome evidence", ["_outcome_help"], max_columns=1),
-        *[build.row(f"{tier.upper()} observed evidence", [f"_outcome_{tier}"], max_columns=1)
-          for tier in ("t1", "t2", "t3", "t4")],
-    ])
+    return build.rows_tab(
+        "Collector outcomes",
+        [
+            build.row("How to read outcome evidence", ["_outcome_help"], max_columns=1),
+            *[
+                build.row(f"{tier.upper()} observed evidence", [f"_outcome_{tier}"], max_columns=1)
+                for tier in ("t1", "t2", "t3", "t4")
+            ],
+        ],
+    )

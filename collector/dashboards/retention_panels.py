@@ -25,8 +25,7 @@ _RETENTION_DIVERGES = f"({_RETENTION} != scalar(quantile(0.5, {_RETENTION})))"
 # stack and limit name, so `on(stack_id)` is its only join key. A candidate is not proof of a
 # per-stream setting: the collector performs that confirmation stack by stack.
 _CANDIDATE_STACKS = (
-    f"(count by(stack_id) ({_RETENTION_DIVERGES}) "
-    f"or count by(stack_id) ({_LOOKBACK_DIVERGES}))"
+    f"(count by(stack_id) ({_RETENTION_DIVERGES}) or count by(stack_id) ({_LOOKBACK_DIVERGES}))"
 )
 _DIVERGENCE = f"count({_CANDIDATE_STACKS})"
 # Billing reports nanoseconds; tables show whole days. Grafana's `d` unit rescales 31 days to
@@ -101,16 +100,29 @@ def _candidate_table() -> dict:
         "retention. A past divergence may remain visible after the values converge. A set lookback is a "
         "candidate signal of a likely per-stream retention override, not confirmation; the Risk "
         "dashboard's effective retention table lists the rules actually in force. Slugs come only from a "
-        "unique unit-valued range-end info observation, not historical identity reconstruction. " + _SCOPE,
-        [_table_query(retention, "A"), _table_query(lookback, "B"),
-         build.data_query("prometheus", build.USAGE_UID, {
-             # Only an unambiguous unit-valued info series provides a slug. Do not multiply
-             # durations by this mapping: unmatched or ambiguous identities keep their rows.
-             "expr": '(grafanacloud_grafana_instance_info{slug!=""} == 1) and on(stack_id) '
-                     '(count by(stack_id) (grafanacloud_grafana_instance_info) == 1)',
-             "legendFormat": "__auto", "range": False, "instant": True,
-             "editorMode": "code", "interval": "", "format": "table",
-         }, "C")],
+        "unique unit-valued range-end info observation, not historical identity reconstruction. "
+        + _SCOPE,
+        [
+            _table_query(retention, "A"),
+            _table_query(lookback, "B"),
+            build.data_query(
+                "prometheus",
+                build.USAGE_UID,
+                {
+                    # Only an unambiguous unit-valued info series provides a slug. Do not multiply
+                    # durations by this mapping: unmatched or ambiguous identities keep their rows.
+                    "expr": '(grafanacloud_grafana_instance_info{slug!=""} == 1) and on(stack_id) '
+                    "(count by(stack_id) (grafanacloud_grafana_instance_info) == 1)",
+                    "legendFormat": "__auto",
+                    "range": False,
+                    "instant": True,
+                    "editorMode": "code",
+                    "interval": "",
+                    "format": "table",
+                },
+                "C",
+            ),
+        ],
         build.viz(
             "table",
             {
@@ -142,12 +154,14 @@ def _candidate_table() -> dict:
             "kind": "groupBy",
             "spec": {
                 "id": "groupBy",
-                "options": {"fields": {
-                    "stack_id": {"operation": "groupby", "aggregations": []},
-                    "Value #A": {"operation": "aggregate", "aggregations": ["last"]},
-                    "Value #B": {"operation": "aggregate", "aggregations": ["last"]},
-                    "slug": {"operation": "aggregate", "aggregations": ["last"]},
-                }},
+                "options": {
+                    "fields": {
+                        "stack_id": {"operation": "groupby", "aggregations": []},
+                        "Value #A": {"operation": "aggregate", "aggregations": ["last"]},
+                        "Value #B": {"operation": "aggregate", "aggregations": ["last"]},
+                        "slug": {"operation": "aggregate", "aggregations": ["last"]},
+                    }
+                },
             },
         },
         {
@@ -161,18 +175,37 @@ def _candidate_table() -> dict:
             },
         },
         # Info-only stacks are not retention candidates. Keep any A or B observation.
-        {"kind": "filterByValue", "spec": {"id": "filterByValue", "options": {
-            "type": "include", "match": "any", "filters": [
-                {"fieldName": "Value #A (last)", "config": {"id": "isNotNull", "options": {}}},
-                {"fieldName": "Value #B (last)", "config": {"id": "isNotNull", "options": {}}},
-            ],
-        }}},
+        {
+            "kind": "filterByValue",
+            "spec": {
+                "id": "filterByValue",
+                "options": {
+                    "type": "include",
+                    "match": "any",
+                    "filters": [
+                        {
+                            "fieldName": "Value #A (last)",
+                            "config": {"id": "isNotNull", "options": {}},
+                        },
+                        {
+                            "fieldName": "Value #B (last)",
+                            "config": {"id": "isNotNull", "options": {}},
+                        },
+                    ],
+                },
+            },
+        },
         {
             "kind": "organize",
             "spec": {
                 "id": "organize",
                 "options": {
-                    "indexByName": {"stack_id": 0, "slug (last)": 3, "Value #A (last)": 1, "Value #B (last)": 2},
+                    "indexByName": {
+                        "stack_id": 0,
+                        "slug (last)": 3,
+                        "Value #A (last)": 1,
+                        "Value #B (last)": 2,
+                    },
                     "excludeByName": {"Time": True},
                     "renameByName": {
                         "stack_id": "Stack ID",
@@ -207,8 +240,7 @@ def _global_retention_stat(retention_days: str) -> dict:
             ),
         ],
         "Shows the reported retention-day value distribution: the modal value is the most common "
-        "retention_days result and the companion value counts distinct reported values. "
-        + _SCOPE,
+        "retention_days result and the companion value counts distinct reported values. " + _SCOPE,
     )
     panel["spec"]["data"]["spec"]["transformations"] = [
         {
@@ -252,8 +284,7 @@ def retention_panels() -> dict[str, dict]:
                 (f"count(count by(stack_id) ({_LIMITS}))", "any Logs limit"),
             ],
             "Compares the stacks reporting a retention period with stacks reporting any Logs limit, so "
-            "the other retention panels have a visible reporting denominator. "
-            + _SCOPE,
+            "the other retention panels have a visible reporting denominator. " + _SCOPE,
         ),
         "_ret_global": _global_retention_stat(retention_days),
         "_ret_candidates": build.stat_panel(

@@ -1,0 +1,57 @@
+[project]
+name = "grafana-cloud-org-insights"
+# This is an unpackaged application. Release-please versions the image, not this project.
+version = "0.0.0"
+requires-python = ">=3.15"
+dependencies = ["boto3==1.44.18"]
+
+[dependency-groups]
+dev = ["pytest==9.1.1", "ruff==0.17.6", "ty==1.0.0"]
+
+[tool.uv]
+package = false
+# Preserve the reviewed runtime dependency versions during the lock migration.
+constraint-dependencies = [
+    "botocore==1.44.18",
+    "jmespath==1.1.0",
+    "python-dateutil==2.9.0.post0",
+    "s3transfer==0.19.3",
+    "six==1.17.0",
+    "urllib3==2.8.0",
+]
+
+[tool.ruff]
+extend = ".github/python/ruff.toml"
+extend-exclude = [".github/privacy/sweep"]
+
+# Ambient operator entry points and their imports retain multi-exception
+# parentheses. The tooling, test and image runtime still target Python 3.15.
+[tool.ruff.per-file-target-version]
+"bin/consumer_manifest.py" = "py310"
+"collector/config.py" = "py310"
+"collector/dashboards/build.py" = "py310"
+"collector/emit/ai_history.py" = "py310"
+"collector/emit/carry.py" = "py310"
+"collector/emit/gapstate.py" = "py310"
+"collector/emit/hydrate.py" = "py310"
+"collector/emit/lock.py" = "py310"
+"collector/emit/s3.py" = "py310"
+"collector/identity.py" = "py310"
+"collector/label_rules.py" = "py310"
+"collector/observer.py" = "py310"
+"collector/outcome_events.py" = "py310"
+"collector/pii.py" = "py310"
+"collector/pillars/insights.py" = "py310"
+"collector/pillars/risk.py" = "py310"
+"collector/sources/ai_billing.py" = "py310"
+"collector/sources/dataplane.py" = "py310"
+"collector/sources/label_risk.py" = "py310"
+"collector/sources/loki_config.py" = "py310"
+"collector/sources/loki_volume.py" = "py310"
+"collector/sources/plugin_catalog.py" = "py310"
+"collector/sources/rule_inventory.py" = "py310"
+"collector/sources/scrape_intervals.py" = "py310"
+"collector/sources/signal_inventory.py" = "py310"
+
+[tool.ty.analysis]
+respect-type-ignore-comments = false

@@ -37,7 +37,9 @@ CONFIGURED_COUNTS = {
     "irm_integrations": "Configured IRM integrations",
 }
 USAGE_OPTIONAL_VIEWS = frozenset(CONFIGURED_COUNTS) | {
-    "irm_alert_groups", "loki_volume_top_services", "alerting_rule_inventory",
+    "irm_alert_groups",
+    "loki_volume_top_services",
+    "alerting_rule_inventory",
 }
 
 OPTIONAL_HELP = (
@@ -65,9 +67,13 @@ def optional_help(absent_views: frozenset[str]) -> str:
     These names identify presentation contracts, not live stacks or source health. No absent
     object's URL, measurement, marker or age is synthesized; runtime metadata is for present views.
     """
-    observations = "\n".join(
-        f"- **{view}**: No object at build read; current state unknown."
-        for view in sorted(absent_views)) or "No such build-read omissions."
+    observations = (
+        "\n".join(
+            f"- **{view}**: No object at build read; current state unknown."
+            for view in sorted(absent_views)
+        )
+        or "No such build-read omissions."
+    )
     return OPTIONAL_HELP + "\n\n**Build-read omissions (not current state)**\n\n" + observations
 
 
@@ -98,9 +104,12 @@ def _selector(view: str) -> str:
     inputs = names or ["Inventory (no per-input provenance)"]
     skew = carry.MAX_FUTURE_SKEW.total_seconds()
     count_field = CONFIGURED_COUNTS.get(view)
-    zero = (f'$count($filter($rows, function($r) {{ $lookup($r, {json.dumps(count_field)}) = 0 }})) = $count($rows)'
-            if count_field else 'false')
-    return f'''(
+    zero = (
+        f"$count($filter($rows, function($r) {{ $lookup($r, {json.dumps(count_field)}) = 0 }})) = $count($rows)"
+        if count_field
+        else "false"
+    )
+    return f"""(
   $stamp := meta.generated_at;
   $elapsed := $type($stamp) = "string" ? ($millis() - $toMillis($replace($stamp, /\\+00:00$/, "Z"))) / 1000 : null;
   $elapsed := $type($elapsed) = "number" ? ($elapsed >= -{skew:g} ? $max([0, $elapsed]) : null) : null;
@@ -142,18 +151,27 @@ def _selector(view: str) -> str:
       "completeness": "Unknown; scan coverage is not per-view completeness"
     }}
   ) }})[]
-)'''
+)"""
 
 
 def metadata_panel(view: str, ds: str) -> dict[str, Any]:
-    query = build.data_query(build.INFINITY_TYPE, ds, {
-        "type": "json", "source": "url", "format": "table", "parser": "backend",
-        "root_selector": _selector(view),
-        "columns": [{"selector": key, "text": label, "type": kind}
-                    for key, label, kind in COLUMNS],
-        "url": f"{build.bucket_url()}/views/{view}.json",
-        "url_options": {"method": "GET"},
-    }, "A")
+    query = build.data_query(
+        build.INFINITY_TYPE,
+        ds,
+        {
+            "type": "json",
+            "source": "url",
+            "format": "table",
+            "parser": "backend",
+            "root_selector": _selector(view),
+            "columns": [
+                {"selector": key, "text": label, "type": kind} for key, label, kind in COLUMNS
+            ],
+            "url": f"{build.bucket_url()}/views/{view}.json",
+            "url_options": {"method": "GET"},
+        },
+        "A",
+    )
     panel = build._panel(
         f"{view} | Publication and input provenance",
         "Metadata from this exact last-good object, read at dashboard query time. Snapshot generated "
@@ -175,16 +193,33 @@ def metadata_panel(view: str, ds: str) -> dict[str, Any]:
         "rows with all required inputs known usable; no estate completeness follows. Empty rows alone "
         "remain unknown. HTTP 404 is missing object, not zero; 401/403, transport and parse failures "
         "remain errors, with no usable freshness. Publishing scan coverage is separate from view coverage.",
-        [query], build.viz("table", {
-            "options": {"showHeader": True, "footer": {"show": False, "fields": []}},
-            "fieldConfig": {"defaults": {"noValue": "Unknown"}, "overrides": [
-                {"matcher": {"id": "byName", "options": label},
-                 "properties": [{"id": "unit", "value": "percentunit" if key == "scan_coverage" else "s"}]}
-                for key, label, kind in COLUMNS if kind == "number"
-            ]},
-        }))
+        [query],
+        build.viz(
+            "table",
+            {
+                "options": {"showHeader": True, "footer": {"show": False, "fields": []}},
+                "fieldConfig": {
+                    "defaults": {"noValue": "Unknown"},
+                    "overrides": [
+                        {
+                            "matcher": {"id": "byName", "options": label},
+                            "properties": [
+                                {
+                                    "id": "unit",
+                                    "value": "percentunit" if key == "scan_coverage" else "s",
+                                }
+                            ],
+                        }
+                        for key, label, kind in COLUMNS
+                        if kind == "number"
+                    ],
+                },
+            },
+        ),
+    )
     panel["spec"]["data"]["spec"]["transformations"] = [
-        build._organize([label for _, label, _ in COLUMNS])]
+        build._organize([label for _, label, _ in COLUMNS])
+    ]
     return panel
 
 
