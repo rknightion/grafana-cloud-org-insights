@@ -16,33 +16,72 @@ from collector.pillars import findings
 
 def view(n: int, prefix: str = "stack") -> list[dict]:
     """Rows for an already-filtered view (most of them). No filter fields needed."""
-    return [{" Stack": f"{prefix}{i}", "Active series": i * 1000, "Admins": i} for i in range(1, n + 1)]
+    return [
+        {" Stack": f"{prefix}{i}", "Active series": i * 1000, "Admins": i} for i in range(1, n + 1)
+    ]
 
 
 def cardinality_view(n: int, worst: int = 9_999) -> list[dict]:
     """`cost_cardinality_outliers` is an unfiltered table, so its rows must clear the threshold."""
-    return [{" Stack": f"s{i}", "Worst label": "pod", "Worst label values": worst,
-             "Active series": 500_000} for i in range(1, n + 1)]
+    return [
+        {
+            " Stack": f"s{i}",
+            "Worst label": "pod",
+            "Worst label values": worst,
+            "Active series": 500_000,
+        }
+        for i in range(1, n + 1)
+    ]
 
 
 def label_cardinality_view() -> list[dict]:
     """Both confidence classes from the key-only Mimir top-N finding view."""
     return [
-        {" Stack": "s1", "Label name": "trace_id", "Label values": 9_999,
-         "Class": "unbounded", "Confidence": "high", "Signal": "metrics",
-         "Top-N window": 20},
-        {" Stack": "s2", "Label name": "endpoint", "Label values": 2_000,
-         "Class": "unbounded", "Confidence": "possible", "Signal": "metrics",
-         "Top-N window": 20},
+        {
+            " Stack": "s1",
+            "Label name": "trace_id",
+            "Label values": 9_999,
+            "Class": "unbounded",
+            "Confidence": "high",
+            "Signal": "metrics",
+            "Top-N window": 20,
+        },
+        {
+            " Stack": "s2",
+            "Label name": "endpoint",
+            "Label values": 2_000,
+            "Class": "unbounded",
+            "Confidence": "possible",
+            "Signal": "metrics",
+            "Top-N window": 20,
+        },
     ]
 
 
 def sa_view(flagged: int, unflagged: int) -> list[dict]:
     """`risk_service_accounts` is the whole inventory; only `Flag` rows are findings."""
-    rows = [{" Stack": "s", "Service account": f"svc{i}", "Kind": "custom", "Role": "Admin",
-             "Tokens": 19, "Flag": "admin with many tokens"} for i in range(flagged)]
-    rows += [{" Stack": "s", "Service account": f"extsvc-{i}", "Kind": "extsvc", "Role": "Viewer",
-              "Tokens": 1, "Flag": None} for i in range(unflagged)]
+    rows = [
+        {
+            " Stack": "s",
+            "Service account": f"svc{i}",
+            "Kind": "custom",
+            "Role": "Admin",
+            "Tokens": 19,
+            "Flag": "admin with many tokens",
+        }
+        for i in range(flagged)
+    ]
+    rows += [
+        {
+            " Stack": "s",
+            "Service account": f"extsvc-{i}",
+            "Kind": "extsvc",
+            "Role": "Viewer",
+            "Tokens": 1,
+            "Flag": None,
+        }
+        for i in range(unflagged)
+    ]
     return rows
 
 
@@ -62,7 +101,9 @@ class TestAbsenceVersusZero(unittest.TestCase):
         that is a measured 'no drift', not a gap, and the trend line should show it."""
         _, totals = findings.derive({"risk_plugin_drift": []})
         self.assertEqual(totals["plugin_drift"], 0)
-        self.assertEqual(findings.metrics(totals), [("gcinsight_findings", {"kind": "plugin_drift"}, 0.0)])
+        self.assertEqual(
+            findings.metrics(totals), [("gcinsight_findings", {"kind": "plugin_drift"}, 0.0)]
+        )
 
     def test_no_views_yields_no_metrics_at_all(self):
         found, totals = findings.derive({})
@@ -82,7 +123,9 @@ class TestCapping(unittest.TestCase):
     def test_capped_findings_are_marked_and_ranked(self):
         found, _ = findings.derive({"cost_cardinality_outliers": cardinality_view(230)})
         self.assertTrue(all(f["truncated"] for f in found))
-        self.assertEqual([f["rank"] for f in found], list(range(1, findings.MAX_LINES_PER_KIND + 1)))
+        self.assertEqual(
+            [f["rank"] for f in found], list(range(1, findings.MAX_LINES_PER_KIND + 1))
+        )
         self.assertTrue(all(f["of_total"] == 230 for f in found))
 
     def test_an_uncapped_kind_is_not_marked_truncated(self):
@@ -90,7 +133,9 @@ class TestCapping(unittest.TestCase):
         self.assertFalse(any(f["truncated"] for f in found))
 
     def test_summary_names_the_capped_kinds_rather_than_hiding_them(self):
-        _, totals = findings.derive({"cost_cardinality_outliers": cardinality_view(230), "risk_admin_sprawl": view(2)})
+        _, totals = findings.derive(
+            {"cost_cardinality_outliers": cardinality_view(230), "risk_admin_sprawl": view(2)}
+        )
         msg = findings.summarise([], totals)
         self.assertIn("cardinality_outlier", msg)
         self.assertIn("capped", msg)
@@ -111,15 +156,23 @@ class TestRowExtraction(unittest.TestCase):
 
     def test_detail_carries_the_named_fields_and_omits_the_stack(self):
         found, _ = findings.derive(
-            {"cost_cardinality_outliers": [
-                {" Stack": "s", "Worst label": "pod", "Worst label values": 88000,
-                 "Active series": 1, "Ignored": "x"}]}
+            {
+                "cost_cardinality_outliers": [
+                    {
+                        " Stack": "s",
+                        "Worst label": "pod",
+                        "Worst label values": 88000,
+                        "Active series": 1,
+                        "Ignored": "x",
+                    }
+                ]
+            }
         )
         d = found[0]["detail"]
         self.assertEqual(d["Worst label"], "pod")
         self.assertEqual(d["Worst label values"], 88000)
-        self.assertNotIn("Ignored", d)      # not in the spec's fields
-        self.assertNotIn(" Stack", d)       # already a top-level key
+        self.assertNotIn("Ignored", d)  # not in the spec's fields
+        self.assertNotIn(" Stack", d)  # already a top-level key
 
 
 class TestRowFilters(unittest.TestCase):
@@ -150,9 +203,15 @@ class TestRowFilters(unittest.TestCase):
 
     def test_a_missing_or_non_numeric_threshold_field_does_not_match(self):
         """A view that changes shape must under-report rather than crash or over-report."""
-        _, totals = findings.derive({"cost_cardinality_outliers": [
-            {" Stack": "a"}, {" Stack": "b", "Worst label values": None},
-            {" Stack": "c", "Worst label values": "lots"}]})
+        _, totals = findings.derive(
+            {
+                "cost_cardinality_outliers": [
+                    {" Stack": "a"},
+                    {" Stack": "b", "Worst label values": None},
+                    {" Stack": "c", "Worst label values": "lots"},
+                ]
+            }
+        )
         self.assertEqual(totals["cardinality_outlier"], 0)
 
     def test_filtered_kinds_still_report_zero_rather_than_vanishing(self):
@@ -250,11 +309,13 @@ class TestBudget(unittest.TestCase):
     def test_the_findings_metric_is_declared_in_the_catalogue(self):
         """Every emitted metric must be declared or the budget stops meaning anything."""
         from collector.emit import budget
+
         names = {s.name for s in budget.CATALOGUE}
         self.assertIn("gcinsight_findings", names)
 
     def test_the_declared_cardinality_covers_every_kind(self):
         from collector.emit import budget
+
         spec = next(s for s in budget.CATALOGUE if s.name == "gcinsight_findings")
         self.assertGreaterEqual(spec.labels["kind"], len(findings.KINDS))
 

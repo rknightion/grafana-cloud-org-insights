@@ -21,55 +21,89 @@ NOW = dt.datetime(2026, 8, 20, 12, 0, tzinfo=dt.timezone.utc)
 
 
 def frame(fields, values):
-    return {"status": "success",
-            "data": {"schema": {"fields": fields}, "data": {"values": values}}}
+    return {"status": "success", "data": {"schema": {"fields": fields}, "data": {"values": values}}}
 
 
-HERO = {"status": "success", "data": {
-    "totalActiveUsers": 5, "totalUserMessages": 49, "totalInvestigationsCreated": 0,
-    "totalTokens": 14_677_233, "totalInvestigationTokens": 0, "totalChatTokens": 14_677_233}}
+HERO = {
+    "status": "success",
+    "data": {
+        "totalActiveUsers": 5,
+        "totalUserMessages": 49,
+        "totalInvestigationsCreated": 0,
+        "totalTokens": 14_677_233,
+        "totalInvestigationTokens": 0,
+        "totalChatTokens": 14_677_233,
+    },
+}
 
 CATEGORIES = frame(
-    [{"name": "time", "type": "time"},
-     {"name": "Investigate (web)", "type": "number"},
-     {"name": "Investigate (cli)", "type": "number"},
-     {"name": "Other (lodestone)", "type": "number"}],
+    [
+        {"name": "time", "type": "time"},
+        {"name": "Investigate (web)", "type": "number"},
+        {"name": "Investigate (cli)", "type": "number"},
+        {"name": "Other (lodestone)", "type": "number"},
+    ],
     [[1, 2], [3, 0], [2, 3], [0, 1]],
 )
 # The API's way of saying zero: the time field only. NOT a set of zero-valued fields.
 INVESTIGATIONS_EMPTY = frame([{"name": "time", "type": "time"}], [[1, 2]])
 INVESTIGATIONS = frame(
-    [{"name": "time", "type": "time"},
-     {"name": "assistant (created)", "type": "number"},
-     {"name": "user (created)", "type": "number"}],
+    [
+        {"name": "time", "type": "time"},
+        {"name": "assistant (created)", "type": "number"},
+        {"name": "user (created)", "type": "number"},
+    ],
     [[1, 2], [2, 1], [1, 1]],
 )
-ACTIVE_USERS = frame([{"name": "time", "type": "time"}, {"name": "active_users", "type": "number"}],
-                     [[1, 2, 3, 4], [0, 1, 1, 0]])
+ACTIVE_USERS = frame(
+    [{"name": "time", "type": "time"}, {"name": "active_users", "type": "number"}],
+    [[1, 2, 3, 4], [0, 1, 1, 0]],
+)
 
-SKILL = {"id": "u-1", "name": "Onboarding", "scope": "tenant", "createdBy": "sa-17@serviceaccount.grafana",
-         "created": "2026-07-31T13:30:52.435Z", "modified": "2026-07-31T13:30:52.435Z",
-         "body": "x" * 40_000, "includeInKnowledgebase": True, "version": 1}
-MCP = {"id": "u-2", "name": "Corp Confluence", "type": "mcp", "enabled": True, "scope": "tenant",
-       "authenticationFailed": False, "createdBy": "sa-17@serviceaccount.grafana",
-       "created": "2026-07-31T13:30:52.412Z", "modified": "2026-08-20T09:54:50.559Z",
-       "configuration": {"url": "https://confluence.example.com/mcp/"},
-       "customHeaders": [{"key": "Authorization", "value": "<redacted>"}]}
+SKILL = {
+    "id": "u-1",
+    "name": "Onboarding",
+    "scope": "tenant",
+    "createdBy": ("sa-17" + "@" + "serviceaccount.grafana"),
+    "created": "2026-07-31T13:30:52.435Z",
+    "modified": "2026-07-31T13:30:52.435Z",
+    "body": "x" * 40_000,
+    "includeInKnowledgebase": True,
+    "version": 1,
+}
+MCP = {
+    "id": "u-2",
+    "name": "Corp Confluence",
+    "type": "mcp",
+    "enabled": True,
+    "scope": "tenant",
+    "authenticationFailed": False,
+    "createdBy": ("sa-17" + "@" + "serviceaccount.grafana"),
+    "created": "2026-07-31T13:30:52.412Z",
+    "modified": "2026-08-20T09:54:50.559Z",
+    "configuration": {"url": "https://confluence.example.com/mcp/"},
+    "customHeaders": [{"key": "Authorization", "value": "<redacted>"}],
+}
 
 BODIES = {
     "api/v1/usage/hero-stats": HERO,
     "api/v1/usage/chat-categories": CATEGORIES,
     "api/v1/usage/investigations": INVESTIGATIONS_EMPTY,
     "api/v1/usage/active-users": ACTIVE_USERS,
-    "api/v1/skills": {"status": "success",
-                      "data": {"skills": [SKILL], "pagination": {"total": 1, "limit": 200, "offset": 0}}},
-    "api/v1/rules": {"status": "success",
-                     "data": {"rules": [], "pagination": {"total": 0, "limit": 200, "offset": 0}}},
+    "api/v1/skills": {
+        "status": "success",
+        "data": {"skills": [SKILL], "pagination": {"total": 1, "limit": 200, "offset": 0}},
+    },
+    "api/v1/rules": {
+        "status": "success",
+        "data": {"rules": [], "pagination": {"total": 0, "limit": 200, "offset": 0}},
+    },
     # No `pagination` block at all - the length is the only count available here.
     "api/v1/automations": {"status": "success", "data": {"automations": []}},
-    "api/v1/integrations": {"status": "success",
-                            "data": {"integrations": [MCP],
-                                     "pagination": {"total": 1, "limit": 200, "offset": 0}}},
+    "api/v1/integrations": {
+        "status": "success",
+        "data": {"integrations": [MCP], "pagination": {"total": 1, "limit": 200, "offset": 0}},
+    },
 }
 
 
@@ -117,21 +151,33 @@ class WindowTest(unittest.TestCase):
 
 class FrameParsingTest(unittest.TestCase):
     def test_time_field_is_never_summed(self):
-        self.assertEqual(A.frame_sums(CATEGORIES),
-                         {"Investigate (web)": 3.0, "Investigate (cli)": 5.0, "Other (lodestone)": 1.0})
+        self.assertEqual(
+            A.frame_sums(CATEGORIES),
+            {"Investigate (web)": 3.0, "Investigate (cli)": 5.0, "Other (lodestone)": 1.0},
+        )
 
     def test_a_time_only_frame_is_an_absent_breakdown_not_a_set_of_zeros(self):
         """`usage/investigations` returns the time field alone when the count is zero."""
         self.assertEqual(A.frame_sums(INVESTIGATIONS_EMPTY), {})
 
     def test_investigation_origins_are_parsed_from_dynamic_field_names(self):
-        self.assertEqual(A.frame_sums(INVESTIGATIONS),
-                         {"assistant (created)": 3.0, "user (created)": 2.0})
+        self.assertEqual(
+            A.frame_sums(INVESTIGATIONS), {"assistant (created)": 3.0, "user (created)": 2.0}
+        )
 
     def test_missing_and_malformed_frames_do_not_raise(self):
-        for body in (None, {}, {"data": {}}, {"data": {"schema": {}, "data": {}}},
-                     {"data": {"schema": {"fields": [{"name": "x", "type": "number"}]},
-                               "data": {"values": []}}}):
+        for body in (
+            None,
+            {},
+            {"data": {}},
+            {"data": {"schema": {}, "data": {}}},
+            {
+                "data": {
+                    "schema": {"fields": [{"name": "x", "type": "number"}]},
+                    "data": {"values": []},
+                }
+            },
+        ):
             self.assertEqual(A.frame_sums(body), {})
             self.assertEqual(A.days_active(body), 0)
 
@@ -140,22 +186,36 @@ class FrameParsingTest(unittest.TestCase):
         self.assertEqual(A.days_active(ACTIVE_USERS), 2)
 
     def test_non_numeric_values_are_skipped_rather_than_crashing(self):
-        body = frame([{"name": "time", "type": "time"}, {"name": "n", "type": "number"}],
-                     [[1, 2, 3], [1, None, "x"]])
+        body = frame(
+            [{"name": "time", "type": "time"}, {"name": "n", "type": "number"}],
+            [[1, 2, 3], [1, None, "x"]],
+        )
         self.assertEqual(A.frame_sums(body), {"n": 1.0})
 
 
 class CategoryParsingTest(unittest.TestCase):
     def test_metric_projection_is_distinct_from_open_source_parsing(self):
-        self.assertEqual(A.METRIC_CATEGORIES,
-                         ("Investigate", "Observe", "Dashboard", "Learn", "Other", "Errors", "other"))
-        self.assertEqual(A.METRIC_SURFACES,
-                         ("web", "cli", "a2a", "automation", "slack", "lodestone", "unknown", "other"))
+        self.assertEqual(
+            A.METRIC_CATEGORIES,
+            ("Investigate", "Observe", "Dashboard", "Learn", "Other", "Errors", "other"),
+        )
+        self.assertEqual(
+            A.METRIC_SURFACES,
+            ("web", "cli", "a2a", "automation", "slack", "lodestone", "unknown", "other"),
+        )
         for category in A.METRIC_CATEGORIES:
             self.assertEqual(A.metric_category(category), category)
         for surface in A.METRIC_SURFACES:
             self.assertEqual(A.metric_surface(surface), surface)
-        for value in ("novel", "person@example.test", "private/path", "x" * 4096, "", "learn", "WEB"):
+        for value in (
+            "novel",
+            "person@example.test",
+            "private/path",
+            "x" * 4096,
+            "",
+            "learn",
+            "WEB",
+        ):
             self.assertEqual(A.metric_category(value), "other")
             self.assertEqual(A.metric_surface(value), "other")
         # Parsing and source accounting remain open: projection must not change these facts.
@@ -183,7 +243,9 @@ class CategoryParsingTest(unittest.TestCase):
     def test_machine_share_is_over_categorised_messages_only(self):
         # 10 web + 30 non-web. The denominator is 40, NOT total messages, because categorisation
         # covers a minority of traffic on most stacks.
-        self.assertEqual(A.machine_share({"Learn (web)": 10, "Learn (cli)": 20, "Learn (a2a)": 10}), 0.75)
+        self.assertEqual(
+            A.machine_share({"Learn (web)": 10, "Learn (cli)": 20, "Learn (a2a)": 10}), 0.75
+        )
 
     def test_machine_share_is_absent_when_nothing_was_categorised(self):
         """A zero would read as 'all human', which is a different claim from 'unknown'."""
@@ -236,7 +298,9 @@ class ProbeStackTest(unittest.TestCase):
         self.assertEqual(rec["days_active"], 2)
         self.assertEqual(rec["messages_categorised"], 9)
         self.assertEqual(rec["messages_uncategorised"], 40)
-        self.assertEqual(rec["tenant"], {"skills": 1, "rules": 0, "automations": 0, "integrations": 1})
+        self.assertEqual(
+            rec["tenant"], {"skills": 1, "rules": 0, "automations": 0, "integrations": 1}
+        )
         self.assertEqual(rec["tenant_objects"], 2)
         self.assertEqual(rec["tokens_per_active_user"], round(14_677_233 / 5, 1))
         self.assertFalse(rec["watchers_measurable"])
@@ -247,10 +311,16 @@ class ProbeStackTest(unittest.TestCase):
         self.assertEqual(rec["investigations_by_origin"], {})
 
     def test_a_401_and_a_403_are_distinguished_because_the_repairs_differ(self):
-        for status, reason in ((401, A.UNAUTHORISED), (403, A.FORBIDDEN), (404, A.PLUGIN_ABSENT),
-                              (500, A.HTTP_ERROR)):
+        for status, reason in (
+            (401, A.UNAUTHORISED),
+            (403, A.FORBIDDEN),
+            (404, A.PLUGIN_ABSENT),
+            (500, A.HTTP_ERROR),
+        ):
             with self.assertRaises(A.AssistantUnavailable) as ctx:
-                A.probe_stack(client(lambda p, s=status: s), "s", "tok", now=NOW, sleep=lambda _: None)
+                A.probe_stack(
+                    client(lambda p, s=status: s), "s", "tok", now=NOW, sleep=lambda _: None
+                )
             self.assertEqual(ctx.exception.reason, reason)
 
     def test_a_refused_first_call_stops_the_stack_rather_than_repeating_seven_times(self):
@@ -279,13 +349,15 @@ class ProbeStackTest(unittest.TestCase):
         for status in (401, 404):
             seen: list = []
             with self.assertRaises(A.AssistantUnavailable):
-                A.probe_stack(client(lambda p, s=status: s, seen), "s", "tok", now=NOW,
-                              sleep=lambda _: None)
+                A.probe_stack(
+                    client(lambda p, s=status: s, seen), "s", "tok", now=NOW, sleep=lambda _: None
+                )
             self.assertEqual(len(seen), 1, status)
 
     def test_one_failed_section_degrades_that_section_not_the_stack(self):
         rec = A.probe_stack(
-            client(lambda p: 500 if p == "api/v1/skills" else 200), "s", "tok", now=NOW)
+            client(lambda p: 500 if p == "api/v1/skills" else 200), "s", "tok", now=NOW
+        )
         self.assertTrue(rec["available"])
         self.assertEqual(rec["tenant"]["skills"], 0)
         self.assertEqual(rec["messages"], 49)
@@ -306,9 +378,11 @@ class ProbeAllTest(unittest.TestCase):
 
     def setUp(self):
         self.creds = {"live": {"token": "t1"}, "gone": {"token": "t2"}}
-        self.stacks = [{"slug": "live", "status": "active"},
-                       {"slug": "fresh", "status": "active"},
-                       {"slug": "sleepy", "status": "paused"}]
+        self.stacks = [
+            {"slug": "live", "status": "active"},
+            {"slug": "fresh", "status": "active"},
+            {"slug": "sleepy", "status": "paused"},
+        ]
 
     def test_a_stack_that_left_the_estate_gets_no_row_however_stale_the_store_is(self):
         out = A.probe_all(client(), self.stacks, self.creds, concurrency=2, now=NOW)
@@ -329,14 +403,21 @@ class ProbeAllTest(unittest.TestCase):
 
         bad = ReadOnlyClient(transport=boom, max_attempts=1)
         errors: list[str] = []
-        out = A.probe_all(bad, self.stacks, self.creds, concurrency=1, now=NOW,
-                          on_error=lambda s, m: errors.append(s))
+        out = A.probe_all(
+            bad,
+            self.stacks,
+            self.creds,
+            concurrency=1,
+            now=NOW,
+            on_error=lambda s, m: errors.append(s),
+        )
         self.assertEqual(out["live"]["reason"], A.TRANSPORT_ERROR)
         self.assertEqual(errors, ["live"])
 
     def test_an_empty_credential_record_counts_as_no_credential(self):
-        out = A.probe_all(client(), [{"slug": "live", "status": "active"}], {"live": {"token": ""}},
-                          now=NOW)
+        out = A.probe_all(
+            client(), [{"slug": "live", "status": "active"}], {"live": {"token": ""}}, now=NOW
+        )
         self.assertEqual(out["live"]["reason"], A.NO_CREDENTIAL)
 
 

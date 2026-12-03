@@ -11,9 +11,7 @@ from typing import TypeVar
 T = TypeVar("T")
 
 
-def subsets_up_to(
-    items: Iterable[T], *, max_size: int, max_subsets: int
-) -> Iterator[frozenset[T]]:
+def subsets_up_to(items: Iterable[T], *, max_size: int, max_subsets: int) -> Iterator[frozenset[T]]:
     """Yield subsets only after proving the complete search fits the caller's budget."""
     values = tuple(items)
     if max_size < 0:

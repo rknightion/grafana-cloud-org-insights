@@ -29,10 +29,18 @@ class ViewMetadataContractTest(unittest.TestCase):
             # not proven: neither a historical table nor Mimir label values are fresh inventory.
             payload["rows"] = [dict(payload["rows"][0], **{" Stack": "historical-only"})]
             payload["meta"] = {
-                "generated_at": "2020-01-02T00:00:00+00:00", "tier": "t1",
-                "coverage_ratio": 1.0, "stacks_total": 1,
-                "inputs": {"dataplane": {"available": True, "stale": False,
-                                         "age_seconds": 21600, "source": "hydrated"}},
+                "generated_at": "2020-01-02T00:00:00+00:00",
+                "tier": "t1",
+                "coverage_ratio": 1.0,
+                "stacks_total": 1,
+                "inputs": {
+                    "dataplane": {
+                        "available": True,
+                        "stale": False,
+                        "age_seconds": 21600,
+                        "source": "hydrated",
+                    }
+                },
             }
             if state == "failed-inventory":
                 estate = json.loads((views / "estate.json").read_text())
@@ -41,12 +49,26 @@ class ViewMetadataContractTest(unittest.TestCase):
             elif state == "missing-metadata":
                 payload.pop("meta")
             path.write_text(json.dumps(payload))
-            env = {**os.environ, "GCINSIGHT_VIEWS_DIR": str(views),
-                   "GCINSIGHT_S3_BUCKET": "synthetic-view-metadata"}
+            env = {
+                **os.environ,
+                "GCINSIGHT_VIEWS_DIR": str(views),
+                "GCINSIGHT_S3_BUCKET": "synthetic-view-metadata",
+            }
             result = subprocess.run(
-                [sys.executable, str(ROOT / "bin" / "dashboards.py"),
-                 "--out", str(directory / "built"), "--ds-uid", "infinity-uid"],
-                cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+                [
+                    sys.executable,
+                    str(ROOT / "bin" / "dashboards.py"),
+                    "--out",
+                    str(directory / "built"),
+                    "--ds-uid",
+                    "infinity-uid",
+                ],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             if result.returncode:
                 raise AssertionError(result.stderr)
             prefix = env.get("GCINSIGHT_DASHBOARD_UID_PREFIX", "gcinsight")
@@ -90,8 +112,10 @@ class ViewMetadataContractTest(unittest.TestCase):
                 self.assertIn("empty result", table["description"])
                 self.assertNotIn("current inventory", query["filterExpression"])
                 variable = artifact["spec"]["variables"][0]["spec"]
-                self.assertEqual(variable["query"]["spec"]["query"],
-                                 "label_values(gcinsight_stack_active_series,stack)")
+                self.assertEqual(
+                    variable["query"]["spec"]["query"],
+                    "label_values(gcinsight_stack_active_series,stack)",
+                )
                 self.assertEqual(variable["options"], [])
                 self.assertEqual(variable["allValue"], ".*")
 
@@ -100,8 +124,11 @@ class ViewMetadataContractTest(unittest.TestCase):
         spec = artifact["spec"]
         tabs = spec["layout"]["spec"]["tabs"]
         self.assertEqual(tabs[-1]["spec"]["title"], "How to read this")
-        row = next(row["spec"] for row in tabs[-1]["spec"]["layout"]["spec"]["rows"]
-                   if row["spec"]["title"] == "Published view metadata (historical snapshots)")
+        row = next(
+            row["spec"]
+            for row in tabs[-1]["spec"]["layout"]["spec"]["rows"]
+            if row["spec"]["title"] == "Published view metadata (historical snapshots)"
+        )
         self.assertIn("_meta_cost_cardinality_outliers", json.dumps(row))
         referenced = set()
         for key, element in spec["elements"].items():
@@ -112,5 +139,7 @@ class ViewMetadataContractTest(unittest.TestCase):
                 url = query["spec"].get("url", "")
                 if query["group"] == "yesoreyeram-infinity-datasource" and "/views/" in url:
                     referenced.add(url.rsplit("/", 1)[-1].removesuffix(".json"))
-        self.assertEqual({key.removeprefix("_meta_") for key in spec["elements"]
-                          if key.startswith("_meta_")}, referenced)
+        self.assertEqual(
+            {key.removeprefix("_meta_") for key in spec["elements"] if key.startswith("_meta_")},
+            referenced,
+        )

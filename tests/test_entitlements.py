@@ -69,10 +69,12 @@ class ItCountsWhatIsEnabledTest(unittest.TestCase):
         self.assertEqual(feats["k6"], 0.0)
 
     def test_an_enabled_feature_is_counted(self):
-        metrics, _ = _build([
-            {"slug": "a", "incident": 1, "machineLearning": 0, "k6OrgId": 4242},
-            {"slug": "b", "incident": 1, "machineLearning": 1, "k6OrgId": None},
-        ])
+        metrics, _ = _build(
+            [
+                {"slug": "a", "incident": 1, "machineLearning": 0, "k6OrgId": 4242},
+                {"slug": "b", "incident": 1, "machineLearning": 1, "k6OrgId": None},
+            ]
+        )
         feats = _features(metrics)
         self.assertEqual(feats["incident"], 2.0)
         self.assertEqual(feats["machine_learning"], 1.0)
@@ -139,14 +141,21 @@ class AgainstTheRealEstateTest(unittest.TestCase):
         20 stacks run OnCall while gcom reports `incident: 0` on all of them. This asserts the two
         sources genuinely disagree, because the moment they stop disagreeing the caveat can go.
         """
-        evidence = json.loads((TESTDATA / "usage-datasource-signals.json").read_text())["irm_in_use"]
-        self.assertGreater(evidence["stacks_with_oncall_alert_groups"], 0,
-                           "no stack runs OnCall any more - recheck before deleting the caveat")
+        evidence = json.loads((TESTDATA / "usage-datasource-signals.json").read_text())[
+            "irm_in_use"
+        ]
+        self.assertGreater(
+            evidence["stacks_with_oncall_alert_groups"],
+            0,
+            "no stack runs OnCall any more - recheck before deleting the caveat",
+        )
         self.assertGreater(evidence["oncall_alert_groups_total"], 1000)
         oncall_slugs = {r["slug"] for r in evidence["stacks_by_oncall_groups"]}
         by_slug = {str(s["slug"]): s for s in self.stacks}
         overlap = oncall_slugs & set(by_slug)
-        self.assertTrue(overlap, "no OnCall stack is in the inventory fixture - one of them is stale")
+        self.assertTrue(
+            overlap, "no OnCall stack is in the inventory fixture - one of them is stale"
+        )
         for slug in sorted(overlap):
             self.assertFalse(
                 by_slug[slug].get("incident"),

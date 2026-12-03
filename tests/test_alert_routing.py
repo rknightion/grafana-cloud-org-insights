@@ -50,16 +50,21 @@ def contact(name):
 
 class HealthyInventoryTest(unittest.TestCase):
     def test_classifies_the_rules_with_two_read_only_requests(self):
-        client = FakeClient([
-            (200, [
-                rule("direct", receiver="platform"),
-                rule("inherited"),
-                rule("paused", paused=True, receiver="platform"),
-                rule("missing", receiver="deleted-contact"),
-                rule("builtin", receiver=ar.BUILTIN_DEFAULT_RECEIVER),
-            ]),
-            (200, [contact("platform")]),
-        ])
+        client = FakeClient(
+            [
+                (
+                    200,
+                    [
+                        rule("direct", receiver="platform"),
+                        rule("inherited"),
+                        rule("paused", paused=True, receiver="platform"),
+                        rule("missing", receiver="deleted-contact"),
+                        rule("builtin", receiver=ar.BUILTIN_DEFAULT_RECEIVER),
+                    ],
+                ),
+                (200, [contact("platform")]),
+            ]
+        )
 
         out = ar.probe_stack(client, {"slug": "alpha", "url": "https://odd.example"}, "tok")
 
@@ -80,10 +85,13 @@ class HealthyInventoryTest(unittest.TestCase):
         self.assertEqual(out["contact_point_integrations"], 1)
         self.assertEqual(out["contact_point_names"], 1)
         self.assertEqual(out["completeness"], ar.API_HAS_NO_TOTAL)
-        self.assertEqual([url for url, _kw in client.calls], [
-            "https://odd.example/api/v1/provisioning/alert-rules",
-            "https://odd.example/api/v1/provisioning/contact-points",
-        ])
+        self.assertEqual(
+            [url for url, _kw in client.calls],
+            [
+                "https://odd.example/api/v1/provisioning/alert-rules",
+                "https://odd.example/api/v1/provisioning/contact-points",
+            ],
+        )
         self.assertTrue(all(kw["bearer"] == "tok" for _url, kw in client.calls))
 
     def test_contact_type_counts_count_integrations_not_receiver_names(self):
@@ -106,15 +114,20 @@ class HealthyInventoryTest(unittest.TestCase):
                 self.assertIsNone(out["contact_point_type_counts"])
 
     def test_actionable_rows_are_allow_listed_and_never_carry_rule_or_contact_secrets(self):
-        client = FakeClient([
-            (200, [
-                rule("inherited"),
-                rule("missing", paused=True, receiver="deleted-contact"),
-                rule("builtin", receiver=ar.BUILTIN_DEFAULT_RECEIVER),
-                rule("healthy", receiver="platform"),
-            ]),
-            (200, [contact("platform")]),
-        ])
+        client = FakeClient(
+            [
+                (
+                    200,
+                    [
+                        rule("inherited"),
+                        rule("missing", paused=True, receiver="deleted-contact"),
+                        rule("builtin", receiver=ar.BUILTIN_DEFAULT_RECEIVER),
+                        rule("healthy", receiver="platform"),
+                    ],
+                ),
+                (200, [contact("platform")]),
+            ]
+        )
 
         out = ar.probe_stack(client, STACK, "tok")
 
@@ -125,29 +138,51 @@ class HealthyInventoryTest(unittest.TestCase):
             {row["receiver_state"] for row in out["findings"]},
             {ar.NOT_APPLICABLE, ar.MISSING, ar.UNVERIFIED_BUILTIN},
         )
-        self.assertEqual(set(out["findings"][0]), {
-            "rule_uid", "title", "folder_uid", "rule_group", "paused",
-            "routing", "receiver", "receiver_state",
-        })
+        self.assertEqual(
+            set(out["findings"][0]),
+            {
+                "rule_uid",
+                "title",
+                "folder_uid",
+                "rule_group",
+                "paused",
+                "routing",
+                "receiver",
+                "receiver_state",
+            },
+        )
         self.assertNotIn("DO-NOT-STORE", repr(out))
         self.assertNotIn("private@example.test", repr(out))
 
     def test_explicit_service_labels_create_service_routes_without_title_inference(self):
-        client = FakeClient([
-            (200, [
-                rule("labelled", receiver="platform", labels={"service_name": "checkout"}),
-                rule("legacy", labels={"service": "legacy-api"}),
-                rule("title-only", title="checkout latency"),
-            ]),
-            (200, [contact("platform")]),
-        ])
+        client = FakeClient(
+            [
+                (
+                    200,
+                    [
+                        rule("labelled", receiver="platform", labels={"service_name": "checkout"}),
+                        rule("legacy", labels={"service": "legacy-api"}),
+                        rule("title-only", title="checkout latency"),
+                    ],
+                ),
+                (200, [contact("platform")]),
+            ]
+        )
 
         out = ar.probe_stack(client, STACK, "tok")
 
-        self.assertEqual(out["service_routes"], [
-            {"service_name": "checkout", "identity_label": "service_name", "paused": False,
-             "routing": "direct", "receiver_state": ar.PROVISIONED},
-        ])
+        self.assertEqual(
+            out["service_routes"],
+            [
+                {
+                    "service_name": "checkout",
+                    "identity_label": "service_name",
+                    "paused": False,
+                    "routing": "direct",
+                    "receiver_state": ar.PROVISIONED,
+                },
+            ],
+        )
         self.assertNotIn("title-only", repr(out["service_routes"]))
         self.assertNotIn("legacy-api", repr(out["service_routes"]))
 
@@ -168,7 +203,9 @@ class HealthyInventoryTest(unittest.TestCase):
         rules = [rule(f"inherited-{i}") for i in range(ar.MAX_FINDINGS)]
         rules.append(rule("after-cap", title="checkout latency"))
         out = ar.probe_stack(
-            FakeClient([(200, rules), (200, [contact("platform")])]), STACK, "tok",
+            FakeClient([(200, rules), (200, [contact("platform")])]),
+            STACK,
+            "tok",
         )
 
         self.assertIn("checkout latency", out["rule_titles"])
@@ -179,7 +216,9 @@ class HealthyInventoryTest(unittest.TestCase):
         padded = rule("padded")
         padded["ruleGroup"] = "*" * 80
         out = ar.probe_stack(
-            FakeClient([(200, [padded]), (200, [contact("platform")])]), STACK, "tok",
+            FakeClient([(200, [padded]), (200, [contact("platform")])]),
+            STACK,
+            "tok",
         )
 
         self.assertEqual(out["findings"][0]["rule_group"], "")

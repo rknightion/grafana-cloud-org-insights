@@ -37,29 +37,40 @@ class ListScansKeyTest(unittest.TestCase):
     def test_listed_keys_carry_the_full_prefix(self):
         """A returned object NAME alone makes load_scan look at the bucket root and 404."""
         from tests import aws_stub
+
         client = aws_stub.StubClient()
-        for key in ("scans/t3/20260810T203057+0000.json",
-                    "scans/t3/20260817T202710+0000.json",
-                    "scans/t3/latest.json"):
+        for key in (
+            "scans/t3/20260810T203057+0000.json",
+            "scans/t3/20260817T202710+0000.json",
+            "scans/t3/latest.json",
+        ):
             client.seed(key, b"{}", bucket="b")
-        with mock.patch.object(diff.awsio, "_CLIENTS", {}), \
-                mock.patch.object(diff.awsio, "_make_client",
-                                  lambda service, region, *, single_attempt: client):
+        with (
+            mock.patch.object(diff.awsio, "_CLIENTS", {}),
+            mock.patch.object(
+                diff.awsio, "_make_client", lambda service, region, *, single_attempt: client
+            ),
+        ):
             scans = diff.list_scans("t3", bucket="b")
-        self.assertEqual([key for key, _ in scans],
-                         ["scans/t3/20260817T202710+0000.json",
-                          "scans/t3/20260810T203057+0000.json"])
+        self.assertEqual(
+            [key for key, _ in scans],
+            ["scans/t3/20260817T202710+0000.json", "scans/t3/20260810T203057+0000.json"],
+        )
         for key, _ in scans:
             self.assertTrue(key.startswith("scans/t3/"))
         self.assertTrue(all("latest" not in key for key, _ in scans))
 
     def test_a_listing_failure_is_no_baseline_not_an_empty_estate(self):
         from tests import aws_stub
+
         client = aws_stub.StubClient()
         client.fail("list_objects_v2", aws_stub.client_error("AccessDenied", "ListObjectsV2", 403))
-        with mock.patch.object(diff.awsio, "_CLIENTS", {}), \
-                mock.patch.object(diff.awsio, "_make_client",
-                                  lambda service, region, *, single_attempt: client):
+        with (
+            mock.patch.object(diff.awsio, "_CLIENTS", {}),
+            mock.patch.object(
+                diff.awsio, "_make_client", lambda service, region, *, single_attempt: client
+            ),
+        ):
             with self.assertRaises(diff.NoBaseline):
                 diff.list_scans("t3", bucket="b")
 
@@ -79,8 +90,9 @@ class SelectionTest(unittest.TestCase):
             self.assertEqual(baseline[1], NOW - dt.timedelta(hours=expected))
         # Given both, the nearer to 168 wins.
         _latest, baseline = diff.select_baseline(_scans(0, 150, 180), now=NOW)
-        self.assertEqual(baseline[1], NOW - dt.timedelta(hours=180 if abs(180 - 168) < abs(150 - 168)
-                                                          else 150))
+        self.assertEqual(
+            baseline[1], NOW - dt.timedelta(hours=180 if abs(180 - 168) < abs(150 - 168) else 150)
+        )
 
     def test_a_baseline_closer_than_a_day_is_refused(self):
         """Better no weekly report than a one-hour delta presented as one."""
@@ -107,12 +119,26 @@ class SummariseTest(unittest.TestCase):
         return {"meta": {}, "data": {"stacks": stacks or [], "dataplane": dataplane or {}}}
 
     def test_inventory_figures_are_summed(self):
-        scan = self._scan(stacks=[
-            {"slug": "a", "hmInstancePromCurrentActiveSeries": 100, "billingActiveUsers": 3,
-             "currentActiveUsers": 4, "dashboardCnt": 10, "alertCnt": 2},
-            {"slug": "b", "hmInstancePromCurrentActiveSeries": 50, "billingActiveUsers": 1,
-             "currentActiveUsers": 1, "dashboardCnt": 5, "alertCnt": 0},
-        ])
+        scan = self._scan(
+            stacks=[
+                {
+                    "slug": "a",
+                    "hmInstancePromCurrentActiveSeries": 100,
+                    "billingActiveUsers": 3,
+                    "currentActiveUsers": 4,
+                    "dashboardCnt": 10,
+                    "alertCnt": 2,
+                },
+                {
+                    "slug": "b",
+                    "hmInstancePromCurrentActiveSeries": 50,
+                    "billingActiveUsers": 1,
+                    "currentActiveUsers": 1,
+                    "dashboardCnt": 5,
+                    "alertCnt": 0,
+                },
+            ]
+        )
         got = diff.summarise(scan)
         self.assertEqual(got["stacks"], 2)
         self.assertEqual(got["active_series"], 150)
@@ -129,12 +155,17 @@ class SummariseTest(unittest.TestCase):
     def test_dataplane_figures_appear_when_present(self):
         scan = self._scan(
             stacks=[{"slug": "a"}],
-            dataplane={"a": {
-                "adaptive_metrics": {"available": True, "rules_applied": 5,
-                                     "recommendations_pending": 20},
-                "fleet": {"available": True, "collectors": 7},
-                "cardinality": {"available": True, "label_values_count_total": 1234},
-            }},
+            dataplane={
+                "a": {
+                    "adaptive_metrics": {
+                        "available": True,
+                        "rules_applied": 5,
+                        "recommendations_pending": 20,
+                    },
+                    "fleet": {"available": True, "collectors": 7},
+                    "cardinality": {"available": True, "label_values_count_total": 1234},
+                }
+            },
         )
         got = diff.summarise(scan)
         self.assertEqual(got["adaptive_pending"], 20)
@@ -145,9 +176,21 @@ class SummariseTest(unittest.TestCase):
 
 class DiffTest(unittest.TestCase):
     def _pair(self, then_series, now_series):
-        mk = lambda n: {"meta": {}, "data": {"stacks": [
-            {"slug": "a", "hmInstancePromCurrentActiveSeries": n, "billingActiveUsers": 10,
-             "currentActiveUsers": 12, "dashboardCnt": 5, "alertCnt": 1}]}}
+        mk = lambda n: {
+            "meta": {},
+            "data": {
+                "stacks": [
+                    {
+                        "slug": "a",
+                        "hmInstancePromCurrentActiveSeries": n,
+                        "billingActiveUsers": 10,
+                        "currentActiveUsers": 12,
+                        "dashboardCnt": 5,
+                        "alertCnt": 1,
+                    }
+                ]
+            },
+        }
         return mk(now_series), mk(then_series)
 
     def test_change_and_percentage_are_computed(self):
@@ -168,24 +211,35 @@ class DiffTest(unittest.TestCase):
 
     def test_on_target_within_a_day(self):
         latest, baseline = self._pair(1, 1)
-        self.assertTrue(diff.diff(latest, baseline, NOW,
-                                  NOW - dt.timedelta(days=7)).get("on_target"))
-        self.assertTrue(diff.diff(latest, baseline, NOW,
-                                  NOW - dt.timedelta(days=6, hours=12)).get("on_target"))
+        self.assertTrue(
+            diff.diff(latest, baseline, NOW, NOW - dt.timedelta(days=7)).get("on_target")
+        )
+        self.assertTrue(
+            diff.diff(latest, baseline, NOW, NOW - dt.timedelta(days=6, hours=12)).get("on_target")
+        )
 
     def test_a_figure_missing_from_one_side_reports_a_note_not_a_zero_change(self):
-        latest = {"meta": {}, "data": {"stacks": [{"slug": "a"}], "dataplane": {
-            "a": {"fleet": {"available": True, "collectors": 3}}}}}
+        latest = {
+            "meta": {},
+            "data": {
+                "stacks": [{"slug": "a"}],
+                "dataplane": {"a": {"fleet": {"available": True, "collectors": 3}}},
+            },
+        }
         baseline = {"meta": {}, "data": {"stacks": [{"slug": "a"}]}}
-        rows = {r[" Metric"]: r for r in
-                diff.diff(latest, baseline, NOW, NOW - dt.timedelta(days=7))["rows"]}
+        rows = {
+            r[" Metric"]: r
+            for r in diff.diff(latest, baseline, NOW, NOW - dt.timedelta(days=7))["rows"]
+        }
         self.assertIsNone(rows["Fleet collectors"]["Change"])
         self.assertEqual(rows["Fleet collectors"]["Note"], "not measured in both scans")
 
     def test_zero_baseline_yields_no_percentage_rather_than_a_division_error(self):
         latest, baseline = self._pair(0, 500)
-        rows = {r[" Metric"]: r for r in
-                diff.diff(latest, baseline, NOW, NOW - dt.timedelta(days=7))["rows"]}
+        rows = {
+            r[" Metric"]: r
+            for r in diff.diff(latest, baseline, NOW, NOW - dt.timedelta(days=7))["rows"]
+        }
         self.assertEqual(rows["Active series"]["Change"], 500)
         self.assertIsNone(rows["Active series"]["Change %"])
 
@@ -234,6 +288,7 @@ if __name__ == "__main__":
 # Each window therefore carries its OWN target, minimum and maximum, and every assertion below is about
 # keeping them from bleeding into each other.
 
+
 class DiffWindowsTest(unittest.TestCase):
     def setUp(self) -> None:
         self.now = dt.datetime(2026, 8, 19, 12, 0, tzinfo=dt.UTC)
@@ -246,14 +301,19 @@ class DiffWindowsTest(unittest.TestCase):
 
     def test_both_windows_are_declared(self):
         names = [w.name for w in diff.WINDOWS]
-        self.assertEqual(names, ["weekly", "daily"], "window order is the publish order - keep it stable")
+        self.assertEqual(
+            names, ["weekly", "daily"], "window order is the publish order - keep it stable"
+        )
 
     def test_each_window_publishes_to_its_own_view(self):
         """Sharing a view key would make whichever ran last silently overwrite the other."""
         keys = [w.view for w in diff.WINDOWS]
         self.assertEqual(len(keys), len(set(keys)))
-        self.assertEqual(self._window("weekly").view, "estate_diff",
-                         "the weekly view key must not change - a dashboard panel is bound to it")
+        self.assertEqual(
+            self._window("weekly").view,
+            "estate_diff",
+            "the weekly view key must not change - a dashboard panel is bound to it",
+        )
 
     def test_the_daily_window_rejects_a_baseline_that_is_too_recent(self):
         """A 'daily' change measured over two hours is worse than no report."""
@@ -262,7 +322,8 @@ class DiffWindowsTest(unittest.TestCase):
 
     def test_the_daily_window_accepts_a_baseline_near_a_day(self):
         latest, baseline = diff.select_baseline(
-            self._scans(0, 20), now=self.now, window=self._window("daily"))
+            self._scans(0, 20), now=self.now, window=self._window("daily")
+        )
         self.assertEqual(latest[1] - baseline[1], dt.timedelta(hours=20))
 
     def test_the_daily_window_refuses_a_week_old_baseline(self):
@@ -273,7 +334,8 @@ class DiffWindowsTest(unittest.TestCase):
 
     def test_the_daily_window_picks_the_candidate_nearest_one_day(self):
         latest, baseline = diff.select_baseline(
-            self._scans(0, 13, 25, 60), now=self.now, window=self._window("daily"))
+            self._scans(0, 13, 25, 60), now=self.now, window=self._window("daily")
+        )
         self.assertEqual(latest[1] - baseline[1], dt.timedelta(hours=25))
 
     def test_the_weekly_window_still_needs_a_full_day(self):
@@ -284,7 +346,8 @@ class DiffWindowsTest(unittest.TestCase):
 
     def test_the_weekly_window_picks_the_candidate_nearest_seven_days(self):
         latest, baseline = diff.select_baseline(
-            self._scans(0, 26, 24 * 7, 24 * 20), now=self.now, window=self._window("weekly"))
+            self._scans(0, 26, 24 * 7, 24 * 20), now=self.now, window=self._window("weekly")
+        )
         self.assertEqual(latest[1] - baseline[1], dt.timedelta(days=7))
 
     def test_each_windows_maximum_is_no_looser_than_its_target(self):
@@ -300,9 +363,13 @@ class DiffWindowsTest(unittest.TestCase):
         scans = self._scans(0, 25)
         w = self._window("daily")
         latest, baseline = diff.select_baseline(scans, now=self.now, window=w)
-        report = diff.diff({"data": {"stacks": [{"slug": "a"}]}},
-                           {"data": {"stacks": [{"slug": "a"}]}},
-                           latest[1], baseline[1], window=w)
+        report = diff.diff(
+            {"data": {"stacks": [{"slug": "a"}]}},
+            {"data": {"stacks": [{"slug": "a"}]}},
+            latest[1],
+            baseline[1],
+            window=w,
+        )
         self.assertEqual(report["target_interval_days"], 1)
         self.assertAlmostEqual(report["interval_days"], 25 / 24, places=2)
 
@@ -311,10 +378,15 @@ class DiffWindowsTest(unittest.TestCase):
         for name, expected in (("weekly", 7), ("daily", 1)):
             w = self._window(name)
             latest, baseline = diff.select_baseline(
-                self._scans(0, 25 if name == "daily" else 24 * 7), now=self.now, window=w)
-            report = diff.diff({"data": {"stacks": [{"slug": "a"}]}},
-                               {"data": {"stacks": [{"slug": "a"}]}},
-                               latest[1], baseline[1], window=w)
+                self._scans(0, 25 if name == "daily" else 24 * 7), now=self.now, window=w
+            )
+            report = diff.diff(
+                {"data": {"stacks": [{"slug": "a"}]}},
+                {"data": {"stacks": [{"slug": "a"}]}},
+                latest[1],
+                baseline[1],
+                window=w,
+            )
             header = diff.as_view(report)[0]
             self.assertEqual(header[" Metric"], "COMPARISON WINDOW")
             self.assertIn(str(expected), str(header["Note"]) + str(header["Change"]))
@@ -325,9 +397,13 @@ class DiffWindowsTest(unittest.TestCase):
         w = self._window("daily")
         self.assertLess(w.tolerance, w.target)
         latest, baseline = diff.select_baseline(self._scans(0, 47), now=self.now, window=w)
-        report = diff.diff({"data": {"stacks": [{"slug": "a"}]}},
-                           {"data": {"stacks": [{"slug": "a"}]}},
-                           latest[1], baseline[1], window=w)
+        report = diff.diff(
+            {"data": {"stacks": [{"slug": "a"}]}},
+            {"data": {"stacks": [{"slug": "a"}]}},
+            latest[1],
+            baseline[1],
+            window=w,
+        )
         self.assertFalse(report["on_target"], "a 47-hour interval is not an on-target daily diff")
 
 
@@ -346,42 +422,78 @@ class PopulationGuardTest(unittest.TestCase):
     """
 
     def _scan(self, n_stacks, n_dataplane):
-        stacks = [{"slug": f"s{i}", "hmInstancePromCurrentActiveSeries": 10} for i in range(n_stacks)]
+        stacks = [
+            {"slug": f"s{i}", "hmInstancePromCurrentActiveSeries": 10} for i in range(n_stacks)
+        ]
         dataplane = {
-            f"s{i}": {"slug": f"s{i}",
-                      "cardinality": {"available": True, "label_values_count_total": 100},
-                      "fleet": {"available": True, "collectors": 5},
-                      "adaptive_metrics": {"available": True, "rules_applied": 1,
-                                           "recommendations_pending": 2}}
+            f"s{i}": {
+                "slug": f"s{i}",
+                "cardinality": {"available": True, "label_values_count_total": 100},
+                "fleet": {"available": True, "collectors": 5},
+                "adaptive_metrics": {
+                    "available": True,
+                    "rules_applied": 1,
+                    "recommendations_pending": 2,
+                },
+            }
             for i in range(n_dataplane)
         }
         return {"meta": {}, "data": {"stacks": stacks, "dataplane": dataplane}}
 
     def test_the_measured_population_is_reported_for_both_sides(self):
-        report = diff.diff(self._scan(273, 269), self._scan(271, 267),
-                           NOW, NOW - dt.timedelta(days=1), window=diff.DAILY)
+        report = diff.diff(
+            self._scan(273, 269),
+            self._scan(271, 267),
+            NOW,
+            NOW - dt.timedelta(days=1),
+            window=diff.DAILY,
+        )
         self.assertEqual(report["population"]["now"]["dataplane"], 269)
         self.assertEqual(report["population"]["then"]["dataplane"], 267)
         self.assertEqual(report["population"]["now"]["inventory"], 273)
 
     def test_comparable_populations_are_not_flagged(self):
         """267 vs 269 of ~270 is the normal case and must not cry wolf."""
-        report = diff.diff(self._scan(273, 269), self._scan(271, 267),
-                           NOW, NOW - dt.timedelta(days=1), window=diff.DAILY)
+        report = diff.diff(
+            self._scan(273, 269),
+            self._scan(271, 267),
+            NOW,
+            NOW - dt.timedelta(days=1),
+            window=diff.DAILY,
+        )
         self.assertTrue(report["population"]["comparable"])
 
     def test_a_materially_different_population_IS_flagged(self):
         """The case that would make every summed row misleading: half the estate missing from one side."""
-        report = diff.diff(self._scan(273, 269), self._scan(271, 130),
-                           NOW, NOW - dt.timedelta(days=1), window=diff.DAILY)
+        report = diff.diff(
+            self._scan(273, 269),
+            self._scan(271, 130),
+            NOW,
+            NOW - dt.timedelta(days=1),
+            window=diff.DAILY,
+        )
         self.assertFalse(report["population"]["comparable"])
 
     def test_the_view_shows_the_population_row_only_when_it_matters(self):
         """A clean diff should not carry a scary row; a skewed one must."""
-        clean = diff.as_view(diff.diff(self._scan(273, 269), self._scan(271, 267),
-                                       NOW, NOW - dt.timedelta(days=1), window=diff.DAILY))
-        skewed = diff.as_view(diff.diff(self._scan(273, 269), self._scan(271, 130),
-                                        NOW, NOW - dt.timedelta(days=1), window=diff.DAILY))
+        clean = diff.as_view(
+            diff.diff(
+                self._scan(273, 269),
+                self._scan(271, 267),
+                NOW,
+                NOW - dt.timedelta(days=1),
+                window=diff.DAILY,
+            )
+        )
+        skewed = diff.as_view(
+            diff.diff(
+                self._scan(273, 269),
+                self._scan(271, 130),
+                NOW,
+                NOW - dt.timedelta(days=1),
+                window=diff.DAILY,
+            )
+        )
         self.assertNotIn("POPULATION", [r[" Metric"] for r in clean])
         row = next(r for r in skewed if r[" Metric"] == "POPULATION")
         self.assertIn("130", f"{row['Then']}")
@@ -392,5 +504,7 @@ class PopulationGuardTest(unittest.TestCase):
         t1 = {"meta": {}, "data": {"stacks": [{"slug": "a"}]}}
         report = diff.diff(t1, t1, NOW, NOW - dt.timedelta(days=1), window=diff.DAILY)
         self.assertEqual(report["population"]["now"]["dataplane"], 0)
-        self.assertTrue(report["population"]["comparable"],
-                        "both sides having no data plane is comparable, not a skew")
+        self.assertTrue(
+            report["population"]["comparable"],
+            "both sides having no data plane is comparable, not a skew",
+        )

@@ -38,9 +38,7 @@ class UserRecordTest(unittest.TestCase):
 
     def test_email_domain_is_derived_to_separate_contractors_from_staff(self):
         self.assertEqual(user_record(REAL_SHAPE)["email_domain"], "contractors.example.com")
-        self.assertEqual(
-            user_record({"login": "a.b@example.com"})["email_domain"], "example.com"
-        )
+        self.assertEqual(user_record({"login": "a.b@example.com"})["email_domain"], "example.com")
 
     def test_login_is_the_email_when_email_is_absent(self):
         """On many estates login IS the address, and gcom does not always populate `email`."""
@@ -63,8 +61,16 @@ class UserRecordTest(unittest.TestCase):
         """A new gcom field must not silently ride along into every downstream consumer."""
         self.assertEqual(
             set(user_record(REAL_SHAPE)),
-            {"login", "name", "email", "email_domain", "role", "lastSeenAt", "createdAt",
-             "isServiceAccount"},
+            {
+                "login",
+                "name",
+                "email",
+                "email_domain",
+                "role",
+                "lastSeenAt",
+                "createdAt",
+                "isServiceAccount",
+            },
         )
         self.assertNotIn("id", user_record(REAL_SHAPE))
 
@@ -86,7 +92,17 @@ class CardinalityRuleTest(unittest.TestCase):
 
     def test_no_identifying_field_name_is_a_valid_metric_label(self):
         """Guard for the emitter's allow-list (PLAN 5.2): these are never label keys."""
-        allowed = {"stack", "region", "cluster", "tier", "reason", "role", "signal", "severity", "kind"}
+        allowed = {
+            "stack",
+            "region",
+            "cluster",
+            "tier",
+            "reason",
+            "role",
+            "signal",
+            "severity",
+            "kind",
+        }
         for field_name in IDENTIFYING + ("email_domain", "user_hash", "dashboardUid", "rule_name"):
             self.assertNotIn(field_name, allowed)
 

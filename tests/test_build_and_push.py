@@ -17,7 +17,9 @@ class BuildAndPushTest(unittest.TestCase):
         (self.repo / "bin").mkdir(parents=True)
         shutil.copy2(SCRIPT, self.repo / "bin" / SCRIPT.name)
         subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
-        subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=self.repo, check=True)
+        subprocess.run(
+            ["git", "config", "user.email", "test@example.com"], cwd=self.repo, check=True
+        )
         subprocess.run(["git", "config", "user.name", "Test"], cwd=self.repo, check=True)
         subprocess.run(["git", "config", "commit.gpgsign", "false"], cwd=self.repo, check=True)
         subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
@@ -76,7 +78,9 @@ class BuildAndPushTest(unittest.TestCase):
         result = self.run_script("--publish-latest")
 
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        pushes = [line for line in self.calls.read_text().splitlines() if line.startswith("docker push")]
+        pushes = [
+            line for line in self.calls.read_text().splitlines() if line.startswith("docker push")
+        ]
         self.assertEqual(2, len(pushes))
         self.assertIn(":sha-", pushes[0])
         self.assertEqual("docker push -q registry.example/insights:latest", pushes[1])

@@ -98,9 +98,7 @@ class IdentifierGateTest(unittest.TestCase):
         venv_marker = self.repo / "tools" / ".venv" / "marker.txt"
         venv_marker.parent.mkdir(parents=True)
         venv_marker.write_text("forbidden-customer\n")
-        subprocess.run(
-            ["git", "add", "-f", "tools/.venv/marker.txt"], cwd=self.repo, check=True
-        )
+        subprocess.run(["git", "add", "-f", "tools/.venv/marker.txt"], cwd=self.repo, check=True)
 
         result = self.run_gate()
 
@@ -162,8 +160,12 @@ class IdentifierGateTest(unittest.TestCase):
             env["CI"] = ci
             env["GCINSIGHT_CUSTOMER_IDENTIFIER_PATTERN"] = "forbidden-customer"
             recipe = subprocess.run(
-                ["just", "check-identifiers"], cwd=self.repo, env=env,
-                capture_output=True, text=True, check=False,
+                ["just", "check-identifiers"],
+                cwd=self.repo,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
             )
             self.assertEqual(recipe.returncode, expected, recipe.stderr)
         self.git("update-ref", "refs/remotes/origin/topic", unsafe)

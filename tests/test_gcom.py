@@ -27,11 +27,13 @@ def policy(policy_id: str, name: str) -> dict:
 def page(items, next_page=None) -> dict:
     return {
         "items": items,
-        "metadata": {"pagination": {
-            "pageSize": 500,
-            "pageCursor": None,
-            "nextPage": next_page,
-        }},
+        "metadata": {
+            "pagination": {
+                "pageSize": 500,
+                "pageCursor": None,
+                "nextPage": next_page,
+            }
+        },
     }
 
 
@@ -62,14 +64,22 @@ class EstateInventoryColumnsTest(unittest.TestCase):
         fields = {
             "billingStartDate": "2026-10-01T00:00:00Z",
             "billingEndDate": "2026-11-01T00:00:00Z",
-            "provider": "aws", "providerRegion": "eu-west-2", "planName": "Advanced",
-            "dailyAdminCnt": 0, "dailyEditorCnt": 2, "dailyViewerCnt": 7,
+            "provider": "aws",
+            "providerRegion": "eu-west-2",
+            "planName": "Advanced",
+            "dailyAdminCnt": 0,
+            "dailyEditorCnt": 2,
+            "dailyViewerCnt": 7,
         }
         expected = {
             "Billing period start": fields["billingStartDate"],
             "Billing period end": fields["billingEndDate"],
-            "Provider": "aws", "Provider region": "eu-west-2", "Plan name": "Advanced",
-            "Admins (daily)": 0, "Editors (daily)": 2, "Viewers (daily)": 7,
+            "Provider": "aws",
+            "Provider region": "eu-west-2",
+            "Plan name": "Advanced",
+            "Admins (daily)": 0,
+            "Editors (daily)": 2,
+            "Viewers (daily)": 7,
         }
         client = Client([{"items": [{"slug": "test-example", "status": "active", **fields}]}])
         stacks = gcom.fetch_inventory(client, SimpleNamespace(cap="read-token", org_id="example"))
@@ -90,8 +100,14 @@ class EstateInventoryColumnsTest(unittest.TestCase):
         coverage.record_ok("example")
         _, views, _ = compose.build_all([{"slug": "example", "status": "active"}], coverage)
         for column in (
-            "Billing period start", "Billing period end", "Provider", "Provider region",
-            "Plan name", "Admins (daily)", "Editors (daily)", "Viewers (daily)",
+            "Billing period start",
+            "Billing period end",
+            "Provider",
+            "Provider region",
+            "Plan name",
+            "Admins (daily)",
+            "Editors (daily)",
+            "Viewers (daily)",
         ):
             self.assertIsNone(views["estate"][0][column], column)
 
@@ -125,24 +141,29 @@ class OrgMembersTest(unittest.TestCase):
 
         out = fetch(Client([payload]), SimpleNamespace(cap="read-token", org_id="123456"))
 
-        self.assertEqual(out, {
-            "state": "ok",
-            "members": [{
-                "id": 101,
-                "user_id": 201,
-                "name": "Ada Lovelace",
-                "email": "ada@example.test",
-                "login": "ada",
-                "role": "Admin",
-                "created_at": "2026-01-02T03:04:05.000Z",
-                "mfa_enabled": True,
-                "staff_access": {
-                    "expires_at": "2027-01-02T03:04:05.000Z",
-                    "reason": "Support engagement",
-                    "ticket_id": "SUP-123",
-                },
-            }],
-        })
+        self.assertEqual(
+            out,
+            {
+                "state": "ok",
+                "members": [
+                    {
+                        "id": 101,
+                        "user_id": 201,
+                        "name": "Ada Lovelace",
+                        "email": "ada@example.test",
+                        "login": "ada",
+                        "role": "Admin",
+                        "created_at": "2026-01-02T03:04:05.000Z",
+                        "mfa_enabled": True,
+                        "staff_access": {
+                            "expires_at": "2027-01-02T03:04:05.000Z",
+                            "reason": "Support engagement",
+                            "ticket_id": "SUP-123",
+                        },
+                    }
+                ],
+            },
+        )
 
     def test_it_refuses_a_response_without_the_member_list(self):
         with self.assertRaisesRegex(RuntimeError, "missing items"):
@@ -153,9 +174,7 @@ class OrgMembersTest(unittest.TestCase):
 
     def test_it_refuses_a_non_object_response(self):
         with self.assertRaisesRegex(RuntimeError, "missing items"):
-            gcom.fetch_org_members(
-                Client([42]), SimpleNamespace(cap="read-token", org_id="123456")
-            )
+            gcom.fetch_org_members(Client([42]), SimpleNamespace(cap="read-token", org_id="123456"))
 
     def test_it_refuses_a_member_without_a_stable_id_or_role(self):
         payload = {"items": [{"id": 101, "userId": 201, "userName": "Unknown role"}]}
@@ -165,27 +184,41 @@ class OrgMembersTest(unittest.TestCase):
             )
 
     def test_a_malformed_staff_window_is_not_collapsed_into_no_access(self):
-        payload = {"items": [{
-            "id": 101, "userId": 201, "userName": "Ada", "role": "Admin",
-            "grafanaStaffAccess": "unexpected",
-        }]}
+        payload = {
+            "items": [
+                {
+                    "id": 101,
+                    "userId": 201,
+                    "userName": "Ada",
+                    "role": "Admin",
+                    "grafanaStaffAccess": "unexpected",
+                }
+            ]
+        }
         out = gcom.fetch_org_members(
             Client([payload]), SimpleNamespace(cap="read-token", org_id="123456")
         )
-        self.assertEqual(out["members"][0]["staff_access"], {
-            "expires_at": None, "reason": None, "ticket_id": None,
-        })
+        self.assertEqual(
+            out["members"][0]["staff_access"],
+            {
+                "expires_at": None,
+                "reason": None,
+                "ticket_id": None,
+            },
+        )
 
 
 class AccessPolicyPaginationTest(unittest.TestCase):
     def test_it_follows_the_live_nextpage_shape(self):
         next_page = "/v1/accesspolicies?region=us&pageSize=1&pageCursor=cursor-1"
-        c = Client([
-            page([policy("one", "first")], next_page),
-            page([policy("two", "second")]),
-            page([]),
-            page([]),
-        ])
+        c = Client(
+            [
+                page([policy("one", "first")], next_page),
+                page([policy("two", "second")]),
+                page([]),
+                page([]),
+            ]
+        )
         out = gcom.fetch_access_policies(c, CFG)
         self.assertEqual([p["name"] for p in out], ["first", "second"])
         self.assertEqual(c.calls[1][0], f"{GCOM}/v1/accesspolicies?pageSize=1&pageCursor=cursor-1")
@@ -193,12 +226,14 @@ class AccessPolicyPaginationTest(unittest.TestCase):
 
     def test_it_accepts_an_absolute_same_origin_nextpage_and_retains_region(self):
         next_page = f"{GCOM}/v1/accesspolicies?pageCursor=cursor-1"
-        c = Client([
-            page([policy("one", "first")], next_page),
-            page([policy("two", "second")]),
-            page([]),
-            page([]),
-        ])
+        c = Client(
+            [
+                page([policy("one", "first")], next_page),
+                page([policy("two", "second")]),
+                page([]),
+                page([]),
+            ]
+        )
         out = gcom.fetch_access_policies(c, CFG)
         self.assertEqual([p["name"] for p in out], ["first", "second"])
         self.assertEqual(c.calls[1][1]["params"]["region"], "us")
@@ -211,21 +246,25 @@ class AccessPolicyPaginationTest(unittest.TestCase):
 
     def test_it_deduplicates_a_policy_repeated_across_pages(self):
         next_page = "/v1/accesspolicies?region=us&pageCursor=cursor-1"
-        c = Client([
-            page([policy("same-id", "first copy")], next_page),
-            page([policy("same-id", "second copy")]),
-            page([]),
-            page([]),
-        ])
+        c = Client(
+            [
+                page([policy("same-id", "first copy")], next_page),
+                page([policy("same-id", "second copy")]),
+                page([]),
+                page([]),
+            ]
+        )
         out = gcom.fetch_access_policies(c, CFG)
         self.assertEqual([p["name"] for p in out], ["first copy"])
 
     def test_it_refuses_a_repeated_nextpage_cursor(self):
         repeated = "/v1/accesspolicies?region=us&pageCursor=same"
-        c = Client([
-            page([policy("one", "first")], repeated),
-            page([policy("two", "second")], repeated),
-        ])
+        c = Client(
+            [
+                page([policy("one", "first")], repeated),
+                page([policy("two", "second")], repeated),
+            ]
+        )
         with self.assertRaisesRegex(RuntimeError, "repeated nextPage"):
             gcom.fetch_access_policies(c, CFG)
         self.assertEqual(len(c.calls), 2)

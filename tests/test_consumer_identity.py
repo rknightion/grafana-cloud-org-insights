@@ -17,9 +17,11 @@ class MetricIdentityTest(unittest.TestCase):
     def test_alternate_prefix_changes_names_but_never_labels(self):
         labels = {"stack": "stack001", "kind": "measured"}
         with mock.patch.dict(os.environ, {"GCINSIGHT_METRIC_PREFIX": "customer_insight"}):
-            got = identity.externalize_metrics([
-                ("gcinsight_estate_stacks", labels, 1.0),
-            ])
+            got = identity.externalize_metrics(
+                [
+                    ("gcinsight_estate_stacks", labels, 1.0),
+                ]
+            )
         self.assertEqual(got, [("customer_insight_estate_stacks", labels, 1.0)])
 
     def test_alternate_prefix_refuses_foreign_core_metric(self):
@@ -87,15 +89,24 @@ class RuntimeProjectionTest(unittest.TestCase):
 
     def test_default_static_policy_matches_source(self):
         from collector.sources import label_inventory
-        self.assertEqual(set(json.loads(identity.LABEL_INVENTORY_DEFAULTS[
-            "GCINSIGHT_LABEL_INVENTORY_STATIC_NAMES"])), set(label_inventory.STATIC_NAMES))
+
+        self.assertEqual(
+            set(
+                json.loads(
+                    identity.LABEL_INVENTORY_DEFAULTS["GCINSIGHT_LABEL_INVENTORY_STATIC_NAMES"]
+                )
+            ),
+            set(label_inventory.STATIC_NAMES),
+        )
 
     def test_alert_projection_owns_display_and_routing_identity(self):
-        self.assertTrue({
-            "GCINSIGHT_ALERT_TITLE_PREFIX",
-            "GCINSIGHT_ALERT_TITLE_SEPARATOR",
-            "GCINSIGHT_ALERT_SERVICE_LABEL",
-        }.issubset(identity.ALERT_ENV))
+        self.assertTrue(
+            {
+                "GCINSIGHT_ALERT_TITLE_PREFIX",
+                "GCINSIGHT_ALERT_TITLE_SEPARATOR",
+                "GCINSIGHT_ALERT_SERVICE_LABEL",
+            }.issubset(identity.ALERT_ENV)
+        )
 
 
 class CrossLayerIdentityTest(unittest.TestCase):
@@ -107,26 +118,36 @@ class CrossLayerIdentityTest(unittest.TestCase):
         for source in (collector, provision):
             self.assertIn('identity.env("GCINSIGHT_STACK_TOKEN_PREFIX"', source)
         for source in (scan_tf, provision_tf):
-            self.assertIn('name = "GCINSIGHT_STACK_TOKEN_PREFIX", value = local.inputs.stack_token_prefix', source)
+            self.assertIn(
+                'name = "GCINSIGHT_STACK_TOKEN_PREFIX", value = local.inputs.stack_token_prefix',
+                source,
+            )
 
     def test_provisioner_persistent_identity_fields_have_environment_seams(self):
         source = (ROOT / "collector" / "provision.py").read_text()
         for name in (
-            "GCINSIGHT_ROLE_NAME", "GCINSIGHT_ROLE_DISPLAY", "GCINSIGHT_ROLE_GROUP",
-            "GCINSIGHT_READER_SA_NAME", "GCINSIGHT_ADMIN_SA_NAME",
+            "GCINSIGHT_ROLE_NAME",
+            "GCINSIGHT_ROLE_DISPLAY",
+            "GCINSIGHT_ROLE_GROUP",
+            "GCINSIGHT_READER_SA_NAME",
+            "GCINSIGHT_ADMIN_SA_NAME",
             "GCINSIGHT_TOKEN_NAME_PREFIX",
         ):
             self.assertIn(name, source)
 
     def test_alert_uid_mapping_has_exact_closed_keys(self):
         default = {
-            "coverage": "c", "staleness_t1": "1", "staleness_t2": "2",
-            "staleness_t3": "3", "staleness_t4": "4", "input": "i",
+            "coverage": "c",
+            "staleness_t1": "1",
+            "staleness_t2": "2",
+            "staleness_t3": "3",
+            "staleness_t4": "4",
+            "input": "i",
             "credential_gap": "g",
         }
-        with mock.patch.dict(os.environ, {
-            "GCINSIGHT_ALERT_RULE_UIDS_JSON": json.dumps({**default, "extra": "x"})
-        }):
+        with mock.patch.dict(
+            os.environ, {"GCINSIGHT_ALERT_RULE_UIDS_JSON": json.dumps({**default, "extra": "x"})}
+        ):
             with self.assertRaises(identity.InvalidIdentity):
                 identity.json_mapping("GCINSIGHT_ALERT_RULE_UIDS_JSON", default)
 

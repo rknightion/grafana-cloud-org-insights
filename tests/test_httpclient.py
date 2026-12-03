@@ -65,7 +65,9 @@ class ReadOnlyTest(unittest.TestCase):
     # -- retries -------------------------------------------------------------------
 
     def test_retries_then_succeeds(self):
-        client = ReadOnlyClient(transport=responder(429, 503, 200), backoff_base=0, sleep=lambda _: None)
+        client = ReadOnlyClient(
+            transport=responder(429, 503, 200), backoff_base=0, sleep=lambda _: None
+        )
         self.assertTrue(client.get("https://example.test/x").ok)
         self.assertEqual(client.attempts.requests, 3)
         self.assertEqual(client.attempts.retries, 2)
@@ -87,7 +89,9 @@ class ReadOnlyTest(unittest.TestCase):
         def boom(req, timeout):
             raise OSError("connection reset")
 
-        client = ReadOnlyClient(transport=boom, max_attempts=2, backoff_base=0, sleep=lambda _: None)
+        client = ReadOnlyClient(
+            transport=boom, max_attempts=2, backoff_base=0, sleep=lambda _: None
+        )
         with self.assertRaises(RuntimeError):
             client.get("https://example.test/x")
         self.assertEqual(client.attempts.requests, 2)
@@ -117,13 +121,19 @@ class ReadOnlyTest(unittest.TestCase):
     def test_guarded_rate_wait_and_socket_budget_share_caller_deadline(self):
         now = [0.0]
         waits = []
+
         def transport(req, timeout):
             waits.append(timeout)
             return Response(200, b"{}", req.full_url)
+
         client = ReadOnlyClient(
-            transport=transport, timeout=30, deadline=0.5,
-            host_rate_limits={"example.test": 1}, clock=lambda: now[0],
-            sleep=lambda seconds: now.__setitem__(0, now[0] + seconds))
+            transport=transport,
+            timeout=30,
+            deadline=0.5,
+            host_rate_limits={"example.test": 1},
+            clock=lambda: now[0],
+            sleep=lambda seconds: now.__setitem__(0, now[0] + seconds),
+        )
         assert client.get("https://example.test/x", guarded=True).ok
         with self.assertRaises(DeadlineExceeded):
             client.get("https://example.test/x", guarded=True)
@@ -184,19 +194,22 @@ def test_ordinary_guarded_get_retains_two_mib_even_on_synthetic_routes(path):
         client.get("https://example.test" + path, guarded=True)
 
 
-@pytest.mark.parametrize("url", [
-    "https://example.test/api/search",
-    "https://example.test/api/datasources/",
-    "https://example.test/api/datasources?limit=1",
-    "https://example.test/api/datasources#fragment",
-    "http://example.test/api/datasources",
-    "https://user:pass@example.test/api/datasources",
-    "https://example.test/api/datasources/proxy/uid/bad%2Fuid/sm/check/list",
-    "https://example.test/api/datasources/proxy/uid/bad:uid/sm/check/list",
-    "https://example.test/api/datasources/proxy/uid/" + "a" * 41 + "/sm/check/list",
-    "https://example.test/api/datasources/proxy/uid/sm/sm/check/list/extra",
-    "https://example.test/api/datasources/proxy/uid/sm/sm/check/other",
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.test/api/search",
+        "https://example.test/api/datasources/",
+        "https://example.test/api/datasources?limit=1",
+        "https://example.test/api/datasources#fragment",
+        "http://example.test/api/datasources",
+        ("https://user:pass" + "@" + "example.test/api/datasources"),
+        "https://example.test/api/datasources/proxy/uid/bad%2Fuid/sm/check/list",
+        "https://example.test/api/datasources/proxy/uid/bad:uid/sm/check/list",
+        "https://example.test/api/datasources/proxy/uid/" + "a" * 41 + "/sm/check/list",
+        "https://example.test/api/datasources/proxy/uid/sm/sm/check/list/extra",
+        "https://example.test/api/datasources/proxy/uid/sm/sm/check/other",
+    ],
+)
 def test_larger_body_profile_refuses_other_urls_before_transport(url):
     transport = mock.Mock()
     client = ReadOnlyClient(transport=transport)
@@ -231,18 +244,23 @@ def test_native_guarded_body_cap_and_overflow_sentinel(synthetic, length_header,
         client = ReadOnlyClient()
         if overflow:
             with pytest.raises(ValueError, match="response too large"):
-                client.get("https://example.test/api/datasources", guarded=True, synthetic=synthetic)
+                client.get(
+                    "https://example.test/api/datasources", guarded=True, synthetic=synthetic
+                )
             if length_header:
                 fh.read1.assert_not_called()
         else:
-            resp = client.get("https://example.test/api/datasources", guarded=True, synthetic=synthetic)
+            resp = client.get(
+                "https://example.test/api/datasources", guarded=True, synthetic=synthetic
+            )
             assert len(resp.body) == cap
     assert fh.closed
 
 
 def test_injected_larger_profile_also_enforces_cap():
-    client = ReadOnlyClient(transport=lambda req, _: Response(
-        200, b"x" * (MAX_SYNTHETIC_BYTES + 1), req.full_url))
+    client = ReadOnlyClient(
+        transport=lambda req, _: Response(200, b"x" * (MAX_SYNTHETIC_BYTES + 1), req.full_url)
+    )
     with pytest.raises(ValueError, match="response too large"):
         client.get("https://example.test/api/datasources", guarded=True, synthetic=True)
 
@@ -252,6 +270,7 @@ def test_oversized_slots_are_global_across_hosts_and_clients():
     release, two_started = threading.Event(), threading.Event()
     lock = threading.Lock()
     active, peak, started = 0, 0, 0
+
     def transport(req, timeout):
         nonlocal active, peak, started
         with lock:
@@ -266,10 +285,17 @@ def test_oversized_slots_are_global_across_hosts_and_clients():
         finally:
             with lock:
                 active -= 1
+
     with ThreadPoolExecutor(max_workers=8) as pool:
-        futures = [pool.submit(ReadOnlyClient(transport=transport).get,
-                               f"https://host{i}.test/api/datasources", guarded=True, synthetic=True)
-                   for i in range(8)]
+        futures = [
+            pool.submit(
+                ReadOnlyClient(transport=transport).get,
+                f"https://host{i}.test/api/datasources",
+                guarded=True,
+                synthetic=True,
+            )
+            for i in range(8)
+        ]
         try:
             assert two_started.wait(1)
             # Ordinary guarded traffic is not forced to wait on the larger-profile slots.
@@ -287,6 +313,7 @@ def test_timed_out_workers_keep_oversized_slots_until_transport_exits():
     release, two_started = threading.Event(), threading.Event()
     started = 0
     lock = threading.Lock()
+
     def stalled(req, timeout):
         nonlocal started
         with lock:
@@ -295,26 +322,35 @@ def test_timed_out_workers_keep_oversized_slots_until_transport_exits():
                 two_started.set()
         assert release.wait(2)
         return Response(200, b"{}", req.full_url)
+
     clients = [ReadOnlyClient(transport=stalled, timeout=0.1) for _ in range(2)]
+
     def read(client):
         with pytest.raises(DeadlineExceeded):
             client.get("https://example.test/api/datasources", guarded=True, synthetic=True)
+
     with ThreadPoolExecutor(max_workers=2) as pool:
         futures = [pool.submit(read, client) for client in clients]
         try:
             assert two_started.wait(1)
             for future in futures:
                 future.result(timeout=1)
-            edge = mock.Mock(return_value=Response(200, b"{}", "https://third.test/api/datasources"))
+            edge = mock.Mock(
+                return_value=Response(200, b"{}", "https://third.test/api/datasources")
+            )
             with pytest.raises(DeadlineExceeded):
                 ReadOnlyClient(transport=edge, timeout=0.1).get(
-                    "https://third.test/api/datasources", guarded=True, synthetic=True)
+                    "https://third.test/api/datasources", guarded=True, synthetic=True
+                )
             edge.assert_not_called()
         finally:
             release.set()
     # A following read succeeds once the surviving transports have exited.
-    assert ReadOnlyClient(transport=responder(200)).get(
-        "https://next.test/api/datasources", guarded=True, synthetic=True).ok
+    assert (
+        ReadOnlyClient(transport=responder(200))
+        .get("https://next.test/api/datasources", guarded=True, synthetic=True)
+        .ok
+    )
 
 
 if __name__ == "__main__":

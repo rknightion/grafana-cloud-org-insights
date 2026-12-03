@@ -3,6 +3,7 @@
 The offline contract checks complement the retained local Prometheus + @grafana/data
 runtime witness. They do not claim a browser, fresh inventory or vendor completeness.
 """
+
 from pathlib import Path
 import unittest
 from unittest import mock
@@ -12,17 +13,29 @@ from collector.dashboards import build
 from collector.pillars.maturity import TIERS
 
 
-RISK_QUEUES = ("b_discard", "b_spans_late", "b_trace", "b_trace_discard",
-               "b_metadata_discard", "b_notif_by_stack_integration", "b_deadrules", "b_notif")
+RISK_QUEUES = (
+    "b_discard",
+    "b_spans_late",
+    "b_trace",
+    "b_trace_discard",
+    "b_metadata_discard",
+    "b_notif_by_stack_integration",
+    "b_deadrules",
+    "b_notif",
+)
 
 
 def assembled_fixture():
     """Return the actual public publication artifacts, including assembly qualifiers."""
     views = Path(__file__).resolve().parent.parent / "testdata" / "views"
-    with (mock.patch.object(build, "VIEWS_DIR", str(views)),
-          mock.patch.object(build, "BUCKET", "synthetic")):
-        return {name: dashboards.assemble(name, "infinity-uid")[1]
-                for name in ("cost", "risk", "maturity", "ai")}
+    with (
+        mock.patch.object(build, "VIEWS_DIR", str(views)),
+        mock.patch.object(build, "BUCKET", "synthetic"),
+    ):
+        return {
+            name: dashboards.assemble(name, "infinity-uid")[1]
+            for name in ("cost", "risk", "maturity", "ai")
+        }
 
 
 def changing_membership_samples():
@@ -37,26 +50,35 @@ def changing_membership_samples():
     metrics = (
         "grafanacloud_instance_recommendations_estimated_savings_series",
         "grafanacloud_traces_instance_percentage_complete_traces_flushed",
-        "grafanacloud_assistant_active_users", "grafanacloud_grafana_instance_info",
+        "grafanacloud_assistant_active_users",
+        "grafanacloud_grafana_instance_info",
         "gcinsight_maturity_score",
     )
     lines = [f"# TYPE {name} gauge" for name in metrics]
     for index in range(120):
         historical = index < 20
-        name = ("departed" if index == 0 else f"old-{index}" if historical
-                else "z-worst" if index == 20 else f"current-{index-20:03}")
-        times = (range(start, start + 7200, 3600) if historical
-                 else range(end - 7200, end + 1, 3600))
-        completeness = 0.01 if historical else 0.05 if index == 20 else 0.5 + (index-21)/1000
+        name = (
+            "departed"
+            if index == 0
+            else f"old-{index}"
+            if historical
+            else "z-worst"
+            if index == 20
+            else f"current-{index - 20:03}"
+        )
+        times = range(start, start + 7200, 3600) if historical else range(end - 7200, end + 1, 3600)
+        completeness = 0.01 if historical else 0.05 if index == 20 else 0.5 + (index - 21) / 1000
         for stamp in times:
             labels = f'stack_id="{index}",id="{index}"'
-            lines.extend([
-                f'{metrics[0]}{{{labels}}} {1000-index} {stamp}',
-                f'{metrics[1]}{{{labels}}} {completeness} {stamp}',
-                f'{metrics[2]}{{{labels}}} {1000-index} {stamp}',
-                f'{metrics[3]}{{stack_id="{index}",slug="{name}"}} 1 {stamp}',
-                f'{metrics[4]}{{stack="{name}",version="2"}} {10 if historical else (index-20)%100} {stamp}',
-            ])
+            lines.extend(
+                [
+                    f"{metrics[0]}{{{labels}}} {1000 - index} {stamp}",
+                    f"{metrics[1]}{{{labels}}} {completeness} {stamp}",
+                    f"{metrics[2]}{{{labels}}} {1000 - index} {stamp}",
+                    f'{metrics[3]}{{stack_id="{index}",slug="{name}"}} 1 {stamp}',
+                    f'{metrics[4]}{{stack="{name}",version="2"}} {10 if historical else (index - 20) % 100} {stamp}',
+                ]
+            )
     # No score series is manufactured for an unscored stack.
     lines.append("# EOF")
     return start, end, "\n".join(lines) + "\n"
@@ -82,8 +104,10 @@ class RankingContractTest(unittest.TestCase):
                 self.assertIn("not current inventory", panel["description"])
                 transforms = panel["data"]["spec"]["transformations"]
                 self.assertEqual(transforms[-1]["spec"]["options"], {"limitField": 15})
-                self.assertEqual(transforms[1]["spec"]["options"]["sort"],
-                    [{"field": "Last *", "desc": key != "b_trace"}])
+                self.assertEqual(
+                    transforms[1]["spec"]["options"]["sort"],
+                    [{"field": "Last *", "desc": key != "b_trace"}],
+                )
 
     def test_live_long_rankings_have_endpoint_values_and_bounded_display(self):
         for key in ("tbl_stack_users", "tbl_stack_tokens", "tbl_people", "tbl_services"):
@@ -101,7 +125,7 @@ class RankingContractTest(unittest.TestCase):
                 # A post-partition limit could admit 100 linked plus 100 unlinked rows.
                 partitions = [i for i, t in enumerate(transforms) if t["id"] == "partitionByValues"]
                 self.assertTrue(all(limits[0] < i for i in partitions))
-                self.assertTrue(any(t["id"] == "sortBy" for t in transforms[:limits[0]]))
+                self.assertTrue(any(t["id"] == "sortBy" for t in transforms[: limits[0]]))
 
     def test_cost_retains_history_but_endpoint_does_not_reduce_old_values(self):
         history = self.panel("cost", "b_savings")
@@ -121,18 +145,38 @@ class RankingContractTest(unittest.TestCase):
         self.assertIn("not current membership", panel["description"])
 
     def test_maturity_uses_absolute_existing_tier_boundaries_and_missing_mapping(self):
-        self.assertEqual(TIERS, (("leading", 75.0), ("solid", 50.0),
-                                ("lagging", 25.0), ("dormant", 0.0)))
+        self.assertEqual(
+            TIERS, (("leading", 75.0), ("solid", 50.0), ("lagging", 25.0), ("dormant", 0.0))
+        )
         for key in ("b_top", "b_bottom", "b_dims"):
             with self.subTest(panel=key):
                 panel = self.panel("maturity", key)
                 defaults = panel["vizConfig"]["spec"]["fieldConfig"]["defaults"]
                 self.assertEqual(defaults["color"], {"mode": "thresholds"})
-                self.assertEqual(defaults["thresholds"], {"mode": "absolute", "steps": [
-                    {"value": None, "color": "red"}, {"value": 25, "color": "orange"},
-                    {"value": 50, "color": "yellow"}, {"value": 75, "color": "green"}]})
-                self.assertEqual(defaults["mappings"], [{"type": "special", "options": {
-                    "match": "null+nan", "result": {"text": "Not scored", "color": "gray"}}}])
+                self.assertEqual(
+                    defaults["thresholds"],
+                    {
+                        "mode": "absolute",
+                        "steps": [
+                            {"value": None, "color": "red"},
+                            {"value": 25, "color": "orange"},
+                            {"value": 50, "color": "yellow"},
+                            {"value": 75, "color": "green"},
+                        ],
+                    },
+                )
+                self.assertEqual(
+                    defaults["mappings"],
+                    [
+                        {
+                            "type": "special",
+                            "options": {
+                                "match": "null+nan",
+                                "result": {"text": "Not scored", "color": "gray"},
+                            },
+                        }
+                    ],
+                )
         for key in ("b_top", "b_bottom"):
             panel = self.panel("maturity", key)
             self.assertIn("historical candidates", panel["title"])
@@ -141,8 +185,9 @@ class RankingContractTest(unittest.TestCase):
             self.assertIn("last_over_time", query["expr"])
             self.assertIn("[$__range] @ end()", query["expr"])
             self.assertTrue(query["range"], "periodic samples must remain range-safe")
-            self.assertEqual(panel["data"]["spec"]["transformations"][-1]["spec"]["options"],
-                             {"limitField": 15})
+            self.assertEqual(
+                panel["data"]["spec"]["transformations"][-1]["spec"]["options"], {"limitField": 15}
+            )
 
 
 if __name__ == "__main__":

@@ -27,28 +27,34 @@ TESTDATA = pathlib.Path(__file__).resolve().parent.parent / "testdata"
 
 # Metrics that cannot exist without the T3 data-plane sweep. Named explicitly because the whole failure
 # mode is one of these quietly appearing as 0 on an hourly tier.
-DATAPLANE_ONLY = frozenset({
-    "gcinsight_adaptive_recommendations",
-    "gcinsight_cost_adaptive_rules_applied_total",
-    "gcinsight_cost_stacks_without_adaptive",
-    "gcinsight_maturity_score",
-    "gcinsight_maturity_percentile",
-    "gcinsight_maturity_stacks_by_tier",
-    "gcinsight_maturity_unscored",
-    "gcinsight_risk_collectors_total",
-    "gcinsight_risk_stacks_pipelines_no_collectors",
-    "gcinsight_value_savings_identified_series",
-})
+DATAPLANE_ONLY = frozenset(
+    {
+        "gcinsight_adaptive_recommendations",
+        "gcinsight_cost_adaptive_rules_applied_total",
+        "gcinsight_cost_stacks_without_adaptive",
+        "gcinsight_maturity_score",
+        "gcinsight_maturity_percentile",
+        "gcinsight_maturity_stacks_by_tier",
+        "gcinsight_maturity_unscored",
+        "gcinsight_risk_collectors_total",
+        "gcinsight_risk_stacks_pipelines_no_collectors",
+        "gcinsight_value_savings_identified_series",
+    }
+)
 
 # Metrics that need the T2 per-stack detail sweep.
-DETAIL_ONLY = frozenset({
-    "gcinsight_usage_users_last_seen_bucket",
-    "gcinsight_risk_plugin_drift_stacks",
-})
+DETAIL_ONLY = frozenset(
+    {
+        "gcinsight_usage_users_last_seen_bucket",
+        "gcinsight_risk_plugin_drift_stacks",
+    }
+)
 
-SERVICE_ACCOUNTS_ONLY = frozenset({
-    "gcinsight_risk_service_accounts_total",
-})
+SERVICE_ACCOUNTS_ONLY = frozenset(
+    {
+        "gcinsight_risk_service_accounts_total",
+    }
+)
 
 
 def _coverage(stacks, tier="t1"):
@@ -72,20 +78,29 @@ def _load():
         if not am.get("available"):
             continue
         pending = am.get("recommendations_pending") or 0
-        am.update({
-            "recommendations_available": True,
-            "recommendation_records_total": pending,
-            "recommendation_records_with_series_counts": pending,
-            "recommendation_records_missing_series_counts": 0,
-            "series_counts_complete": True,
-            "remediable_series": pending * 10,
-            "remediable_series_unused": pending * 5,
-        })
+        am.update(
+            {
+                "recommendations_available": True,
+                "recommendation_records_total": pending,
+                "recommendation_records_with_series_counts": pending,
+                "recommendation_records_missing_series_counts": 0,
+                "series_counts_complete": True,
+                "remediable_series": pending * 10,
+                "remediable_series_unused": pending * 5,
+            }
+        )
     users = json.loads((TESTDATA / "gcom-instance-users.json").read_text())["items"]
     # `service_accounts_state: "ok"` is what makes an EMPTY list mean "none" rather than "not read".
     # Without it the SA metric is correctly withheld, which is the behaviour this fixture is not testing.
-    detail = {"obs-hub": {"slug": "obs-hub", "users": [user_record(u) for u in users],
-                            "service_accounts": [], "service_accounts_state": "ok", "plugins": []}}
+    detail = {
+        "obs-hub": {
+            "slug": "obs-hub",
+            "users": [user_record(u) for u in users],
+            "service_accounts": [],
+            "service_accounts_state": "ok",
+            "plugins": [],
+        }
+    }
     return stacks, dataplane, detail
 
 
@@ -94,13 +109,15 @@ class GapsAreAbsentNotZeroTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.stacks, cls.dataplane, cls.detail = _load()
         cls.t1, _, _ = compose.build_all(cls.stacks, _coverage(cls.stacks))
-        cls.t3, _, _ = compose.build_all(cls.stacks, _coverage(cls.stacks, "t3"),
-                                      dataplane=cls.dataplane)
-        cls.t2, _, _ = compose.build_all(cls.stacks, _coverage(cls.stacks, "t2"),
-                                      stack_detail=cls.detail,
-                                      service_accounts={
-                                          "obs-hub": {"state": "ok", "accounts": [], "total": 0}
-                                      })
+        cls.t3, _, _ = compose.build_all(
+            cls.stacks, _coverage(cls.stacks, "t3"), dataplane=cls.dataplane
+        )
+        cls.t2, _, _ = compose.build_all(
+            cls.stacks,
+            _coverage(cls.stacks, "t2"),
+            stack_detail=cls.detail,
+            service_accounts={"obs-hub": {"state": "ok", "accounts": [], "total": 0}},
+        )
 
     def test_no_dataplane_only_metric_is_emitted_without_the_dataplane(self):
         emitted = {n for n, _, _ in self.t1}
@@ -133,7 +150,9 @@ class GapsAreAbsentNotZeroTest(unittest.TestCase):
     def test_stack_detail_cannot_mask_a_failed_service_account_sweep(self):
         """The old merged input made service-account failure look fresh whenever users/plugins worked."""
         metrics, views, _ = compose.build_all(
-            self.stacks, _coverage(self.stacks, "t2"), stack_detail=self.detail,
+            self.stacks,
+            _coverage(self.stacks, "t2"),
+            stack_detail=self.detail,
         )
         self.assertNotIn("gcinsight_risk_service_accounts_total", {n for n, _, _ in metrics})
         self.assertNotIn("risk_service_accounts", views)
@@ -146,9 +165,13 @@ class GapsAreAbsentNotZeroTest(unittest.TestCase):
     def test_the_headline_findings_survive_a_t1_run_landing_after_a_t3_run(self):
         """End-to-end reproduction of the live defect: T3 publishes, then T1 publishes, and the
         combined view must still carry the real values."""
-        state = {"generated_at": "2026-08-17T20:00:00+00:00", "tier": "t3",
-                 "metrics": [[n, dict(l), v] for n, l, v in self.t3]}
+        state = {
+            "generated_at": "2026-08-17T20:00:00+00:00",
+            "tier": "t3",
+            "metrics": [[n, dict(l), v] for n, l, v in self.t3],
+        }
         import datetime as dt
+
         carried, report = carry.carry_forward(
             self.t1, state, now=dt.datetime(2026, 8, 17, 20, 30, tzinfo=dt.timezone.utc)
         )
@@ -157,8 +180,12 @@ class GapsAreAbsentNotZeroTest(unittest.TestCase):
         by = {(n, tuple(sorted(l.items()))): v for n, l, v in combined}
         self.assertEqual(by[("gcinsight_cost_stacks_without_adaptive", ())], 106.0)
         self.assertEqual(by[("gcinsight_risk_stacks_pipelines_no_collectors", ())], 77.0)
-        tiers = {l["kind"]: v for (n, ls), v in by.items() if n == "gcinsight_maturity_stacks_by_tier"
-                 for l in [dict(ls)]}
+        tiers = {
+            l["kind"]: v
+            for (n, ls), v in by.items()
+            if n == "gcinsight_maturity_stacks_by_tier"
+            for l in [dict(ls)]
+        }
         self.assertGreater(sum(tiers.values()), 0, "the leaderboard was flattened to zero")
         self.assertGreater(report["carried"], 0)
 
@@ -175,11 +202,22 @@ class ViewsAreNeverBlankedByAThinTierTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.stacks, cls.dataplane, cls.detail = _load()
-        cls.policies = [{"name": "p", "region": "us", "realms": [{"type": "org"}],
-                         "scopes": ["stacks:read"], "createdAt": "2026-01-01"}]
+        cls.policies = [
+            {
+                "name": "p",
+                "region": "us",
+                "realms": [{"type": "org"}],
+                "scopes": ["stacks:read"],
+                "createdAt": "2026-01-01",
+            }
+        ]
         cls.rich, cls.rich_views, _ = compose.build_all(
-            cls.stacks, _coverage(cls.stacks, "t3"), dataplane=cls.dataplane,
-            stack_detail=cls.detail, access_policies=cls.policies)
+            cls.stacks,
+            _coverage(cls.stacks, "t3"),
+            dataplane=cls.dataplane,
+            stack_detail=cls.detail,
+            access_policies=cls.policies,
+        )
         cls.thin, cls.thin_views, _ = compose.build_all(cls.stacks, _coverage(cls.stacks))
 
     def test_a_thin_tier_emits_no_empty_view_that_a_rich_tier_populates(self):
@@ -188,13 +226,15 @@ class ViewsAreNeverBlankedByAThinTierTest(unittest.TestCase):
             rich_rows = self.rich_views.get(name)
             if rich_rows and not rows:
                 offenders.append(f"{name} (rich has {len(rich_rows)} rows, thin returns 0)")
-        self.assertEqual(offenders, [], "these views would be blanked by a thin tier: "
-                                        + "; ".join(offenders))
+        self.assertEqual(
+            offenders, [], "these views would be blanked by a thin tier: " + "; ".join(offenders)
+        )
 
     def test_the_access_policy_view_is_absent_without_policies_not_empty(self):
         """The exact regression: T3 has no access policies and must not publish an empty table."""
-        _, t3_views, _ = compose.build_all(self.stacks, _coverage(self.stacks, "t3"),
-                                        dataplane=self.dataplane)
+        _, t3_views, _ = compose.build_all(
+            self.stacks, _coverage(self.stacks, "t3"), dataplane=self.dataplane
+        )
         self.assertNotIn("risk_access_policies", t3_views)
         self.assertIn("risk_access_policies", self.rich_views)
         self.assertEqual(len(self.rich_views["risk_access_policies"]), 1)
@@ -211,8 +251,16 @@ class ViewsAreNeverBlankedByAThinTierTest(unittest.TestCase):
 
     def test_the_inventory_derived_views_are_published_by_every_tier(self):
         """The other half: a tier must not withhold what it genuinely has."""
-        for name in ("estate", "cost", "cost_summary", "usage", "risk", "risk_summary",
-                     "value_summary", "value_benchmarks"):
+        for name in (
+            "estate",
+            "cost",
+            "cost_summary",
+            "usage",
+            "risk",
+            "risk_summary",
+            "value_summary",
+            "value_benchmarks",
+        ):
             self.assertIn(name, self.thin_views, f"{name} should be published from inventory alone")
             self.assertTrue(self.thin_views[name], f"{name} is published but empty")
 
@@ -224,37 +272,47 @@ class ViewsAreNeverBlankedByAThinTierTest(unittest.TestCase):
 class ComposeContractTest(unittest.TestCase):
     def test_two_pillars_may_not_produce_a_view_of_the_same_name(self):
         stacks, dataplane, detail = _load()
-        metrics, views, _ = compose.build_all(stacks, _coverage(stacks), dataplane=dataplane,
-                                           stack_detail=detail)
+        metrics, views, _ = compose.build_all(
+            stacks, _coverage(stacks), dataplane=dataplane, stack_detail=detail
+        )
         self.assertGreater(len(views), 20)
         self.assertEqual(len(views), len(set(views)))
 
     def test_compose_gates_labels_and_duplicates(self):
         stacks, dataplane, detail = _load()
-        metrics, _, _ = compose.build_all(stacks, _coverage(stacks), dataplane=dataplane,
-                                        stack_detail=detail)
+        metrics, _, _ = compose.build_all(
+            stacks, _coverage(stacks), dataplane=dataplane, stack_detail=detail
+        )
         self.assertEqual(guard.check_all(metrics), len(metrics))
         self.assertEqual(guard.check_no_duplicates(metrics), len(metrics))
 
     def test_the_richest_possible_batch_plus_carry_forward_stays_inside_the_ceiling(self):
         """The worst case for the budget: a T1 run republishing everything T3 knows."""
         stacks, dataplane, detail = _load()
-        t3, _, _ = compose.build_all(stacks, _coverage(stacks, "t3"), dataplane=dataplane,
-                                   stack_detail=detail)
+        t3, _, _ = compose.build_all(
+            stacks, _coverage(stacks, "t3"), dataplane=dataplane, stack_detail=detail
+        )
         t1, _, _ = compose.build_all(stacks, _coverage(stacks))
-        state = {"generated_at": "2026-08-17T20:00:00+00:00", "tier": "t3",
-                 "metrics": [[n, dict(l), v] for n, l, v in t3]}
+        state = {
+            "generated_at": "2026-08-17T20:00:00+00:00",
+            "tier": "t3",
+            "metrics": [[n, dict(l), v] for n, l, v in t3],
+        }
         import datetime as dt
+
         carried, report = carry.carry_forward(
             t1, state, now=dt.datetime(2026, 8, 17, 20, 30, tzinfo=dt.timezone.utc)
         )
         total = len(t1) + len(carried) + len(carry.report_metrics(report, "t1"))
-        self.assertLessEqual(total, CEILING, f"{total} series with carry-forward, ceiling {CEILING}")
+        self.assertLessEqual(
+            total, CEILING, f"{total} series with carry-forward, ceiling {CEILING}"
+        )
 
     def test_every_metric_in_the_richest_batch_is_declared(self):
         stacks, dataplane, detail = _load()
-        metrics, _, _ = compose.build_all(stacks, _coverage(stacks, "t3"), dataplane=dataplane,
-                                        stack_detail=detail)
+        metrics, _, _ = compose.build_all(
+            stacks, _coverage(stacks, "t3"), dataplane=dataplane, stack_detail=detail
+        )
         declared = {(s.name, tuple(sorted(s.labels))) for s in CATALOGUE if s.store == "mimir"}
         undeclared = {(n, tuple(sorted(l))) for n, l, _ in metrics} - declared
         self.assertEqual(undeclared, set(), f"undeclared: {sorted(undeclared)}")

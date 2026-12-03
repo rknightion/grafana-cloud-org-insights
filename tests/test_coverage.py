@@ -78,7 +78,9 @@ class CoverageTest(unittest.TestCase):
 
         self.assertEqual(cov.failed, 0)
         self.assertEqual(cov.scannable, 267)
-        self.assertEqual(cov.ratio, 1.0, "a fully-scanned estate must read 100% despite paused stacks")
+        self.assertEqual(
+            cov.ratio, 1.0, "a fully-scanned estate must read 100% despite paused stacks"
+        )
         self.assertFalse(cov.should_abort)
         meta = cov.as_meta()
         self.assertEqual(meta["stacks_skipped"], 4)
@@ -155,10 +157,20 @@ ALERTS = {
         "available": True,
         "rules_total": 2,
         "service_routes": [
-            {"service_name": "checkout", "identity_label": "service_name", "paused": False,
-             "routing": "direct", "receiver_state": "provisioned"},
-            {"service_name": "inventory", "identity_label": "service_name", "paused": True,
-             "routing": "direct", "receiver_state": "provisioned"},
+            {
+                "service_name": "checkout",
+                "identity_label": "service_name",
+                "paused": False,
+                "routing": "direct",
+                "receiver_state": "provisioned",
+            },
+            {
+                "service_name": "inventory",
+                "identity_label": "service_name",
+                "paused": True,
+                "routing": "direct",
+                "receiver_state": "provisioned",
+            },
         ],
     },
 }
@@ -183,11 +195,13 @@ class CoverageBuildTest(unittest.TestCase):
                 live,
                 {"alpha": SIGNALS["alpha"]},
                 dashboard_inventory=dashboards,
-                alert_routing={"alpha": {
-                    "available": True,
-                    "rules_total": 8,
-                    "rule_titles": [f"Rule {index}" for index in range(8)],
-                }},
+                alert_routing={
+                    "alpha": {
+                        "available": True,
+                        "rules_total": 8,
+                        "rule_titles": [f"Rule {index}" for index in range(8)],
+                    }
+                },
             )
 
         self.assertLessEqual(
@@ -206,16 +220,28 @@ class CoverageBuildTest(unittest.TestCase):
                 "activity_available": True,
                 "opened": [{"dashboardUid": "query", "count": 2}],
                 "dashboards": [
-                    {"uid": "query", "title": "Unrelated", "folder": "",
-                     "service_tags": [], "identity_selectors": ["checkout"]},
-                    {"uid": "named", "title": "Checkout overview", "folder": "",
-                     "service_tags": [], "identity_selectors": []},
+                    {
+                        "uid": "query",
+                        "title": "Unrelated",
+                        "folder": "",
+                        "service_tags": [],
+                        "identity_selectors": ["checkout"],
+                    },
+                    {
+                        "uid": "named",
+                        "title": "Checkout overview",
+                        "folder": "",
+                        "service_tags": [],
+                        "identity_selectors": [],
+                    },
                 ],
             },
         }
         _metrics, views = coverage.build(
-            [{"slug": "alpha"}], {"alpha": SIGNALS["alpha"]},
-            dashboard_inventory=dashboards, alert_routing=ALERTS,
+            [{"slug": "alpha"}],
+            {"alpha": SIGNALS["alpha"]},
+            dashboard_inventory=dashboards,
+            alert_routing=ALERTS,
         )
 
         row = next(row for row in views[coverage.SERVICE_VIEW] if row["Service"] == "checkout")
@@ -228,16 +254,32 @@ class CoverageBuildTest(unittest.TestCase):
         """Departed payload rows cannot keep a generic dashboard name above the spread threshold."""
         live = [{"slug": name} for name in ("alpha", "bravo", "charlie")]
         payload = {
-            name: {"available": True, "dashboards": [{
-                "uid": name, "title": "Checkout service overview", "folder": "",
-                "service_tags": [],
-            }]}
+            name: {
+                "available": True,
+                "dashboards": [
+                    {
+                        "uid": name,
+                        "title": "Checkout service overview",
+                        "folder": "",
+                        "service_tags": [],
+                    }
+                ],
+            }
             for name in ("alpha", "bravo", "charlie", "departed")
         }
-        signals = {"alpha": {**SIGNALS["alpha"], "metric_services": ["checkout-service"],
-                              "log_services": [], "trace_services": [], "profile_services": []}}
+        signals = {
+            "alpha": {
+                **SIGNALS["alpha"],
+                "metric_services": ["checkout-service"],
+                "log_services": [],
+                "trace_services": [],
+                "profile_services": [],
+            }
+        }
         _metrics, views = coverage.build(
-            live, signals, dashboard_inventory=payload,
+            live,
+            signals,
+            dashboard_inventory=payload,
             alert_routing={"alpha": {"available": True, "rules_total": 0}},
         )
         row = views[coverage.SERVICE_VIEW][0]
@@ -245,24 +287,47 @@ class CoverageBuildTest(unittest.TestCase):
 
         payload["alpha"]["dashboards"][0]["title"] = "checkoutservice overview"
         _metrics, views = coverage.build(
-            live, signals, dashboard_inventory=payload,
+            live,
+            signals,
+            dashboard_inventory=payload,
             alert_routing={"alpha": {"available": True, "rules_total": 0}},
         )
-        self.assertEqual(views[coverage.SERVICE_VIEW][0]["Has dashboard"], "no",
-                         "raw substrings must never count")
+        self.assertEqual(
+            views[coverage.SERVICE_VIEW][0]["Has dashboard"],
+            "no",
+            "raw substrings must never count",
+        )
 
     def test_detail_unavailable_dashboard_does_not_affect_name_spread(self):
         live = [{"slug": name} for name in ("alpha", "bravo", "charlie", "delta")]
-        dashboards = {name: {"available": True, "dashboards": [{
-            "uid": name, "title": "Checkout overview", "folder": "", "service_tags": [],
-        }]} for name in ("alpha", "bravo", "charlie", "delta")}
+        dashboards = {
+            name: {
+                "available": True,
+                "dashboards": [
+                    {
+                        "uid": name,
+                        "title": "Checkout overview",
+                        "folder": "",
+                        "service_tags": [],
+                    }
+                ],
+            }
+            for name in ("alpha", "bravo", "charlie", "delta")
+        }
         dashboards["delta"]["detail_available"] = False
-        signal = {**SIGNALS["alpha"], "metric_services": ["checkout"],
-                  "log_services": [], "trace_services": [], "profile_services": [],
-                  "metric_names": ["unclassified_metric"]}
+        signal = {
+            **SIGNALS["alpha"],
+            "metric_services": ["checkout"],
+            "log_services": [],
+            "trace_services": [],
+            "profile_services": [],
+            "metric_names": ["unclassified_metric"],
+        }
 
         _metrics, views = coverage.build(
-            live, {"alpha": signal}, dashboard_inventory=dashboards,
+            live,
+            {"alpha": signal},
+            dashboard_inventory=dashboards,
             alert_routing={"alpha": {"available": True, "rules_total": 0}},
         )
 
@@ -271,31 +336,60 @@ class CoverageBuildTest(unittest.TestCase):
     def test_technology_dashboard_requires_same_stack_registry_evidence(self):
         """Stock dashboards count only when their technology is detected on that same stack."""
         live = [{"slug": name} for name in ("alpha", "bravo", "charlie", "delta")]
-        dashboards = {name: {"available": True, "dashboards": [{
-            "uid": name, "title": "Kubernetes overview", "folder": "", "service_tags": [],
-        }]} for name in ("alpha", "bravo", "charlie", "delta")}
-        signal = {**SIGNALS["alpha"], "metric_services": ["kubernetes"], "log_services": [],
-                  "trace_services": [], "profile_services": [], "metric_names": ["kube_pod_info"]}
+        dashboards = {
+            name: {
+                "available": True,
+                "dashboards": [
+                    {
+                        "uid": name,
+                        "title": "Kubernetes overview",
+                        "folder": "",
+                        "service_tags": [],
+                    }
+                ],
+            }
+            for name in ("alpha", "bravo", "charlie", "delta")
+        }
+        signal = {
+            **SIGNALS["alpha"],
+            "metric_services": ["kubernetes"],
+            "log_services": [],
+            "trace_services": [],
+            "profile_services": [],
+            "metric_names": ["kube_pod_info"],
+        }
         _metrics, views = coverage.build(
-            live, {"alpha": signal}, dashboard_inventory=dashboards,
+            live,
+            {"alpha": signal},
+            dashboard_inventory=dashboards,
             alert_routing={"alpha": {"available": True, "rules_total": 0}},
         )
-        self.assertEqual(views[coverage.SERVICE_VIEW][0]["Dashboard evidence"],
-                         "technology_and_dashboard")
+        self.assertEqual(
+            views[coverage.SERVICE_VIEW][0]["Dashboard evidence"], "technology_and_dashboard"
+        )
 
         signal["metric_names"] = ["unclassified_metric"]
         _metrics, views = coverage.build(
-            live, {"alpha": signal}, dashboard_inventory=dashboards,
+            live,
+            {"alpha": signal},
+            dashboard_inventory=dashboards,
             alert_routing={"alpha": {"available": True, "rules_total": 0}},
         )
         self.assertEqual(views[coverage.SERVICE_VIEW][0]["Has dashboard"], "no")
 
     def test_alert_titles_add_evidence_without_query_matching(self):
         """Rule titles are free name evidence; rule query bodies never enter this source contract."""
-        alerts = {"alpha": {"available": True, "rules_total": 1,
-                            "service_routes": [], "rule_titles": ["checkout latency"]}}
+        alerts = {
+            "alpha": {
+                "available": True,
+                "rules_total": 1,
+                "service_routes": [],
+                "rule_titles": ["checkout latency"],
+            }
+        }
         _metrics, views = coverage.build(
-            [{"slug": "alpha"}], {"alpha": SIGNALS["alpha"]},
+            [{"slug": "alpha"}],
+            {"alpha": SIGNALS["alpha"]},
             dashboard_inventory={"alpha": {"available": True, "dashboards": []}},
             alert_routing=alerts,
         )
@@ -305,16 +399,19 @@ class CoverageBuildTest(unittest.TestCase):
     def test_structurally_absent_products_are_unscored_with_the_reason(self):
         """Product absence is an adoption opportunity, not failed service coverage."""
         record = dict(SIGNALS["alpha"])
-        record.update({
-            "metric_services": ["app"],
-            "log_services": ["app"],
-            "trace_services": ["app"],
-            "profile_services": [],
-            "slo_services": [],
-            "metric_names": ["application_metric"],
-        })
+        record.update(
+            {
+                "metric_services": ["app"],
+                "log_services": ["app"],
+                "trace_services": ["app"],
+                "profile_services": [],
+                "slo_services": [],
+                "metric_names": ["application_metric"],
+            }
+        )
         metrics, views = coverage.build(
-            [{"slug": "alpha"}], {"alpha": record},
+            [{"slug": "alpha"}],
+            {"alpha": record},
             dashboard_inventory={"alpha": {"available": False}},
             alert_routing={"alpha": {"available": True, "rules_total": 0}},
         )
@@ -343,7 +440,8 @@ class CoverageBuildTest(unittest.TestCase):
     def test_zero_dashboards_is_scored_no_when_the_inventory_succeeded(self):
         """An empty successful dashboard inventory is evidence, not an unavailable input."""
         _metrics, views = coverage.build(
-            STACKS, SIGNALS,
+            STACKS,
+            SIGNALS,
             dashboard_inventory={"alpha": {"available": True, "dashboards": []}},
             alert_routing=ALERTS,
         )
@@ -354,7 +452,8 @@ class CoverageBuildTest(unittest.TestCase):
     def test_unavailable_alert_inventory_and_dashboard_evidence_are_not_zero(self):
         """A failed evidence read must not be converted into an evaluated component with value no."""
         _metrics, views = coverage.build(
-            STACKS, SIGNALS,
+            STACKS,
+            SIGNALS,
             dashboard_inventory={
                 "alpha": {"available": True, "detail_available": False, "dashboards": []},
             },
@@ -368,61 +467,94 @@ class CoverageBuildTest(unittest.TestCase):
     def test_non_application_populations_stay_visible_but_leave_application_aggregates(self):
         """Named populations make exclusions auditable instead of silently shrinking the denominator."""
         record = dict(SIGNALS["alpha"])
-        record.update({
-            "metric_services": ["short", "worker.service", "K6-SYNTHETIC-stack"],
-            "log_services": [
-                "app", "api", "worker.service", "session-12", "batch-12345678",
-                "a1b2c3d4-1234-5678-9012-a1b2c3d4e5f6", "K6-SYNTHETIC-stack",
-                "load-k6-synthetic-tool",
-            ],
-            "trace_services": [], "profile_services": [], "slo_services": [],
-            "metric_names": ["application_metric"],
-        })
+        record.update(
+            {
+                "metric_services": ["short", "worker.service", "K6-SYNTHETIC-stack"],
+                "log_services": [
+                    "app",
+                    "api",
+                    "worker.service",
+                    "session-12",
+                    "batch-12345678",
+                    "a1b2c3d4-1234-5678-9012-a1b2c3d4e5f6",
+                    "K6-SYNTHETIC-stack",
+                    "load-k6-synthetic-tool",
+                ],
+                "trace_services": [],
+                "profile_services": [],
+                "slo_services": [],
+                "metric_names": ["application_metric"],
+            }
+        )
         metrics, views = coverage.build(
-            [{"slug": "alpha"}], {"alpha": record},
+            [{"slug": "alpha"}],
+            {"alpha": record},
             dashboard_inventory={"alpha": {"available": True, "dashboards": []}},
             alert_routing={"alpha": {"available": True, "rules_total": 0}},
         )
         rows = {row["Service"]: row for row in views[coverage.SERVICE_VIEW]}
         self.assertEqual(rows["k6-synthetic-stack"]["Population"], "platform")
-        self.assertEqual(rows["worker.service"]["Population"], "application",
-                         "metrics evidence overrides a machine-shaped log identity")
+        self.assertEqual(
+            rows["worker.service"]["Population"],
+            "application",
+            "metrics evidence overrides a machine-shaped log identity",
+        )
         self.assertEqual(rows["session-12"]["Population"], "infrastructure_unit")
         self.assertEqual(rows["batch-12345678"]["Population"], "infrastructure_unit")
         self.assertEqual(
             rows["a1b2c3d4-1234-5678-9012-a1b2c3d4e5f6"]["Population"],
             "infrastructure_unit",
         )
-        self.assertEqual(rows["api"]["Population"], "application",
-                         "identity length is never classification evidence")
-        self.assertEqual(rows["load-k6-synthetic-tool"]["Population"], "application",
-                         "the platform prefix is anchored and never a loose k6 substring")
-        self.assertIsNone(rows["k6-synthetic-stack"]["Observability completeness %"])
-
-        values = {
-            (name, tuple(sorted(labels.items()))): value for name, labels, value in metrics
-        }
-        self.assertEqual(values[("gcinsight_coverage_stack_services", (("stack", "alpha"),))], 5)
         self.assertEqual(
-            values[("gcinsight_coverage_services_by_depth", (("kind", "1"),))], 4,
+            rows["api"]["Population"],
+            "application",
+            "identity length is never classification evidence",
         )
         self.assertEqual(
-            values[("gcinsight_coverage_unscored", (
-                ("component", "row"), ("reason", "platform_identity"),
-            ))],
+            rows["load-k6-synthetic-tool"]["Population"],
+            "application",
+            "the platform prefix is anchored and never a loose k6 substring",
+        )
+        self.assertIsNone(rows["k6-synthetic-stack"]["Observability completeness %"])
+
+        values = {(name, tuple(sorted(labels.items()))): value for name, labels, value in metrics}
+        self.assertEqual(values[("gcinsight_coverage_stack_services", (("stack", "alpha"),))], 5)
+        self.assertEqual(
+            values[("gcinsight_coverage_services_by_depth", (("kind", "1"),))],
+            4,
+        )
+        self.assertEqual(
+            values[
+                (
+                    "gcinsight_coverage_unscored",
+                    (
+                        ("component", "row"),
+                        ("reason", "platform_identity"),
+                    ),
+                )
+            ],
             1,
         )
         populations = {
-            labels["kind"]: value for name, labels, value in metrics
+            labels["kind"]: value
+            for name, labels, value in metrics
             if name == "gcinsight_coverage_service_population"
         }
-        self.assertEqual(populations, {
-            "application": 5, "platform": 1, "infrastructure_unit": 3,
-        })
+        self.assertEqual(
+            populations,
+            {
+                "application": 5,
+                "platform": 1,
+                "infrastructure_unit": 3,
+            },
+        )
 
     def test_service_depth_uses_canonical_exact_normalized_identity(self):
         metrics, views = coverage.build(
-            STACKS, SIGNALS, dashboard_inventory=DASHBOARDS, alert_routing=ALERTS,
+            STACKS,
+            SIGNALS,
+            dashboard_inventory=DASHBOARDS,
+            alert_routing=ALERTS,
         )
         rows = {row["Service"]: row for row in views[coverage.SERVICE_VIEW]}
         self.assertEqual(set(rows), {"checkout", "inventory", "log-only"})
@@ -441,8 +573,11 @@ class CoverageBuildTest(unittest.TestCase):
         self.assertEqual(rows["checkout"]["Score version"], observability_score.VERSION)
         self.assertEqual(rows["inventory"]["Has alert"], "yes")
         self.assertEqual(rows["inventory"]["Has dashboard"], "yes")
-        self.assertEqual(rows["inventory"]["Dashboard evidence"], "named",
-                         "a contiguous title match within the live spread guard is named evidence")
+        self.assertEqual(
+            rows["inventory"]["Dashboard evidence"],
+            "named",
+            "a contiguous title match within the live spread guard is named evidence",
+        )
         self.assertEqual(rows["inventory"]["Has routed active alert"], "no")
         self.assertEqual(rows["inventory"]["Observability completeness %"], round(3 / 7 * 100, 1))
 
@@ -464,7 +599,10 @@ class CoverageBuildTest(unittest.TestCase):
             '"dashboard": 1, "alert": 1, "slo": 1}'
         )
         _metrics, views = coverage.build(
-            STACKS, SIGNALS, dashboard_inventory=DASHBOARDS, alert_routing=ALERTS,
+            STACKS,
+            SIGNALS,
+            dashboard_inventory=DASHBOARDS,
+            alert_routing=ALERTS,
             score_weights=weights,
         )
         row = next(row for row in views[coverage.SERVICE_VIEW] if row["Service"] == "inventory")
@@ -477,7 +615,9 @@ class CoverageBuildTest(unittest.TestCase):
         metrics, views = coverage.build(STACKS, SIGNALS)
         self.assertNotIn("failed", {row[" Stack"] for rows in views.values() for row in rows})
         self.assertNotIn("payload-only", {row[" Stack"] for rows in views.values() for row in rows})
-        per_stack = [(labels.get("stack"), value) for _name, labels, value in metrics if "stack" in labels]
+        per_stack = [
+            (labels.get("stack"), value) for _name, labels, value in metrics if "stack" in labels
+        ]
         self.assertTrue(per_stack)
         self.assertEqual({stack for stack, _value in per_stack}, {"alpha"})
 
@@ -485,12 +625,20 @@ class CoverageBuildTest(unittest.TestCase):
         metrics, views = coverage.build(STACKS, SIGNALS)
         services = {row["Service"] for row in views[coverage.SERVICE_VIEW]}
         self.assertNotIn("legacy-api", services)
-        self.assertEqual(views[coverage.LEGACY_SERVICE_VIEW], [{
-            " Stack": "alpha", "Legacy service": "legacy-api", "Also canonical": "no",
-            "Last seen": "2026-08-25T00:00:00+00:00",
-        }])
+        self.assertEqual(
+            views[coverage.LEGACY_SERVICE_VIEW],
+            [
+                {
+                    " Stack": "alpha",
+                    "Legacy service": "legacy-api",
+                    "Also canonical": "no",
+                    "Last seen": "2026-08-25T00:00:00+00:00",
+                }
+            ],
+        )
         identity = {
-            labels["kind"]: value for name, labels, value in metrics
+            labels["kind"]: value
+            for name, labels, value in metrics
             if name == "gcinsight_coverage_service_identity"
         }
         self.assertEqual(identity, {"canonical": 3, "legacy_only": 1, "overlap": 0})
@@ -503,7 +651,8 @@ class CoverageBuildTest(unittest.TestCase):
         self.assertEqual(metric_rows["kube_pod_info"]["Technology"], "Kubernetes")
         self.assertEqual(metric_rows["unknown_metric"]["Technology"], "(unmatched)")
         classified = {
-            labels["kind"]: value for name, labels, value in metrics
+            labels["kind"]: value
+            for name, labels, value in metrics
             if name == "gcinsight_coverage_metric_names"
         }
         self.assertEqual(classified, {"matched": 1, "unmatched": 1})
@@ -511,7 +660,11 @@ class CoverageBuildTest(unittest.TestCase):
     def test_technology_presence_distribution_uses_four_closed_buckets(self):
         """The registry detects presence; dividing sentinel matches by every metric name is invalid."""
         sentinels = [
-            "kube_pod_info", "node_uname_info", "mysql_up", "redis_up", "rabbitmq_channels",
+            "kube_pod_info",
+            "node_uname_info",
+            "mysql_up",
+            "redis_up",
+            "rabbitmq_channels",
         ]
         stacks = [{"slug": f"stack-{index}"} for index in range(4)]
         records = {}
@@ -520,13 +673,20 @@ class CoverageBuildTest(unittest.TestCase):
                 "available": True,
                 "window_end": "2026-08-25T00:00:00+00:00",
                 "metric_names": sentinels[:count],
-                "metric_services": [], "legacy_metric_services": [], "log_services": [],
-                "trace_services": [], "profile_services": [], "slo_services": [], "clusters": [],
-                "technology_label_matches": [], "instrumentation_label_evidence": [],
+                "metric_services": [],
+                "legacy_metric_services": [],
+                "log_services": [],
+                "trace_services": [],
+                "profile_services": [],
+                "slo_services": [],
+                "clusters": [],
+                "technology_label_matches": [],
+                "instrumentation_label_evidence": [],
             }
         metrics, _views = coverage.build(stacks, records)
         distribution = {
-            labels["kind"]: value for name, labels, value in metrics
+            labels["kind"]: value
+            for name, labels, value in metrics
             if name == "gcinsight_coverage_stacks_by_technology_count"
         }
         self.assertEqual(distribution, {"0": 1, "1": 1, "2-4": 1, "5+": 1})
@@ -535,22 +695,40 @@ class CoverageBuildTest(unittest.TestCase):
         """SDK-equivalent is a stack union, not one count per matching sentinel."""
         stacks = [{"slug": "sdk"}, {"slug": "semconv"}, {"slug": "equivalent"}]
         base = {
-            "available": True, "window_end": "2026-08-25T00:00:00+00:00",
-            "metric_services": [], "legacy_metric_services": [], "log_services": [],
-            "trace_services": [], "profile_services": [], "slo_services": [], "clusters": [],
+            "available": True,
+            "window_end": "2026-08-25T00:00:00+00:00",
+            "metric_services": [],
+            "legacy_metric_services": [],
+            "log_services": [],
+            "trace_services": [],
+            "profile_services": [],
+            "slo_services": [],
+            "clusters": [],
         }
         records = {
-            "sdk": {**base, "metric_names": ["target_info", "http_server_request_duration_seconds_count"],
-                    "technology_label_matches": ["otel_sdk"],
-                    "instrumentation_label_evidence": ["sdk"]},
-            "semconv": {**base, "metric_names": ["http_client_duration_milliseconds_count"],
-                        "technology_label_matches": [], "instrumentation_label_evidence": []},
-            "equivalent": {**base, "metric_names": [], "technology_label_matches": [],
-                           "instrumentation_label_evidence": ["micrometer_otlp"]},
+            "sdk": {
+                **base,
+                "metric_names": ["target_info", "http_server_request_duration_seconds_count"],
+                "technology_label_matches": ["otel_sdk"],
+                "instrumentation_label_evidence": ["sdk"],
+            },
+            "semconv": {
+                **base,
+                "metric_names": ["http_client_duration_milliseconds_count"],
+                "technology_label_matches": [],
+                "instrumentation_label_evidence": [],
+            },
+            "equivalent": {
+                **base,
+                "metric_names": [],
+                "technology_label_matches": [],
+                "instrumentation_label_evidence": ["micrometer_otlp"],
+            },
         }
         metrics, _views = coverage.build(stacks, records)
         counts = {
-            labels["kind"]: value for name, labels, value in metrics
+            labels["kind"]: value
+            for name, labels, value in metrics
             if name == "gcinsight_coverage_instrumentation_stacks"
         }
         self.assertEqual(counts, {"sdk": 1, "sdk_equivalent": 3})
@@ -566,11 +744,13 @@ class CoverageBuildTest(unittest.TestCase):
         self.assertEqual(coverage.build(STACKS, None), ([], {}))
 
     def test_named_service_view_is_withheld_when_explicit_metadata_inputs_are_unsatisfied(self):
-        provenance = hydrate.Provenance({
-            "signal_inventory": {"available": True, "stale": False},
-            "dashboard_inventory": {"available": False, "stale": False},
-            "alert_routing": {"available": True, "stale": False},
-        })
+        provenance = hydrate.Provenance(
+            {
+                "signal_inventory": {"available": True, "stale": False},
+                "dashboard_inventory": {"available": False, "stale": False},
+                "alert_routing": {"available": True, "stale": False},
+            }
+        )
         views = {
             coverage.SERVICE_VIEW: [{"Service": "checkout"}],
             coverage.TECHNOLOGY_VIEW: [{"Technology": "Kubernetes"}],
@@ -582,69 +762,121 @@ class CoverageBuildTest(unittest.TestCase):
 
     def test_service_view_is_top_n_bounded_per_stack(self):
         record = dict(SIGNALS["alpha"])
-        record["log_services"] = [f"service-{index:03d}" for index in range(coverage.MAX_SERVICES + 1)]
+        record["log_services"] = [
+            f"service-{index:03d}" for index in range(coverage.MAX_SERVICES + 1)
+        ]
         _metrics, views = coverage.build([{"slug": "alpha"}], {"alpha": record})
         self.assertEqual(len(views[coverage.SERVICE_VIEW]), coverage.MAX_SERVICES)
-        self.assertEqual(views[coverage.SUMMARY_VIEW][0]["Services retained"], coverage.MAX_SERVICES)
-        self.assertGreater(views[coverage.SUMMARY_VIEW][0]["Services discovered"], coverage.MAX_SERVICES)
+        self.assertEqual(
+            views[coverage.SUMMARY_VIEW][0]["Services retained"], coverage.MAX_SERVICES
+        )
+        self.assertGreater(
+            views[coverage.SUMMARY_VIEW][0]["Services discovered"], coverage.MAX_SERVICES
+        )
 
     def test_declared_view_schemas_are_derived_from_real_rows(self):
         stacks = [
-            {**stack, "id": index + 1, "status": "active", "hpInstanceId": index + 11,
-             "htInstanceId": index + 21, "k6OrgId": index + 31,
-             "hmInstancePromCurrentActiveSeries": 100 - index}
+            {
+                **stack,
+                "id": index + 1,
+                "status": "active",
+                "hpInstanceId": index + 11,
+                "htInstanceId": index + 21,
+                "k6OrgId": index + 31,
+                "hmInstancePromCurrentActiveSeries": 100 - index,
+            }
             for index, stack in enumerate(STACKS)
         ]
         adoption = {
-            "available": True, "window_end": "2026-08-25T00:00:00+00:00",
-            "values": {
-                key: {"1": 0.0} for key in coverage.ADOPTION_USAGE_KEYS
-            },
+            "available": True,
+            "window_end": "2026-08-25T00:00:00+00:00",
+            "values": {key: {"1": 0.0} for key in coverage.ADOPTION_USAGE_KEYS},
         }
         _metrics, views = coverage.build(
-            stacks, SIGNALS, dashboard_inventory=DASHBOARDS, alert_routing=ALERTS,
+            stacks,
+            SIGNALS,
+            dashboard_inventory=DASHBOARDS,
+            alert_routing=ALERTS,
             capability_adoption=adoption,
         )
         self.assertEqual(set(views), set(coverage.VIEW_SCHEMAS))
         for name, schema in coverage.VIEW_SCHEMAS.items():
             with self.subTest(view=name):
-                self.assertTrue(views[name], "fixture must exercise the schema instead of asserting it")
+                self.assertTrue(
+                    views[name], "fixture must exercise the schema instead of asserting it"
+                )
                 self.assertEqual(tuple(views[name][0]), tuple(column for column, _kind in schema))
 
 
 class FootprintComposeTest(unittest.TestCase):
     def compose(self, *, footprint=None, dataplane=None, logs=None):
         from collector.pillars import compose
+
         stacks = [
             {"slug": slug, "id": index + 1, "status": "paused" if slug == "paused" else "active"}
             for index, slug in enumerate(("positive", "zero", "unknown", "paused"))
         ]
         cov = Coverage(tier="t2", total=len(stacks))
         usage = {"available": True, "values": {}, "footprint": footprint or {}}
-        return compose.build_all(stacks, cov, signal_inventory={}, capability_adoption=usage,
-                                 dataplane=dataplane, adaptive_logs=logs)
+        return compose.build_all(
+            stacks,
+            cov,
+            signal_inventory={},
+            capability_adoption=usage,
+            dataplane=dataplane,
+            adaptive_logs=logs,
+        )
 
     def test_public_compose_qualified_footprints_are_view_only(self):
-        footprint = {key: {
-            "available": True, "values": {"1": 5, "2": 0, "4": 10, "999": 10},
-            "window": "24h", "window_end": "2026-08-25T00:00:00+00:00",
-        } for key in ("adaptive_traces", "app_observability")}
-        dataplane = {slug: {"adaptive_metrics": {
-            "available": True, "segment_coverage_state": state, "rules_applied": count,
-            "recommendations_pending": 0, "adopted": None,
-        }} for slug, state, count in (
-            ("positive", "unsegmented", 5), ("zero", "unsegmented", 0),
-            ("unknown", "segmented", 10), ("paused", "unsegmented", 10),
-            ("departed", "unsegmented", 10))}
-        logs = {slug: {"slug": slug, "available": True, "applied": count}
-                for slug, count in (("positive", 5), ("zero", 0), ("paused", 10), ("departed", 10))}
+        footprint = {
+            key: {
+                "available": True,
+                "values": {"1": 5, "2": 0, "4": 10, "999": 10},
+                "window": "24h",
+                "window_end": "2026-08-25T00:00:00+00:00",
+            }
+            for key in ("adaptive_traces", "app_observability")
+        }
+        dataplane = {
+            slug: {
+                "adaptive_metrics": {
+                    "available": True,
+                    "segment_coverage_state": state,
+                    "rules_applied": count,
+                    "recommendations_pending": 0,
+                    "adopted": None,
+                }
+            }
+            for slug, state, count in (
+                ("positive", "unsegmented", 5),
+                ("zero", "unsegmented", 0),
+                ("unknown", "segmented", 10),
+                ("paused", "unsegmented", 10),
+                ("departed", "unsegmented", 10),
+            )
+        }
+        logs = {
+            slug: {"slug": slug, "available": True, "applied": count}
+            for slug, count in (("positive", 5), ("zero", 0), ("paused", 10), ("departed", 10))
+        }
         metrics, views, _ = self.compose(footprint=footprint, dataplane=dataplane, logs=logs)
         rows = {row["Capability"]: row for row in views[coverage.ADOPTION_VIEW]}
-        for title in ("Adaptive Metrics", "Adaptive Logs", "Adaptive Traces", "Application Observability"):
+        for title in (
+            "Adaptive Metrics",
+            "Adaptive Logs",
+            "Adaptive Traces",
+            "Application Observability",
+        ):
             with self.subTest(title=title):
                 row = rows[title]
-                self.assertEqual((row["Population stacks"], row["Stacks using capability"],
-                                  row["Opportunity stacks"]), (2, 1, 1))
+                self.assertEqual(
+                    (
+                        row["Population stacks"],
+                        row["Stacks using capability"],
+                        row["Opportunity stacks"],
+                    ),
+                    (2, 1, 1),
+                )
                 self.assertIn("measured", row["Population basis"].lower())
                 self.assertIn("1 of 3", row["Finding"])
                 self.assertTrue(row["Window"])
@@ -656,30 +888,57 @@ class FootprintComposeTest(unittest.TestCase):
         self.assertIn("No verified per-stack adoption/unit contract", db["Finding"])
         self.assertIn("Reporting markers exist", db["Finding"])
         baseline_metrics, _, _ = self.compose()
-        self.assertEqual({(name, tuple(sorted(labels.items()))) for name, labels, _ in metrics
-                          if name.startswith("gcinsight_coverage_")},
-                         {(name, tuple(sorted(labels.items()))) for name, labels, _ in baseline_metrics
-                          if name.startswith("gcinsight_coverage_")})
+        self.assertEqual(
+            {
+                (name, tuple(sorted(labels.items())))
+                for name, labels, _ in metrics
+                if name.startswith("gcinsight_coverage_")
+            },
+            {
+                (name, tuple(sorted(labels.items())))
+                for name, labels, _ in baseline_metrics
+                if name.startswith("gcinsight_coverage_")
+            },
+        )
 
     def test_missing_nullable_and_segmented_inputs_are_unknown_not_zero(self):
-        dataplane = {"positive": {"adaptive_metrics": {
-            "available": True, "segment_coverage_state": "unsegmented", "rules_applied": None,
-            "recommendations_pending": None, "adopted": None,
-        }}, "zero": {"adaptive_metrics": {
-            "available": True, "segment_coverage_state": "segmented", "rules_applied": 3,
-        }}}
+        dataplane = {
+            "positive": {
+                "adaptive_metrics": {
+                    "available": True,
+                    "segment_coverage_state": "unsegmented",
+                    "rules_applied": None,
+                    "recommendations_pending": None,
+                    "adopted": None,
+                }
+            },
+            "zero": {
+                "adaptive_metrics": {
+                    "available": True,
+                    "segment_coverage_state": "segmented",
+                    "rules_applied": 3,
+                }
+            },
+        }
         _, views, _ = self.compose(dataplane=dataplane)
         rows = {row["Capability"]: row for row in views[coverage.ADOPTION_VIEW]}
-        for title in ("Adaptive Metrics", "Adaptive Logs", "Adaptive Traces",
-                      "Application Observability", "Database Observability",
-                      "Application Observability host reporting",
-                      "Application Observability org host-hour reporting", "Infrastructure Observability"):
+        for title in (
+            "Adaptive Metrics",
+            "Adaptive Logs",
+            "Adaptive Traces",
+            "Application Observability",
+            "Database Observability",
+            "Application Observability host reporting",
+            "Application Observability org host-hour reporting",
+            "Infrastructure Observability",
+        ):
             for column in ("Population stacks", "Stacks using capability", "Opportunity stacks"):
                 self.assertIsNone(rows[title][column], (title, column))
         self.assertIn("segmented", rows["Adaptive Metrics"]["Population basis"])
 
     def test_fixture_public_compose_derives_adoption_dependencies(self):
         from tests.test_hydrate import ViewInputsAreDerivedNotAssumed
+
         case = ViewInputsAreDerivedNotAssumed()
         case.setUpClass()
         names = frozenset(hydrate.INPUT_OWNER)
@@ -699,14 +958,21 @@ class FootprintComposeTest(unittest.TestCase):
         from bin import dashboards
         from collector.dashboards import build
         from collector.emit import s3
+
         _, views, _ = self.compose()
         with tempfile.TemporaryDirectory() as tmp:
             local = pathlib.Path(tmp)
-            for existing in (pathlib.Path(__file__).resolve().parent.parent / "testdata" / "views").glob("*.json"):
+            for existing in (
+                pathlib.Path(__file__).resolve().parent.parent / "testdata" / "views"
+            ).glob("*.json"):
                 shutil.copyfile(existing, local / existing.name)
             (local / (coverage.ADOPTION_VIEW + ".json")).write_text(
-                json.dumps(s3.view_payload(views[coverage.ADOPTION_VIEW], {})))
-            with mock.patch.object(build, "VIEWS_DIR", tmp), mock.patch.object(build, "BUCKET", "offline"):
+                json.dumps(s3.view_payload(views[coverage.ADOPTION_VIEW], {}))
+            )
+            with (
+                mock.patch.object(build, "VIEWS_DIR", tmp),
+                mock.patch.object(build, "BUCKET", "offline"),
+            ):
                 _, document = dashboards.assemble("coverage", "infinity-offline")
             panel = document["spec"]["elements"]["tbl_adoption"]["spec"]
             self.assertIn("configured", panel["description"])
@@ -718,41 +984,70 @@ class FootprintComposeTest(unittest.TestCase):
 
 class RuntimeSourceWitnessTest(unittest.TestCase):
     def test_exact_unscored_pairs_govern_real_producer_output_and_reject_crosses(self):
-        metrics, _ = coverage.build(STACKS, SIGNALS, dashboard_inventory=DASHBOARDS, alert_routing=ALERTS)
+        metrics, _ = coverage.build(
+            STACKS, SIGNALS, dashboard_inventory=DASHBOARDS, alert_routing=ALERTS
+        )
         population = [m for m in metrics if m[0] == "gcinsight_coverage_unscored"]
         self.assertEqual(len(population), 9)
-        self.assertEqual({(labels["component"], labels["reason"]) for _, labels, _ in population},
-                         set(coverage.UNSCORED_PAIRS))
+        self.assertEqual(
+            {(labels["component"], labels["reason"]) for _, labels, _ in population},
+            set(coverage.UNSCORED_PAIRS),
+        )
         self.assertEqual(budget.check_runtime_metrics(population), set())
         tree = ast.parse(inspect.getsource(coverage.build))
-        emission = next(n for n in ast.walk(tree) if isinstance(n, ast.GeneratorExp) and
-                        isinstance(n.generators[0].iter, ast.Name) and
-                        n.generators[0].iter.id == "UNSCORED_PAIRS")
+        emission = next(
+            n
+            for n in ast.walk(tree)
+            if isinstance(n, ast.GeneratorExp)
+            and isinstance(n.generators[0].iter, ast.Name)
+            and n.generators[0].iter.id == "UNSCORED_PAIRS"
+        )
         self.assertEqual(ast.literal_eval(emission.elt.elts[0]), "gcinsight_coverage_unscored")
-        self.assertEqual(ast.unparse(emission.elt.elts[1]),
-                         "{'component': component, 'reason': reason}")
+        self.assertEqual(
+            ast.unparse(emission.elt.elts[1]), "{'component': component, 'reason': reason}"
+        )
         with self.assertRaisesRegex(budget.RuntimeDomainError, "unsupported runtime relation"):
-            budget.check_runtime_metrics([("gcinsight_coverage_unscored",
-                                          {"component": "profiles", "reason": "inventory_unavailable"}, 1)])
+            budget.check_runtime_metrics(
+                [
+                    (
+                        "gcinsight_coverage_unscored",
+                        {"component": "profiles", "reason": "inventory_unavailable"},
+                        1,
+                    )
+                ]
+            )
 
     def test_real_sources_prove_open_unknowns_not_complete_vocabulary(self):
         from types import SimpleNamespace
         from collector.sources import assistant, gcom, dataplane
         from collector.pillars import ai
+
         live = [{"slug": "live", "status": "active"}]
-        record = assistant.summarise_stack("live", {"totalUserMessages": 1},
-                    {"NovelCategory (NovelSurface)": 1}, {}, 1, {}, [])
+        record = assistant.summarise_stack(
+            "live", {"totalUserMessages": 1}, {"NovelCategory (NovelSurface)": 1}, {}, 1, {}, []
+        )
         metrics, _ = ai.build(live, Coverage("t2", 1), {"live": record})
         sample = [m for m in metrics if m[0] == "gcinsight_ai_estate_messages"]
-        self.assertEqual(record["categories"], {"NovelCategory (NovelSurface)": 1},
-                         "upstream/source accounting stays open before metric projection")
-        self.assertEqual(sample, [("gcinsight_ai_estate_messages",
-                                   {"category": "other", "surface": "other"}, 1.0)])
+        self.assertEqual(
+            record["categories"],
+            {"NovelCategory (NovelSurface)": 1},
+            "upstream/source accounting stays open before metric projection",
+        )
+        self.assertEqual(
+            sample,
+            [("gcinsight_ai_estate_messages", {"category": "other", "surface": "other"}, 1.0)],
+        )
         guard.check_all(sample)
-        self.assertEqual(budget.check_runtime_metrics(sample), set(),
-                         "fixed output conformance is not an exhaustive upstream taxonomy")
+        self.assertEqual(
+            budget.check_runtime_metrics(sample),
+            set(),
+            "fixed output conformance is not an exhaustive upstream taxonomy",
+        )
         NovelShortError = type("NovelShortError", (RuntimeError,), {})
-        for tier, module, method in (("t2", gcom, "fetch_stack_detail"), ("t3", dataplane, "probe_stack")):
+        for tier, module, method in (
+            ("t2", gcom, "fetch_stack_detail"),
+            ("t3", dataplane, "probe_stack"),
+        ):
             cov = Coverage(tier, 1)
             with mock.patch.object(module, method, side_effect=NovelShortError("synthetic")):
                 if tier == "t2":
@@ -763,7 +1058,9 @@ class RuntimeSourceWitnessTest(unittest.TestCase):
             self.assertEqual(failures[0][1]["reason"], "NovelShortError")
             self.assertEqual(failures[0][2], 1.0)
             self.assertEqual(cov.as_meta()["failures_by_reason"], {"NovelShortError": 1})
-            guard.check_all(failures)  # Generic guard alone still does not enforce the output domain.
+            guard.check_all(
+                failures
+            )  # Generic guard alone still does not enforce the output domain.
             with self.assertRaisesRegex(budget.RuntimeDomainError, "unsupported reason"):
                 budget.check_runtime_metrics(failures)
             # Actual publication projection/collision sums are proven by test_scan's fail-first
@@ -772,16 +1069,21 @@ class RuntimeSourceWitnessTest(unittest.TestCase):
     def test_t2_http409_and_t3_paused_source_outputs_match_dispatched_relation(self):
         from types import SimpleNamespace
         from collector.sources import gcom, dataplane
+
         paused = {"slug": "paused", "status": "paused"}
         active = {"slug": "not-running", "status": "active"}
         client = SimpleNamespace(get=mock.Mock(return_value=SimpleNamespace(status=409)))
         cov = Coverage("t2", 2)
-        gcom.fetch_all_stack_detail(client, SimpleNamespace(cap="synthetic", concurrency=1), [paused, active], cov)
+        gcom.fetch_all_stack_detail(
+            client, SimpleNamespace(cap="synthetic", concurrency=1), [paused, active], cov
+        )
         self.assertEqual(client.get.call_count, 1, "paused skips without attempting its endpoint")
         self.assertEqual(cov.as_meta()["skipped_by_reason"], {"paused": 1, "unavailable": 1})
         self.assertEqual(budget.check_runtime_metrics(cov.as_metrics()), set())
         cov = Coverage("t3", 1)
-        with mock.patch.object(dataplane, "probe_stack", side_effect=AssertionError("paused must not be queried")):
+        with mock.patch.object(
+            dataplane, "probe_stack", side_effect=AssertionError("paused must not be queried")
+        ):
             dataplane.probe_all(None, "synthetic", [paused], cov, concurrency=1)
         self.assertEqual(cov.as_meta()["skipped_by_reason"], {"paused": 1})
         self.assertEqual(budget.check_runtime_metrics(cov.as_metrics()), set())
@@ -789,9 +1091,10 @@ class RuntimeSourceWitnessTest(unittest.TestCase):
 
 class ObservabilityScoreConfigTest(unittest.TestCase):
     def test_defaults_weight_all_seven_visible_components_equally(self):
-        self.assertEqual(observability_score.parse_weights(""), {
-            component: 1.0 for component in observability_score.COMPONENTS
-        })
+        self.assertEqual(
+            observability_score.parse_weights(""),
+            {component: 1.0 for component in observability_score.COMPONENTS},
+        )
 
     def test_invalid_weight_configuration_is_rejected(self):
         cases = (
@@ -800,8 +1103,8 @@ class ObservabilityScoreConfigTest(unittest.TestCase):
             '{"metrics": "heavy"}',
             '{"metrics": 0, "logs": 0, "traces": 0, "profiles": 0, '
             '"dashboard": 0, "alert": 0, "slo": 0}',
-            '[]',
-            '{',
+            "[]",
+            "{",
         )
         for raw in cases:
             with self.subTest(raw=raw):

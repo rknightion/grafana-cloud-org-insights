@@ -101,9 +101,7 @@ def _stop(process: subprocess.Popen[bytes]) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     max_rss_mib = _positive_env("GCINSIGHT_TEST_MAX_RSS_MIB", DEFAULT_MAX_RSS_MIB)
-    timeout_seconds = _positive_env(
-        "GCINSIGHT_TEST_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS
-    )
+    timeout_seconds = _positive_env("GCINSIGHT_TEST_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS)
     process = subprocess.Popen(
         [sys.executable, "-m", "pytest", *args],
         start_new_session=True,

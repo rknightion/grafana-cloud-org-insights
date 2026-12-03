@@ -1,4 +1,5 @@
 """Public offline CLI state fixtures; JSONata reference-runtime evidence is retained separately."""
+
 import json
 import os
 from pathlib import Path
@@ -21,15 +22,28 @@ class OptionalViewStateTest(unittest.TestCase):
         cls.directory = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.directory.cleanup)
         cls.states = {}
-        for state in ("absent", "measured-empty", "old-last-good", "partial", "unavailable",
-                      "missing-metadata", "false-empty", "disabled", "absent-all", "bounded-partial"):
+        for state in (
+            "absent",
+            "measured-empty",
+            "old-last-good",
+            "partial",
+            "unavailable",
+            "missing-metadata",
+            "false-empty",
+            "disabled",
+            "absent-all",
+            "bounded-partial",
+        ):
             directory = Path(cls.directory.name) / state
             views = directory / "views"
             shutil.copytree(ROOT / "testdata" / "views", views)
             path = views / f"{VIEW}.json"
             payload = {
-                "meta": {"generated_at": "2020-01-02T00:00:00+00:00", "coverage_ratio": 0.95,
-                         "inputs": {VIEW: {"available": True, "stale": False, "age_seconds": 21600}}},
+                "meta": {
+                    "generated_at": "2020-01-02T00:00:00+00:00",
+                    "coverage_ratio": 0.95,
+                    "inputs": {VIEW: {"available": True, "stale": False, "age_seconds": 21600}},
+                },
                 "rows": [{"Stack": "synthetic-retained", "Configured library panels": 0}],
             }
             if state in ("partial", "unavailable", "disabled"):
@@ -47,11 +61,26 @@ class OptionalViewStateTest(unittest.TestCase):
                 path.unlink()
             else:
                 path.write_text(json.dumps(payload))
-            env = {**os.environ, "GCINSIGHT_VIEWS_DIR": str(views),
-                   "GCINSIGHT_S3_BUCKET": "synthetic-optional-state"}
-            result = subprocess.run([sys.executable, str(ROOT / "bin" / "dashboards.py"),
-                                     "--out", str(directory / "built"), "--ds-uid", "infinity-uid"],
-                                    cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+            env = {
+                **os.environ,
+                "GCINSIGHT_VIEWS_DIR": str(views),
+                "GCINSIGHT_S3_BUCKET": "synthetic-optional-state",
+            }
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "bin" / "dashboards.py"),
+                    "--out",
+                    str(directory / "built"),
+                    "--ds-uid",
+                    "infinity-uid",
+                ],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             if result.returncode:
                 raise AssertionError(result.stderr)
             prefix = env.get("GCINSIGHT_DASHBOARD_UID_PREFIX", "gcinsight")
@@ -73,13 +102,18 @@ class OptionalViewStateTest(unittest.TestCase):
         self.assertIn("No publication marker or input age", guide)
         self.assertIn("401/403", guide)
         self.assertIn("not evidence of disabled", guide)
-        self.assertIn("No such build-read omissions", self.states["measured-empty"]["spec"]
-                      ["elements"]["_optional_view_state"]["spec"]["vizConfig"]["spec"]["options"]["content"])
+        self.assertIn(
+            "No such build-read omissions",
+            self.states["measured-empty"]["spec"]["elements"]["_optional_view_state"]["spec"][
+                "vizConfig"
+            ]["spec"]["options"]["content"],
+        )
 
     def test_all_absent_views_have_static_disclosure_without_object_queries(self):
         artifact = self.states["absent-all"]
-        guide = artifact["spec"]["elements"]["_optional_view_state"]["spec"]["vizConfig"]\
-            ["spec"]["options"]["content"]
+        guide = artifact["spec"]["elements"]["_optional_view_state"]["spec"]["vizConfig"]["spec"][
+            "options"
+        ]["content"]
         for view in view_metadata.USAGE_OPTIONAL_VIEWS:
             with self.subTest(view=view):
                 self.assertIn(f"**{view}**: No object at build read", guide)
@@ -90,6 +124,7 @@ class OptionalViewStateTest(unittest.TestCase):
         # D-LAY23 merges navigation only. Old/partial/unavailable/disabled/empty observations must
         # not remove the reader's row or age, and all-absent still has an honest footprint disclosure.
         from tests.test_dashboard_coverage import placed
+
         for state, artifact in self.states.items():
             tabs = {tab["spec"]["title"]: tab for tab in artifact["spec"]["layout"]["spec"]["tabs"]}
             with self.subTest(state=state):
@@ -130,6 +165,7 @@ class OptionalViewStateTest(unittest.TestCase):
         # Exercise the real boto3 boundary and read_view, not a replacement implementation.
         from botocore.exceptions import EndpointConnectionError
         from tests import aws_stub
+
         failures = (
             aws_stub.client_error("AccessDenied", "GetObject", 401),
             aws_stub.client_error("AccessDenied", "GetObject", 403),
@@ -137,11 +173,17 @@ class OptionalViewStateTest(unittest.TestCase):
         )
 
         def patched(client):
-            return (mock.patch.object(build.awsio, "_CLIENTS", {}),
-                    mock.patch.object(build.awsio, "_make_client",
-                                      lambda service, region, *, single_attempt: client))
+            return (
+                mock.patch.object(build.awsio, "_CLIENTS", {}),
+                mock.patch.object(
+                    build.awsio, "_make_client", lambda service, region, *, single_attempt: client
+                ),
+            )
 
-        with mock.patch.object(build, "VIEWS_DIR", ""), mock.patch.object(build, "BUCKET", "synthetic"):
+        with (
+            mock.patch.object(build, "VIEWS_DIR", ""),
+            mock.patch.object(build, "BUCKET", "synthetic"),
+        ):
             for failure in failures:
                 client = aws_stub.StubClient()
                 client.fail("get_object", failure)
@@ -164,10 +206,21 @@ class OptionalViewStateTest(unittest.TestCase):
             views = Path(directory) / "views"
             shutil.copytree(ROOT / "testdata" / "views", views)
             (views / f"{VIEW}.json").write_text("not JSON")
-            result = subprocess.run([sys.executable, str(ROOT / "bin" / "dashboards.py"),
-                                     "--out", str(Path(directory) / "built"), "--ds-uid", "infinity-uid"],
-                                    cwd=ROOT, env={**os.environ, "GCINSIGHT_VIEWS_DIR": str(views)},
-                                    capture_output=True, text=True, timeout=60)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "bin" / "dashboards.py"),
+                    "--out",
+                    str(Path(directory) / "built"),
+                    "--ds-uid",
+                    "infinity-uid",
+                ],
+                cwd=ROOT,
+                env={**os.environ, "GCINSIGHT_VIEWS_DIR": str(views)},
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("JSONDecodeError", result.stderr)
             prefix = os.environ.get("GCINSIGHT_DASHBOARD_UID_PREFIX", "gcinsight")

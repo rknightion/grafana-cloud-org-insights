@@ -1,4 +1,5 @@
 """Real scanner admission and immutable projection boundaries for aggregate AI history."""
+
 import copy
 import datetime as dt
 import json
@@ -31,47 +32,82 @@ def test_actual_cli_ai_history_obeys_every_publication_guard(tmp_path, monkeypat
         def now(cls, tz=None):
             return fixed.astimezone(tz) if tz else fixed.replace(tzinfo=None)
 
-    monkeypatch.setattr(ai_billing, "dt", SimpleNamespace(
-        datetime=FixedDatetime, timezone=dt.timezone, timedelta=dt.timedelta))
+    monkeypatch.setattr(
+        ai_billing,
+        "dt",
+        SimpleNamespace(datetime=FixedDatetime, timezone=dt.timezone, timedelta=dt.timedelta),
+    )
     stack = dict(scanner.STACK, id=1, url="https://synthetic.example.test")
     original = scanner.client_for
     values = fixture_values()
-    values.update(users=[({}, 1)], service_users=[({}, 0)], user_tokens=[({}, 50000000)],
-                  service_tokens=[({}, 0)], user_excess=[({}, 10000000)], users_over_allowance=[({}, 1)])
+    values.update(
+        users=[({}, 1)],
+        service_users=[({}, 0)],
+        user_tokens=[({}, 50000000)],
+        service_tokens=[({}, 0)],
+        user_excess=[({}, 10000000)],
+        users_over_allowance=[({}, 1)],
+    )
     for name in values:
         if name.startswith("stack_"):
-            values[name] = [(labels, value) for labels, value in values[name] if labels["stack_id"] == "1"]
-    values.update(stack_user_tokens=[({"stack_id": "1"}, 50000000)],
-                  stack_service_users=[({"stack_id": "1"}, 0)],
-                  stack_service_tokens=[({"stack_id": "1"}, 0)])
+            values[name] = [
+                (labels, value) for labels, value in values[name] if labels["stack_id"] == "1"
+            ]
+    values.update(
+        stack_user_tokens=[({"stack_id": "1"}, 50000000)],
+        stack_service_users=[({"stack_id": "1"}, 0)],
+        stack_service_tokens=[({"stack_id": "1"}, 0)],
+    )
     if case == "ai_unavailable":
         values["reconciliation"] = [({}, 1)]
+
     def names_at(instant):
         moment = dt.datetime.fromtimestamp(int(instant), dt.timezone.utc)
         factory = ai_billing.queries(month_start=ai_billing.month_start(moment))
         return {expression: name for name, expression in factory.items()}
+
     def client_for(**kwargs):
         client, calls = original(**kwargs)
         prior = client._transport
+
         def transport(request, timeout):
             if "/api/datasources/proxy/" not in request.full_url:
                 return prior(request, timeout)
             params = parse_qs(urlsplit(request.full_url).query)
             key = names_at(params["time"][0])[params["query"][0]]
             calls.append("ai_" + key)
-            body = {"status": "success", "data": {"resultType": "vector", "result": [
-                {"metric": labels, "value": [int(params["time"][0]), str(value)]}
-                for labels, value in values[key]]}}
+            body = {
+                "status": "success",
+                "data": {
+                    "resultType": "vector",
+                    "result": [
+                        {"metric": labels, "value": [int(params["time"][0]), str(value)]}
+                        for labels, value in values[key]
+                    ],
+                },
+            }
             return Response(200, json.dumps(body).encode(), request.full_url)
+
         client._transport = transport
         return client, calls
+
     store = S3(monkeypatch)
-    with mock.patch.object(scanner, "STACK", stack), mock.patch.object(scanner, "client_for", client_for), \
-         mock.patch.object(scan.credentials, "load_all", return_value={"synthetic": {"token": "synthetic"}}), \
-         mock.patch.object(scan.s3emit, "BUCKET", "synthetic-bucket"):
-        result = scanner.exercise_cli(tmp_path, ai=True, dry_run=False,
-             empty_estate=case == "empty", limited=case == "limited",
-             failed=("/loki/api/v1/index/volume",) if case == "peer_failed" else ())
+    with (
+        mock.patch.object(scanner, "STACK", stack),
+        mock.patch.object(scanner, "client_for", client_for),
+        mock.patch.object(
+            scan.credentials, "load_all", return_value={"synthetic": {"token": "synthetic"}}
+        ),
+        mock.patch.object(scan.s3emit, "BUCKET", "synthetic-bucket"),
+    ):
+        result = scanner.exercise_cli(
+            tmp_path,
+            ai=True,
+            dry_run=False,
+            empty_estate=case == "empty",
+            limited=case == "limited",
+            failed=("/loki/api/v1/index/volume",) if case == "peer_failed" else (),
+        )
     puts = store.operation("PutObject")
     if case == "healthy":
         assert result["code"] == 0, result["stderr"]
@@ -101,7 +137,9 @@ def test_ai_policy_is_digest_bound_and_legacy_defaults_stay_compatible():
     for name in identity.AI_BILLING_DEFAULTS:
         body["runtime"]["scan"].pop(name, None)
     old = consumer_manifest.regenerate(body)
-    rendered = dict(consumer_manifest.effective(old)["runtime"]["scan"], **identity.AI_BILLING_DEFAULTS)
+    rendered = dict(
+        consumer_manifest.effective(old)["runtime"]["scan"], **identity.AI_BILLING_DEFAULTS
+    )
     rendered["GCINSIGHT_RUNTIME_CONFIG_DIGEST"] = old["runtime_projection_digests"]["scan"]
     assert identity.verify_runtime_projection("scan", environ=rendered)
     rendered["GCINSIGHT_AI_PERSONAL_ALLOWANCE"] = "1"
@@ -115,9 +153,15 @@ def test_ai_policy_is_digest_bound_and_legacy_defaults_stay_compatible():
 
 
 def test_customer_backfill_provenance_is_closed_and_dated():
-    item = observation(source="bi_one_time", provenance={
-        "start": "2026-10-01T00:00:00+00:00", "end": "2026-10-14T11:00:00+00:00",
-        "cutover": NOW.isoformat(), "query_sha256": "a" * 64})
+    item = observation(
+        source="bi_one_time",
+        provenance={
+            "start": "2026-10-01T00:00:00+00:00",
+            "end": "2026-10-14T11:00:00+00:00",
+            "cutover": NOW.isoformat(),
+            "query_sha256": "a" * 64,
+        },
+    )
     rows = ai_history.merge([], item, STACKS, now=NOW)
     assert rows[0]["provenance"] == item["provenance"]
     bad = copy.deepcopy(item)

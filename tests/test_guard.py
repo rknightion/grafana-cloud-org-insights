@@ -45,8 +45,19 @@ class GuardTest(unittest.TestCase):
             check("gcinsight_x", {"kind": "k" * 65})
 
     def test_allow_list_excludes_every_known_unbounded_dimension(self):
-        for banned in ("metric", "metric_name", "dashboard_uid", "dashboardUid", "user", "login",
-                       "email", "email_domain", "rule_name", "sa_name", "slug_name"):
+        for banned in (
+            "metric",
+            "metric_name",
+            "dashboard_uid",
+            "dashboardUid",
+            "user",
+            "login",
+            "email",
+            "email_domain",
+            "rule_name",
+            "sa_name",
+            "slug_name",
+        ):
             self.assertNotIn(banned, ALLOWED_LABELS)
 
 
@@ -102,7 +113,11 @@ class EstatePillarTest(unittest.TestCase):
         for row in idle + billing:
             self.assertTrue(row[" Stack"].startswith("test"))
         for row in idle:
-            self.assertEqual(row["Active series"], 0, "the synthetic no-active-user cohort has zero series; this is not a billing contract")
+            self.assertEqual(
+                row["Active series"],
+                0,
+                "the synthetic no-active-user cohort has zero series; this is not a billing contract",
+            )
         self.assertEqual(billing[0][" Stack"], "testlab001")
         self.assertEqual(billing[0]["Active series"], 68825)
 

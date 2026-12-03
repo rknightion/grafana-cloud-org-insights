@@ -68,13 +68,15 @@ class ItReadsTheHostTest(unittest.TestCase):
 
     def test_the_alert_state_history_datasource_is_not_mistaken_for_usage_insights(self):
         """Same `type: loki`, same host today. A type-only match reads the wrong tenant silently."""
-        only_alert_history = [
-            d for d in self.ds if "alert-state-history" in (d.get("name") or "")
-        ]
-        self.assertTrue(only_alert_history, "fixture no longer has the alert-state-history datasource")
+        only_alert_history = [d for d in self.ds if "alert-state-history" in (d.get("name") or "")]
+        self.assertTrue(
+            only_alert_history, "fixture no longer has the alert-state-history datasource"
+        )
         hosts = resolver.insight_hosts(only_alert_history)
-        self.assertIsNone(hosts.usage_insights,
-                          "alert-state-history was accepted as the usage-insights datasource")
+        self.assertIsNone(
+            hosts.usage_insights,
+            "alert-state-history was accepted as the usage-insights datasource",
+        )
 
     def test_a_missing_datasource_resolves_to_None_not_a_guess(self):
         hosts = resolver.insight_hosts([])
@@ -106,10 +108,10 @@ class ItIsNeverDerivedFromASlugTest(unittest.TestCase):
         )
 
     def test_the_majority_of_the_estate_has_region_differing_from_cluster(self):
-        differ = [s for s in self.stacks
-                  if str(s.get("regionSlug")) != str(s.get("clusterSlug"))]
-        self.assertGreater(len(differ) / len(self.stacks), 0.5,
-                           "expected region != cluster on most of the estate")
+        differ = [s for s in self.stacks if str(s.get("regionSlug")) != str(s.get("clusterSlug"))]
+        self.assertGreater(
+            len(differ) / len(self.stacks), 0.5, "expected region != cluster on most of the estate"
+        )
 
     def test_the_legacy_slugs_cannot_be_munged_into_a_host(self):
         """`eu` and `us-azure` cannot be BUILT into their cluster.
@@ -119,14 +121,18 @@ class ItIsNeverDerivedFromASlugTest(unittest.TestCase):
         `prod-eu-west-0` means inventing both `prod-` and `-west-0`, which no rule can do.
         """
         probed = json.loads((TESTDATA / "region-map.json").read_text())
-        legacy = {str(s.get("regionSlug")): str(s.get("clusterSlug"))
-                  for s in self.stacks if str(s.get("regionSlug")) in ("eu", "us-azure")}
+        legacy = {
+            str(s.get("regionSlug")): str(s.get("clusterSlug"))
+            for s in self.stacks
+            if str(s.get("regionSlug")) in ("eu", "us-azure")
+        }
         self.assertTrue(legacy, "the legacy-region stacks are gone from the fixture")
         for region, cluster in legacy.items():
             naive = f"https://insight-logs-{region}.grafana.net"
             actual = probed[cluster]["insight_host"]
-            self.assertNotEqual(naive, actual,
-                                f"region {region!r} unexpectedly derived the correct host")
+            self.assertNotEqual(
+                naive, actual, f"region {region!r} unexpectedly derived the correct host"
+            )
             # And the cluster carries components the region simply does not supply.
             self.assertNotEqual(region, cluster)
 
@@ -135,12 +141,14 @@ class ItIsNeverDerivedFromASlugTest(unittest.TestCase):
         stack = next(s for s in self.stacks if str(s["slug"]) == "obs-hub-dev")
         naive = f"https://insight-logs-{stack['regionSlug']}.grafana.net"
         actual = resolver.insight_hosts(_write_stack_datasources()).usage_insights
-        self.assertNotEqual(naive, actual,
-                            "region-derived host coincidentally matched - pick another example stack")
+        self.assertNotEqual(
+            naive, actual, "region-derived host coincidentally matched - pick another example stack"
+        )
 
     def test_the_resolver_takes_datasources_not_a_stack_record(self):
         """A signature that cannot see regionSlug cannot be tempted by it. This is the real guard."""
         import inspect
+
         params = list(inspect.signature(resolver.insight_hosts).parameters)
         self.assertEqual(params, ["datasources"])
 
@@ -152,8 +160,11 @@ class AgainstTheRegionMapTest(unittest.TestCase):
         probed = json.loads((TESTDATA / "region-map.json").read_text())
         self.assertEqual(len(probed), 10, "expected 10 clusters in the probed map")
         for cluster, entry in probed.items():
-            self.assertIn(cluster, entry["insight_host"],
-                          f"{cluster} host does not carry its own cluster slug")
+            self.assertIn(
+                cluster,
+                entry["insight_host"],
+                f"{cluster} host does not carry its own cluster slug",
+            )
 
     def test_the_probe_and_the_resolver_agree_on_shape(self):
         """Both must produce a full https origin, so a caller never has to add a scheme."""

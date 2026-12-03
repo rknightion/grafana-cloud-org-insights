@@ -19,16 +19,38 @@ from collector.pillars import ai, findings
 NOW = dt.datetime(2026, 8, 20, 12, 0, tzinfo=dt.timezone.utc)
 
 
-def record(slug, *, messages=0, users=0, tokens=0, categories=None, tenant=None, objects=(),
-           investigations=None, days=0):
+def record(
+    slug,
+    *,
+    messages=0,
+    users=0,
+    tokens=0,
+    categories=None,
+    tenant=None,
+    objects=(),
+    investigations=None,
+    days=0,
+):
     tenant = tenant or {"skills": 0, "rules": 0, "automations": 0, "integrations": 0}
     from collector.sources.assistant import summarise_stack
-    hero = {"totalUserMessages": messages, "totalActiveUsers": users, "totalTokens": tokens,
-            "totalChatTokens": tokens, "totalInvestigationTokens": 0,
-            "totalInvestigationsCreated": sum((investigations or {}).values())}
-    return summarise_stack(slug, hero, categories or {},
-                           {f"{k} (created)": v for k, v in (investigations or {}).items()},
-                           days, tenant, list(objects))
+
+    hero = {
+        "totalUserMessages": messages,
+        "totalActiveUsers": users,
+        "totalTokens": tokens,
+        "totalChatTokens": tokens,
+        "totalInvestigationTokens": 0,
+        "totalInvestigationsCreated": sum((investigations or {}).values()),
+    }
+    return summarise_stack(
+        slug,
+        hero,
+        categories or {},
+        {f"{k} (created)": v for k, v in (investigations or {}).items()},
+        days,
+        tenant,
+        list(objects),
+    )
 
 
 def stack(slug, status="active"):
@@ -55,8 +77,14 @@ class PerStackMetricsTest(unittest.TestCase):
     def setUp(self):
         self.stacks = [stack("busy"), stack("quiet"), stack("nocred"), stack("sleepy", "paused")]
         self.data = {
-            "busy": record("busy", messages=400, users=4, tokens=200_000_000,
-                           categories={"Learn (web)": 10, "Learn (cli)": 30}, days=20),
+            "busy": record(
+                "busy",
+                messages=400,
+                users=4,
+                tokens=200_000_000,
+                categories={"Learn (web)": 10, "Learn (cli)": 30},
+                days=20,
+            ),
             "quiet": record("quiet", messages=0, users=0),
         }
         self.metrics, self.views = ai.build(self.stacks, coverage(), self.data, now=NOW)
@@ -87,11 +115,14 @@ class PerStackMetricsTest(unittest.TestCase):
     def test_exactly_three_per_stack_metrics_are_emitted(self):
         """Three per-stack metrics, deliberately. A fourth is a budget decision, not a code change."""
         per_stack = {n for n, labels, _ in self.metrics if "stack" in labels}
-        self.assertEqual(per_stack, {
-            "gcinsight_ai_messages",
-            "gcinsight_ai_tokens_per_active_user",
-            "gcinsight_ai_machine_share",
-        })
+        self.assertEqual(
+            per_stack,
+            {
+                "gcinsight_ai_messages",
+                "gcinsight_ai_tokens_per_active_user",
+                "gcinsight_ai_machine_share",
+            },
+        )
 
     def test_assistant_users_per_stack_is_deliberately_not_emitted(self):
         """`grafanacloud-usage` already carries it against `stack_id` - a panel beats a pipeline."""
@@ -111,20 +142,35 @@ class PerStackMetricsTest(unittest.TestCase):
 class EstateRollupTest(unittest.TestCase):
     def setUp(self):
         self.data = {
-            "a": record("a", messages=100, users=2, tokens=50,
-                        categories={"Learn (web)": 10, "Learn (cli)": 5},
-                        investigations={"assistant": 3, "user": 1},
-                        tenant={"skills": 2, "rules": 1, "automations": 0, "integrations": 0}),
+            "a": record(
+                "a",
+                messages=100,
+                users=2,
+                tokens=50,
+                categories={"Learn (web)": 10, "Learn (cli)": 5},
+                investigations={"assistant": 3, "user": 1},
+                tenant={"skills": 2, "rules": 1, "automations": 0, "integrations": 0},
+            ),
             "b": record("b", messages=50, users=1, tokens=10, categories={"Learn (web)": 5}),
         }
-        self.metrics, self.views = ai.build([stack("a"), stack("b")], coverage(), self.data, now=NOW)
+        self.metrics, self.views = ai.build(
+            [stack("a"), stack("b")], coverage(), self.data, now=NOW
+        )
         self.flat = {(n, tuple(sorted(l.items()))): v for n, l, v in self.metrics}
 
     def test_category_surface_is_summed_across_the_estate_with_no_stack_label(self):
-        self.assertEqual(self.flat[("gcinsight_ai_estate_messages",
-                                    (("category", "Learn"), ("surface", "web")))], 15.0)
-        self.assertEqual(self.flat[("gcinsight_ai_estate_messages",
-                                    (("category", "Learn"), ("surface", "cli")))], 5.0)
+        self.assertEqual(
+            self.flat[
+                ("gcinsight_ai_estate_messages", (("category", "Learn"), ("surface", "web")))
+            ],
+            15.0,
+        )
+        self.assertEqual(
+            self.flat[
+                ("gcinsight_ai_estate_messages", (("category", "Learn"), ("surface", "cli")))
+            ],
+            5.0,
+        )
 
     def test_the_uncategorised_remainder_is_its_own_series(self):
         # 150 messages, 20 categorised.
@@ -137,52 +183,84 @@ class EstateRollupTest(unittest.TestCase):
         self.assertEqual(self.flat[("gcinsight_ai_estate_stacks", (("kind", "measured"),))], 2.0)
         self.assertEqual(self.flat[("gcinsight_ai_estate_stacks", (("kind", "with_usage"),))], 2.0)
         self.assertEqual(
-            self.flat[("gcinsight_ai_estate_stacks", (("kind", "with_tenant_config"),))], 1.0)
+            self.flat[("gcinsight_ai_estate_stacks", (("kind", "with_tenant_config"),))], 1.0
+        )
 
     def test_tenant_objects_and_investigations_are_split_by_kind(self):
-        self.assertEqual(self.flat[("gcinsight_ai_estate_tenant_objects", (("kind", "skills"),))], 2.0)
         self.assertEqual(
-            self.flat[("gcinsight_ai_estate_tenant_objects", (("kind", "automations"),))], 0.0)
+            self.flat[("gcinsight_ai_estate_tenant_objects", (("kind", "skills"),))], 2.0
+        )
         self.assertEqual(
-            self.flat[("gcinsight_ai_estate_investigations", (("kind", "assistant"),))], 3.0)
+            self.flat[("gcinsight_ai_estate_tenant_objects", (("kind", "automations"),))], 0.0
+        )
+        self.assertEqual(
+            self.flat[("gcinsight_ai_estate_investigations", (("kind", "assistant"),))], 3.0
+        )
 
 
 class MetricProjectionTest(unittest.TestCase):
     def test_projection_sums_collisions_but_preserves_raw_views_drift_and_human_split(self):
         categories = {
-            "Learn (web)": 2, "Other (cli)": 3, "Errors (lodestone)": 5,
-            "one@example.test (private/path)": 7, "two@example.test (second/path)": 11,
-            "other (other)": 13, "unfamiliar (web)": 17, "Observe (unfamiliar)": 19,
+            "Learn (web)": 2,
+            "Other (cli)": 3,
+            "Errors (lodestone)": 5,
+            "one@example.test (private/path)": 7,
+            "two@example.test (second/path)": 11,
+            "other (other)": 13,
+            "unfamiliar (web)": 17,
+            "Observe (unfamiliar)": 19,
             "Investigate": 23,
         }
-        data = {"a": record("a", messages=sum(categories.values()), categories=categories),
-                "b": record("b", messages=29, categories={"novel (unseen)": 29}),
-                "departed": record("departed", categories={"novel (unseen)": 999})}
+        data = {
+            "a": record("a", messages=sum(categories.values()), categories=categories),
+            "b": record("b", messages=29, categories={"novel (unseen)": 29}),
+            "departed": record("departed", categories={"novel (unseen)": 999}),
+        }
         metrics, views = ai.build([stack("a"), stack("b")], coverage(2, 2), data, now=NOW)
         guard.check_all(metrics)
         guard.check_no_duplicates(metrics)
-        projected = {(labels["category"], labels["surface"]): count
-                     for name, labels, count in metrics if name == "gcinsight_ai_estate_messages"}
-        self.assertEqual(projected, {
-            ("Learn", "web"): 2, ("Other", "cli"): 3, ("Errors", "lodestone"): 5,
-            ("other", "other"): 60, ("other", "web"): 17,
-            ("Observe", "other"): 19, ("Investigate", "unknown"): 23,
-        })
+        projected = {
+            (labels["category"], labels["surface"]): count
+            for name, labels, count in metrics
+            if name == "gcinsight_ai_estate_messages"
+        }
+        self.assertEqual(
+            projected,
+            {
+                ("Learn", "web"): 2,
+                ("Other", "cli"): 3,
+                ("Errors", "lodestone"): 5,
+                ("other", "other"): 60,
+                ("other", "web"): 17,
+                ("Observe", "other"): 19,
+                ("Investigate", "unknown"): 23,
+            },
+        )
         self.assertEqual(sum(projected.values()), sum(categories.values()) + 29)
-        self.assertEqual(next(v for n, _, v in metrics if n == "gcinsight_ai_estate_category_combos"), 10)
+        self.assertEqual(
+            next(v for n, _, v in metrics if n == "gcinsight_ai_estate_category_combos"), 10
+        )
         raw = {(r["Category"], r["Surface"]): r["Messages"] for r in views["ai_category_surface"]}
         self.assertEqual(raw[("one@example.test", "private/path")], 7)
         self.assertEqual(raw[("novel", "unseen")], 29)
-        self.assertAlmostEqual(sum(v for (_, surface), v in projected.items() if surface != "web")
-                               / sum(projected.values()), (sum(categories.values()) + 29 - 19)
-                               / (sum(categories.values()) + 29))
+        self.assertAlmostEqual(
+            sum(v for (_, surface), v in projected.items() if surface != "web")
+            / sum(projected.values()),
+            (sum(categories.values()) + 29 - 19) / (sum(categories.values()) + 29),
+        )
         self.assertEqual(data["a"]["categories"], categories)
 
     def test_all_presentation_values_survive_the_real_emission_loop(self):
         from collector.sources.assistant import METRIC_CATEGORIES, METRIC_SURFACES
-        categories = {f"{category} ({surface})": 1
-                      for category in METRIC_CATEGORIES for surface in METRIC_SURFACES}
-        metrics, _ = ai.build([stack("a")], coverage(1, 1), {"a": record("a", categories=categories)})
+
+        categories = {
+            f"{category} ({surface})": 1
+            for category in METRIC_CATEGORIES
+            for surface in METRIC_SURFACES
+        }
+        metrics, _ = ai.build(
+            [stack("a")], coverage(1, 1), {"a": record("a", categories=categories)}
+        )
         emitted = [labels for name, labels, _ in metrics if name == "gcinsight_ai_estate_messages"]
         self.assertEqual(len(emitted), 56)
         self.assertEqual({labels["category"] for labels in emitted}, set(METRIC_CATEGORIES))
@@ -204,8 +282,14 @@ class CredentialCoverageTest(unittest.TestCase):
 
     def test_the_count_is_emitted_and_the_age_is_the_alert(self):
         gaps = {"missing": (NOW - dt.timedelta(days=3)).isoformat()}
-        metrics, _ = ai.build(self.stacks, coverage(), self.data, opted_out=("declined",),
-                              gap_first_seen=gaps, now=NOW)
+        metrics, _ = ai.build(
+            self.stacks,
+            coverage(),
+            self.data,
+            opted_out=("declined",),
+            gap_first_seen=gaps,
+            now=NOW,
+        )
         flat = {n: v for n, l, v in metrics if not l}
         self.assertEqual(flat["gcinsight_stacks_missing_credential"], 1.0)
         self.assertEqual(flat["gcinsight_stacks_provisioned"], 1.0)
@@ -218,8 +302,14 @@ class CredentialCoverageTest(unittest.TestCase):
 
     def test_a_stamp_for_a_healed_stack_cannot_inflate_the_age(self):
         gaps = {"missing": NOW.isoformat(), "ok": (NOW - dt.timedelta(days=99)).isoformat()}
-        metrics, _ = ai.build(self.stacks, coverage(), self.data, opted_out=("declined",),
-                              gap_first_seen=gaps, now=NOW)
+        metrics, _ = ai.build(
+            self.stacks,
+            coverage(),
+            self.data,
+            opted_out=("declined",),
+            gap_first_seen=gaps,
+            now=NOW,
+        )
         flat = {n: v for n, l, v in metrics if not l}
         self.assertEqual(flat["gcinsight_missing_credential_age_seconds"], 0.0)
 
@@ -237,16 +327,25 @@ class FindingViewTest(unittest.TestCase):
 
     def setUp(self):
         objects = [
-            {"kind": "integrations", "name": "broken", "enabled": True, "authenticationFailed": True},
+            {
+                "kind": "integrations",
+                "name": "broken",
+                "enabled": True,
+                "authenticationFailed": True,
+            },
             {"kind": "rules", "name": "off", "enabled": False},
             {"kind": "skills", "name": "no-enabled-field", "scope": "tenant"},
         ]
         self.data = {
             "raw": record("raw", messages=ai.ENABLEMENT_MESSAGE_FLOOR, users=1),
             "just_under": record("just_under", messages=ai.ENABLEMENT_MESSAGE_FLOOR - 1, users=1),
-            "configured": record("configured", messages=500, users=1,
-                                 tenant={"skills": 1, "rules": 1, "automations": 0, "integrations": 1},
-                                 objects=objects),
+            "configured": record(
+                "configured",
+                messages=500,
+                users=1,
+                tenant={"skills": 1, "rules": 1, "automations": 0, "integrations": 1},
+                objects=objects,
+            ),
             "burner": record("burner", messages=10, users=1, tokens=ai.TOKENS_PER_USER_OUTLIER),
         }
         self.stacks = [stack(s) for s in self.data]
@@ -271,22 +370,34 @@ class FindingViewTest(unittest.TestCase):
         self.assertEqual(totals["assistant_token_outlier"], 1)
         self.assertEqual(totals["mcp_auth_failed"], 1)
         self.assertEqual(totals["assistant_config_disabled"], 1)
-        self.assertTrue(all(f["pillar"] == "I" for f in found if f["kind"].startswith(("assistant", "mcp"))))
+        self.assertTrue(
+            all(f["pillar"] == "I" for f in found if f["kind"].startswith(("assistant", "mcp")))
+        )
 
     def test_an_empty_finding_view_is_a_measured_zero_not_an_absent_series(self):
         """Every stack's integrations were read, so nothing failing IS the answer."""
-        _, views = ai.build([stack("a")], coverage(), {"a": record("a", messages=1, users=1)}, now=NOW)
+        _, views = ai.build(
+            [stack("a")], coverage(), {"a": record("a", messages=1, users=1)}, now=NOW
+        )
         _, totals = findings.derive(views)
         self.assertEqual(totals["mcp_auth_failed"], 0)
-        self.assertIn(("gcinsight_findings", {"kind": "mcp_auth_failed"}, 0.0),
-                      findings.metrics(totals))
+        self.assertIn(
+            ("gcinsight_findings", {"kind": "mcp_auth_failed"}, 0.0), findings.metrics(totals)
+        )
 
 
 class ViewShapeTest(unittest.TestCase):
     def setUp(self):
-        self.data = {"a": record("a", messages=3, users=1, tokens=9,
-                                 categories={"Learn (web)": 2, "Learn (cli)": 1},
-                                 objects=[{"kind": "skills", "name": "s", "scope": "tenant"}])}
+        self.data = {
+            "a": record(
+                "a",
+                messages=3,
+                users=1,
+                tokens=9,
+                categories={"Learn (web)": 2, "Learn (cli)": 1},
+                objects=[{"kind": "skills", "name": "s", "scope": "tenant"}],
+            )
+        }
         _, self.views = ai.build([stack("a"), stack("b")], coverage(), self.data, now=NOW)
 
     def test_every_view_keys_the_stack_with_a_leading_space(self):
@@ -302,8 +413,10 @@ class ViewShapeTest(unittest.TestCase):
 
     def test_category_surface_is_long_form_one_row_per_combination(self):
         rows = self.views["ai_category_surface"]
-        self.assertEqual({(r["Category"], r["Surface"], r["Messages"]) for r in rows},
-                         {("Learn", "web", 2), ("Learn", "cli", 1)})
+        self.assertEqual(
+            {(r["Category"], r["Surface"], r["Messages"]) for r in rows},
+            {("Learn", "web", 2), ("Learn", "cli", 1)},
+        )
         self.assertEqual({r["Human driven"] for r in rows}, {True, False})
 
     def test_the_summary_states_the_three_boundaries_as_boundaries(self):
@@ -327,9 +440,14 @@ class OrgUsageBoundaryTest(unittest.TestCase):
     def setUp(self):
         # The same people can occur on both stacks: their sum is not org deduplication.
         self.metrics, self.views = ai.build(
-            [stack("a"), stack("b"), stack("new")], coverage(total=3, scanned=3),
-            {"a": record("a", users=2), "b": record("b", users=2),
-             "departed": record("departed", users=99)}, now=NOW,
+            [stack("a"), stack("b"), stack("new")],
+            coverage(total=3, scanned=3),
+            {
+                "a": record("a", users=2),
+                "b": record("b", users=2),
+                "departed": record("departed", users=99),
+            },
+            now=NOW,
         )
         self.summary = {row[" Metric"]: row["Value"] for row in self.views["ai_summary"]}
 
@@ -356,8 +474,14 @@ class OrgUsageBoundaryTest(unittest.TestCase):
     def test_no_new_metrics_or_labels_for_unavailable_org_usage(self):
         names = {name for name, _, _ in self.metrics}
         self.assertFalse(any("agent_observability" in name for name in names))
-        self.assertEqual(next(value for name, labels, value in self.metrics
-                              if name == "gcinsight_ai_estate_users" and not labels), 4)
+        self.assertEqual(
+            next(
+                value
+                for name, labels, value in self.metrics
+                if name == "gcinsight_ai_estate_users" and not labels
+            ),
+            4,
+        )
         guard.check_all(self.metrics)
         guard.check_no_duplicates(self.metrics)
 
@@ -365,14 +489,27 @@ class OrgUsageBoundaryTest(unittest.TestCase):
 class FootprintConsumerTest(unittest.TestCase):
     def test_real_compose_maps_live_ids_independently_of_legacy_and_assistant(self):
         from collector.pillars import compose
+
         stacks = [{**stack("a"), "id": 101}, {**stack("b"), "id": 202}]
-        payload = {"available": False, "footprint": {
-            "agent_observability": {"available": True, "window": "30d",
-                "values": {"101": 2.5, "999": 900}, "window_end": NOW.isoformat()},
-            "assistant_org_users": {"available": True, "value": 3,
-                "window": "service_default_lookback_unknown"}}}
-        metrics, views, _ = compose.build_all(stacks, coverage(total=2, scanned=2),
-                                              capability_adoption=payload, now=NOW)
+        payload = {
+            "available": False,
+            "footprint": {
+                "agent_observability": {
+                    "available": True,
+                    "window": "30d",
+                    "values": {"101": 2.5, "999": 900},
+                    "window_end": NOW.isoformat(),
+                },
+                "assistant_org_users": {
+                    "available": True,
+                    "value": 3,
+                    "window": "service_default_lookback_unknown",
+                },
+            },
+        }
+        metrics, views, _ = compose.build_all(
+            stacks, coverage(total=2, scanned=2), capability_adoption=payload, now=NOW
+        )
         rows = {r[" Stack"]: r for r in views["ai_agent_observability"]}
         self.assertEqual(set(rows), {"a", "b"})
         self.assertEqual(rows["a"]["Maximum generation items/s (30d)"], 2.5)
@@ -383,10 +520,22 @@ class FootprintConsumerTest(unittest.TestCase):
         self.assertNotIn("ai_assistant", views)
 
     def test_org_gauge_is_not_sum_or_period_comparison(self):
-        payload = {"footprint": {"assistant_org_users": {
-            "available": True, "value": 3, "window": "service_default_lookback_unknown"}}}
-        _, views = ai.build([{**stack("a"), "id": 101}], coverage(),
-                            {"a": record("a", users=8)}, capability_adoption=payload, now=NOW)
+        payload = {
+            "footprint": {
+                "assistant_org_users": {
+                    "available": True,
+                    "value": 3,
+                    "window": "service_default_lookback_unknown",
+                }
+            }
+        }
+        _, views = ai.build(
+            [{**stack("a"), "id": 101}],
+            coverage(),
+            {"a": record("a", users=8)},
+            capability_adoption=payload,
+            now=NOW,
+        )
         summary = {r[" Metric"]: r["Value"] for r in views["ai_summary"]}
         self.assertEqual(summary["Assistant org users (deduplicated; billing-period source)"], 3)
         self.assertEqual(summary["Assistant active users (sum of per-stack figures)"], 8)
@@ -394,22 +543,35 @@ class FootprintConsumerTest(unittest.TestCase):
         self.assertIn("not comparable", summary["Assistant user periods"])
 
     def test_unavailable_and_empty_are_unknown_not_zero(self):
-        for entry in ({}, {"available": False, "values": {"101": 9}},
-                      {"available": True, "values": {}}):
-            _, views = ai.build([{**stack("a"), "id": 101}], coverage(),
-                                capability_adoption={"footprint": {
-                                    "agent_observability": entry}}, now=NOW)
+        for entry in (
+            {},
+            {"available": False, "values": {"101": 9}},
+            {"available": True, "values": {}},
+        ):
+            _, views = ai.build(
+                [{**stack("a"), "id": 101}],
+                coverage(),
+                capability_adoption={"footprint": {"agent_observability": entry}},
+                now=NOW,
+            )
             row = views["ai_agent_observability"][0]
             self.assertIsNone(row["Positive rate reported (30d)"])
             self.assertIsNone(row["Maximum generation items/s (30d)"])
 
     def test_agent_publication_survives_missing_assistant_provenance(self):
         from collector.emit import hydrate
-        _, views = ai.build([{**stack("a"), "id": 101}], coverage(),
-            capability_adoption={"footprint": {"agent_observability": {
-                "available": True, "values": {"101": 2}}}}, now=NOW)
-        prov = hydrate.Provenance({"capability_adoption": {"available": True},
-                                   "assistant": {"available": False}})
+
+        _, views = ai.build(
+            [{**stack("a"), "id": 101}],
+            coverage(),
+            capability_adoption={
+                "footprint": {"agent_observability": {"available": True, "values": {"101": 2}}}
+            },
+            now=NOW,
+        )
+        prov = hydrate.Provenance(
+            {"capability_adoption": {"available": True}, "assistant": {"available": False}}
+        )
         keep, _ = hydrate.filter_views(views, prov)
         self.assertIn("ai_agent_observability", keep)
         self.assertNotIn("ai_assistant", keep)
@@ -421,8 +583,10 @@ class FootprintConsumerTest(unittest.TestCase):
         from unittest import mock
         from collector.dashboards import build
         from collector.emit.s3 import view_payload
-        _, views = ai.build([], coverage(total=0, scanned=0),
-                            capability_adoption={"footprint": {}}, now=NOW)
+
+        _, views = ai.build(
+            [], coverage(total=0, scanned=0), capability_adoption={"footprint": {}}, now=NOW
+        )
         # Empty inventory is unknown, so the collector must leave the last-good table alone.
         self.assertNotIn("ai_agent_observability", views)
         # Separately prove the published-envelope parser's empty-table fallback, without claiming
@@ -431,29 +595,47 @@ class FootprintConsumerTest(unittest.TestCase):
             path = pathlib.Path(directory) / "ai_agent_observability.json"
             path.write_text(json.dumps(view_payload([], {})))
             with mock.patch.object(build, "VIEWS_DIR", directory):
-                panel = build.table_panel("Agent reporting", "ai_agent_observability", "infinity",
-                    schema=ai.VIEW_SCHEMAS["ai_agent_observability"])
+                panel = build.table_panel(
+                    "Agent reporting",
+                    "ai_agent_observability",
+                    "infinity",
+                    schema=ai.VIEW_SCHEMAS["ai_agent_observability"],
+                )
         rendered = json.dumps(panel)
         self.assertIn("Maximum generation items/s (30d)", rendered)
         self.assertIn("backend", rendered)
         self.assertIn("ai_agent_observability.json", rendered)
 
     def test_exact_volume_gap_is_explicit_and_empty_org_not_zero(self):
-        _, views = ai.build([stack("a")], coverage(), {"a": record("a", users=7)},
-            capability_adoption={"footprint": {"assistant_org_users": {
-                "available": False, "reason": "empty_response"}}}, now=NOW)
+        _, views = ai.build(
+            [stack("a")],
+            coverage(),
+            {"a": record("a", users=7)},
+            capability_adoption={
+                "footprint": {
+                    "assistant_org_users": {"available": False, "reason": "empty_response"}
+                }
+            },
+            now=NOW,
+        )
         summary = {r[" Metric"]: r["Value"] for r in views["ai_summary"]}
-        self.assertIn("empty_response", summary[
-            "Assistant org users (deduplicated; billing-period source)"])
+        self.assertIn(
+            "empty_response", summary["Assistant org users (deduplicated; billing-period source)"]
+        )
         gap = summary["Agent Observability exact generation volume"]
         self.assertIn("doc0006 gap", gap)
         self.assertIn("verified cumulative generation counter", gap)
         self.assertIn("do not integrate rates", gap)
 
     def test_zero_sample_is_measured_no_positive_not_absence(self):
-        _, views = ai.build([{**stack("a"), "id": 101}], coverage(),
-            capability_adoption={"footprint": {"agent_observability": {
-                "available": True, "values": {"101": 0}}}}, now=NOW)
+        _, views = ai.build(
+            [{**stack("a"), "id": 101}],
+            coverage(),
+            capability_adoption={
+                "footprint": {"agent_observability": {"available": True, "values": {"101": 0}}}
+            },
+            now=NOW,
+        )
         self.assertFalse(views["ai_agent_observability"][0]["Positive rate reported (30d)"])
         self.assertEqual(views["ai_agent_observability"][0]["Maximum generation items/s (30d)"], 0)
 
@@ -474,26 +656,35 @@ class GapStateTest(unittest.TestCase):
         self.assertIsNone(gapstate.oldest_age_seconds({}, NOW))
 
     def test_oldest_wins(self):
-        state = {"a": (NOW - dt.timedelta(hours=1)).isoformat(),
-                 "b": (NOW - dt.timedelta(days=5)).isoformat()}
+        state = {
+            "a": (NOW - dt.timedelta(hours=1)).isoformat(),
+            "b": (NOW - dt.timedelta(days=5)).isoformat(),
+        }
         self.assertEqual(gapstate.oldest_age_seconds(state, NOW), 5 * 86400.0)
 
     def test_an_unparseable_stamp_is_skipped_not_treated_as_epoch_zero(self):
         self.assertIsNone(gapstate.oldest_age_seconds({"a": "not a date"}, NOW))
-        self.assertEqual(gapstate.oldest_age_seconds(
-            {"a": "nope", "b": (NOW - dt.timedelta(days=2)).isoformat()}, NOW), 2 * 86400.0)
+        self.assertEqual(
+            gapstate.oldest_age_seconds(
+                {"a": "nope", "b": (NOW - dt.timedelta(days=2)).isoformat()}, NOW
+            ),
+            2 * 86400.0,
+        )
 
     def test_a_naive_stamp_is_read_as_utc(self):
-        self.assertEqual(
-            gapstate.oldest_age_seconds({"a": "2026-08-19T12:00:00"}, NOW), 86400.0)
+        self.assertEqual(gapstate.oldest_age_seconds({"a": "2026-08-19T12:00:00"}, NOW), 86400.0)
 
     def test_a_dry_run_computes_the_state_and_writes_nothing(self):
         from tests import aws_stub
         from collector import awsio
+
         client = aws_stub.StubClient()
-        with mock.patch.object(awsio, "_CLIENTS", {}), \
-                mock.patch.object(awsio, "_make_client",
-                                  lambda service, region, *, single_attempt: client):
+        with (
+            mock.patch.object(awsio, "_CLIENTS", {}),
+            mock.patch.object(
+                awsio, "_make_client", lambda service, region, *, single_attempt: client
+            ),
+        ):
             state = gapstate.update(["a"], bucket="b", now=NOW, dry_run=True)
         self.assertEqual(list(state), ["a"])
         self.assertEqual([c["operation"] for c in client.calls], ["GetObject"])

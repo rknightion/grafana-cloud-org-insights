@@ -29,20 +29,37 @@ def _load():
 class UnknownAdaptiveRulesTest(unittest.TestCase):
     def test_public_summary_explains_withheld_estate_rules_and_keeps_measured_subtotal(self):
         from collector.pillars import compose
+
         stacks = [{"slug": slug} for slug in ("measured", "unknown")]
-        payload = {"measured": {"adaptive_metrics": {
-            "available": True, "segment_coverage_state": "unsegmented", "rules_applied": 7,
-            "recommendations_pending": 0, "adopted": True,
-        }}, "unknown": {"adaptive_metrics": {
-            "available": True, "segment_coverage_state": "segmented", "rules_applied": 100,
-        }}}
-        metrics, views, _ = compose.build_all(stacks, Coverage(tier="t3", total=2), dataplane=payload)
+        payload = {
+            "measured": {
+                "adaptive_metrics": {
+                    "available": True,
+                    "segment_coverage_state": "unsegmented",
+                    "rules_applied": 7,
+                    "recommendations_pending": 0,
+                    "adopted": True,
+                }
+            },
+            "unknown": {
+                "adaptive_metrics": {
+                    "available": True,
+                    "segment_coverage_state": "segmented",
+                    "rules_applied": 100,
+                }
+            },
+        }
+        metrics, views, _ = compose.build_all(
+            stacks, Coverage(tier="t3", total=2), dataplane=payload
+        )
         summary = {row[" Metric"]: row["Value"] for row in views["cost_summary"]}
         self.assertEqual(summary["Adaptive rules applied (measured on 1 of 2 stacks)"], 7)
         self.assertNotIn("Adaptive rules applied", summary)
         self.assertIn("withheld", summary["Adaptive rules total qualification"])
         self.assertIn("measured subset", summary["Adaptive rules total qualification"])
-        self.assertNotIn("gcinsight_cost_adaptive_rules_applied_total", {name for name, _, _ in metrics})
+        self.assertNotIn(
+            "gcinsight_cost_adaptive_rules_applied_total", {name for name, _, _ in metrics}
+        )
 
     def test_empty_partial_coverage_survives_compose_to_s3(self):
         """An empty measured subset must not erase unknown live stacks or imply a zero gauge."""
@@ -50,15 +67,26 @@ class UnknownAdaptiveRulesTest(unittest.TestCase):
         from collector.emit import s3
         from collector.pillars import compose, findings
 
-        stacks = [{"slug": slug, "hmInstancePromUrl": "https://prom.example"}
-                  for slug in ("unknown", "first", "second")]
+        stacks = [
+            {"slug": slug, "hmInstancePromUrl": "https://prom.example"}
+            for slug in ("unknown", "first", "second")
+        ]
         coverage = Coverage(tier="t3", total=3)
         for stack in stacks:
             coverage.record_ok(stack["slug"])
-        payload = {slug: {"adaptive_metrics": {
-            "available": True, "segment_coverage_state": "unsegmented", "rules_available": True, "rules_applied": 2,
-            "adopted": True, "recommendations_pending": 1,
-        }} for slug in ("first", "second")}
+        payload = {
+            slug: {
+                "adaptive_metrics": {
+                    "available": True,
+                    "segment_coverage_state": "unsegmented",
+                    "rules_available": True,
+                    "rules_applied": 2,
+                    "adopted": True,
+                    "recommendations_pending": 1,
+                }
+            }
+            for slug in ("first", "second")
+        }
         metrics, views, view_coverage = compose.build_all(stacks, coverage, dataplane=payload)
         published = {}
 
@@ -68,18 +96,25 @@ class UnknownAdaptiveRulesTest(unittest.TestCase):
 
         with mock.patch.object(s3, "_put", side_effect=capture):
             s3.write_views(views, {"tier": "t3"}, bucket="offline", view_coverage=view_coverage)
-        self.assertIn("views/cost_adaptive_headroom.json", published,
-                      "empty partial 2/3 measured headroom envelope must be published")
+        self.assertIn(
+            "views/cost_adaptive_headroom.json",
+            published,
+            "empty partial 2/3 measured headroom envelope must be published",
+        )
         envelope = published["views/cost_adaptive_headroom.json"]
         self.assertEqual(envelope["rows"], [])
-        self.assertEqual(envelope["meta"]["rules_coverage"],
-                         {"measured": 2, "in_scope": 3, "complete": False})
+        self.assertEqual(
+            envelope["meta"]["rules_coverage"], {"measured": 2, "in_scope": 3, "complete": False}
+        )
         _, totals = findings.derive(views, view_coverage)
         self.assertNotIn("adaptive_headroom", totals)
-        self.assertNotIn("gcinsight_cost_adaptive_rules_applied_total",
-                         {name for name, _, _ in metrics})
-        self.assertEqual(published["views/estate.json"],
-                         s3.view_payload(views["estate"], s3.view_stamp({"tier": "t3"})))
+        self.assertNotIn(
+            "gcinsight_cost_adaptive_rules_applied_total", {name for name, _, _ in metrics}
+        )
+        self.assertEqual(
+            published["views/estate.json"],
+            s3.view_payload(views["estate"], s3.view_stamp({"tier": "t3"})),
+        )
         # Paused and departed payload members cannot inflate the live denominator or numerator.
         paused = {"slug": "paused", "status": "paused"}
         payload["paused"] = payload["first"]
@@ -91,28 +126,42 @@ class UnknownAdaptiveRulesTest(unittest.TestCase):
         metrics, views, view_coverage = compose.build_all(stacks, coverage, dataplane=payload)
         with mock.patch.object(s3, "_put", side_effect=capture):
             s3.write_views(views, {"tier": "t3"}, bucket="offline", view_coverage=view_coverage)
-        self.assertEqual(published["views/cost_adaptive_headroom.json"]["meta"]["rules_coverage"],
-                         {"measured": 3, "in_scope": 3, "complete": True})
+        self.assertEqual(
+            published["views/cost_adaptive_headroom.json"]["meta"]["rules_coverage"],
+            {"measured": 3, "in_scope": 3, "complete": True},
+        )
         self.assertEqual(published["views/cost_adaptive_headroom.json"]["rows"], [])
         _, totals = findings.derive(views, view_coverage)
-        self.assertIn(("gcinsight_findings", {"kind": "adaptive_headroom"}, 0.0),
-                      findings.metrics(totals))
-        self.assertNotIn("adaptive_headroom", findings.derive(views)[1],
-                         "missing coverage cannot prove complete, even for empty rows")
+        self.assertIn(
+            ("gcinsight_findings", {"kind": "adaptive_headroom"}, 0.0), findings.metrics(totals)
+        )
+        self.assertNotIn(
+            "adaptive_headroom",
+            findings.derive(views)[1],
+            "missing coverage cannot prove complete, even for empty rows",
+        )
         summary = {r[" Metric"]: r["Value"] for r in views["cost_summary"]}
         self.assertEqual(summary["Adaptive rules applied"], 6)
         # No live measured rules means no total, not a zero population.
         metrics, views, view_coverage = compose.build_all(
-            stacks, coverage, dataplane={"departed": payload["first"]})
+            stacks, coverage, dataplane={"departed": payload["first"]}
+        )
         self.assertNotIn("cost_adaptive_headroom", views)
-        self.assertEqual(view_coverage["cost_summary"],
-                         {"measured": 0, "in_scope": 3, "complete": False})
+        self.assertEqual(
+            view_coverage["cost_summary"], {"measured": 0, "in_scope": 3, "complete": False}
+        )
         for row in views["cost_summary"]:
-            if row[" Metric"].startswith(("Adaptive rules applied", "Active series on those stacks",
-                                          "Stacks with recommendations and zero rules applied")):
+            if row[" Metric"].startswith(
+                (
+                    "Adaptive rules applied",
+                    "Active series on those stacks",
+                    "Stacks with recommendations and zero rules applied",
+                )
+            ):
                 self.assertIsNone(row["Value"])
-        self.assertNotIn("gcinsight_cost_adaptive_rules_applied_total",
-                         {name for name, _, _ in metrics})
+        self.assertNotIn(
+            "gcinsight_cost_adaptive_rules_applied_total", {name for name, _, _ in metrics}
+        )
 
     def test_partial_publication_reaches_assembled_cost_dashboard(self):
         """The shipped table consumer must display a qualified subtotal, not an estate headline."""
@@ -125,16 +174,29 @@ class UnknownAdaptiveRulesTest(unittest.TestCase):
         from collector.emit import s3
         from collector.pillars import compose, findings
 
-        stacks = [{"slug": slug, "hmInstancePromUrl": "https://prom.example",
-                   "hmInstancePromCurrentActiveSeries": 10000}
-                  for slug in ("unknown", "empty", "adopted")]
+        stacks = [
+            {
+                "slug": slug,
+                "hmInstancePromUrl": "https://prom.example",
+                "hmInstancePromCurrentActiveSeries": 10000,
+            }
+            for slug in ("unknown", "empty", "adopted")
+        ]
         coverage = Coverage(tier="t3", total=3)
         for stack in stacks:
             coverage.record_ok(stack["slug"])
-        payload = {slug: {"adaptive_metrics": {
-            "available": True, "segment_coverage_state": "unsegmented", "rules_applied": applied, "adopted": bool(applied),
-            "recommendations_pending": 2,
-        }} for slug, applied in (("empty", 0), ("adopted", 2))}
+        payload = {
+            slug: {
+                "adaptive_metrics": {
+                    "available": True,
+                    "segment_coverage_state": "unsegmented",
+                    "rules_applied": applied,
+                    "adopted": bool(applied),
+                    "recommendations_pending": 2,
+                }
+            }
+            for slug, applied in (("empty", 0), ("adopted", 2))
+        }
         _, views, view_coverage = compose.build_all(stacks, coverage, dataplane=payload)
         with tempfile.TemporaryDirectory() as tmp:
             local = pathlib.Path(tmp)
@@ -147,22 +209,28 @@ class UnknownAdaptiveRulesTest(unittest.TestCase):
 
             with mock.patch.object(s3, "_put", side_effect=capture):
                 s3.write_views(views, {"tier": "t3"}, bucket="offline", view_coverage=view_coverage)
-            with (mock.patch.object(build, "VIEWS_DIR", tmp),
-                  mock.patch.object(build, "BUCKET", "offline")):
+            with (
+                mock.patch.object(build, "VIEWS_DIR", tmp),
+                mock.patch.object(build, "BUCKET", "offline"),
+            ):
                 _, document = dashboards.assemble("cost", "infinity-offline")
             elements = document["spec"]["elements"]
             headroom = elements["headroom"]["spec"]
             self.assertIn("measured", headroom["title"].lower())
             self.assertIn("not the estate total", headroom["description"].lower())
-            query = elements["summary"]["spec"]["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]
+            query = elements["summary"]["spec"]["data"]["spec"]["queries"][0]["spec"]["query"][
+                "spec"
+            ]
             self.assertEqual(query["root_selector"], "rows")
             self.assertIn(" Metric", [c["selector"] for c in query["columns"]])
             published = json.loads((local / query["url"].rsplit("/", 1)[-1]).read_text())
             displayed = {r[" Metric"]: r["Value"] for r in published["rows"]}
             self.assertEqual(displayed["Adaptive rules applied (measured on 2 of 3 stacks)"], 2)
             self.assertNotIn("Adaptive rules applied", displayed)
-            self.assertEqual(published["meta"]["rules_coverage"],
-                             {"measured": 2, "in_scope": 3, "complete": False})
+            self.assertEqual(
+                published["meta"]["rules_coverage"],
+                {"measured": 2, "in_scope": 3, "complete": False},
+            )
             _, totals = findings.derive(views, view_coverage)
             self.assertNotIn("adaptive_headroom", totals)
 
@@ -174,30 +242,50 @@ class UnknownAdaptiveRulesTest(unittest.TestCase):
         from tests.test_scan import FakeClient, cfg_for
         from collector.emit import hydrate
 
-        stacks = [{"slug": slug, "status": "active", "hmInstancePromUrl": "https://prom.example"}
-                  for slug in ("unknown", "first", "second")]
-        payload = {slug: {"adaptive_metrics": {
-            "available": True, "segment_coverage_state": "unsegmented", "rules_applied": 2, "adopted": True,
-            "recommendations_pending": 1, "series_counts_complete": True,
-            "remediable_series": 10,
-        }} for slug in ("first", "second")}
-        old_totals = [
-            "gcinsight_cost_adaptive_rules_applied_total", "gcinsight_cost_stacks_without_adaptive",
-            "gcinsight_value_savings_identified_series", "gcinsight_value_savings_unused_series",
-            "gcinsight_value_savings_identified_currency", "gcinsight_value_savings_unused_currency",
+        stacks = [
+            {"slug": slug, "status": "active", "hmInstancePromUrl": "https://prom.example"}
+            for slug in ("unknown", "first", "second")
         ]
-        state = {"generated_at": dt.datetime.now(dt.timezone.utc).isoformat(), "tier": "t3",
-                 "metrics": [[name, {}, 100.0] for name in old_totals] + [
-                     ["gcinsight_maturity_score", {"stack": "first", "version": "1"}, 49.0],
-                 ]}
+        payload = {
+            slug: {
+                "adaptive_metrics": {
+                    "available": True,
+                    "segment_coverage_state": "unsegmented",
+                    "rules_applied": 2,
+                    "adopted": True,
+                    "recommendations_pending": 1,
+                    "series_counts_complete": True,
+                    "remediable_series": 10,
+                }
+            }
+            for slug in ("first", "second")
+        }
+        old_totals = [
+            "gcinsight_cost_adaptive_rules_applied_total",
+            "gcinsight_cost_stacks_without_adaptive",
+            "gcinsight_value_savings_identified_series",
+            "gcinsight_value_savings_unused_series",
+            "gcinsight_value_savings_identified_currency",
+            "gcinsight_value_savings_unused_currency",
+        ]
+        state = {
+            "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "tier": "t3",
+            "metrics": [[name, {}, 100.0] for name in old_totals]
+            + [
+                ["gcinsight_maturity_score", {"stack": "first", "version": "1"}, 49.0],
+            ],
+        }
         with (
             mock.patch.object(scan.gcom, "fetch_inventory", return_value=stacks),
             mock.patch.object(scan.gcom, "fetch_access_policies", return_value=[]),
-            mock.patch.object(scan.gcom, "fetch_org_members",
-                              return_value={"state": "ok", "members": []}),
+            mock.patch.object(
+                scan.gcom, "fetch_org_members", return_value={"state": "ok", "members": []}
+            ),
             mock.patch.object(scan, "gather_fleet", return_value=({}, [])),
-            mock.patch.object(scan.hydrate, "hydrate", return_value=(
-                {"dataplane": payload}, hydrate.Provenance())),
+            mock.patch.object(
+                scan.hydrate, "hydrate", return_value=({"dataplane": payload}, hydrate.Provenance())
+            ),
             mock.patch.object(scan, "assistant_gaps", return_value={}),
             mock.patch.object(scan, "load_ratecard", return_value=None),
             mock.patch.object(scan.carry, "load_state", return_value=state),
@@ -205,107 +293,161 @@ class UnknownAdaptiveRulesTest(unittest.TestCase):
             result = scan.run_t1(FakeClient(), cfg_for("t1"))
         metrics = result["_emit"]["metrics"]
         names = {name for name, _, _ in metrics}
-        self.assertTrue(set(old_totals).isdisjoint(names),
-                        "partial coverage must withhold carried Adaptive estate totals too")
-        self.assertIn(("gcinsight_maturity_score", {"stack": "first", "version": "1"}, 49.0), metrics)
-        self.assertEqual(result["_emit"]["view_coverage"]["cost_summary"],
-                         {"measured": 2, "in_scope": 3, "complete": False})
+        self.assertTrue(
+            set(old_totals).isdisjoint(names),
+            "partial coverage must withhold carried Adaptive estate totals too",
+        )
+        self.assertIn(
+            ("gcinsight_maturity_score", {"stack": "first", "version": "1"}, 49.0), metrics
+        )
+        self.assertEqual(
+            result["_emit"]["view_coverage"]["cost_summary"],
+            {"measured": 2, "in_scope": 3, "complete": False},
+        )
 
     def test_mixed_estate_excludes_unknown_rules_from_sums_and_adoption(self):
         from collector.pillars.compose import build_all
         from collector.pillars import findings
 
         stacks = [
-            {"slug": slug, "hmInstancePromUrl": "https://prom.example",
-             "hmInstancePromCurrentActiveSeries": 10000, "currentActiveUsers": 10,
-             "billingActiveUsers": 10, "dashboardCnt": 20, "alertCnt": 10}
+            {
+                "slug": slug,
+                "hmInstancePromUrl": "https://prom.example",
+                "hmInstancePromCurrentActiveSeries": 10000,
+                "currentActiveUsers": 10,
+                "billingActiveUsers": 10,
+                "dashboardCnt": 20,
+                "alertCnt": 10,
+            }
             for slug in ("unknown", "empty", "adopted")
         ]
         coverage = Coverage(tier="t3", total=3)
         for stack in stacks:
             coverage.record_ok(stack["slug"])
         payload = {
-            slug: {"adaptive_metrics": {
-                "available": True, "segment_coverage_state": "unsegmented", "rules_available": applied is not None,
-                "rules_applied": applied, "adopted": bool(applied) if applied is not None else None,
-                "recommendations_pending": 2,
-            }}
+            slug: {
+                "adaptive_metrics": {
+                    "available": True,
+                    "segment_coverage_state": "unsegmented",
+                    "rules_available": applied is not None,
+                    "rules_applied": applied,
+                    "adopted": bool(applied) if applied is not None else None,
+                    "recommendations_pending": 2,
+                }
+            }
             for slug, applied in (("unknown", None), ("empty", 0), ("adopted", 2))
         }
         metrics, views, view_coverage = build_all(stacks, coverage, dataplane=payload)
         by = {(name, tuple(sorted(labels.items()))): value for name, labels, value in metrics}
-        for name in ("gcinsight_cost_adaptive_rules_applied_total", "gcinsight_cost_stacks_without_adaptive"):
+        for name in (
+            "gcinsight_cost_adaptive_rules_applied_total",
+            "gcinsight_cost_stacks_without_adaptive",
+        ):
             with self.subTest(estate_metric=name):
                 self.assertNotIn((name, ()), by)
-        self.assertNotIn(("gcinsight_adaptive_recommendations",
-                          (("stack", "unknown"), ("status", "applied"))), by)
+        self.assertNotIn(
+            ("gcinsight_adaptive_recommendations", (("stack", "unknown"), ("status", "applied"))),
+            by,
+        )
         # The partial view is published, but cannot become an unqualified estate finding gauge.
         self.assertEqual([r[" Stack"] for r in views["cost_adaptive_headroom"]], ["empty"])
-        self.assertEqual(view_coverage["cost_adaptive_headroom"],
-                         {"measured": 2, "in_scope": 3, "complete": False})
+        self.assertEqual(
+            view_coverage["cost_adaptive_headroom"],
+            {"measured": 2, "in_scope": 3, "complete": False},
+        )
         _, totals = findings.derive(views, view_coverage)
         self.assertNotIn("adaptive_headroom", totals)
-        self.assertNotIn(("gcinsight_findings", {"kind": "adaptive_headroom"}, 1.0),
-                         findings.metrics(totals))
+        self.assertNotIn(
+            ("gcinsight_findings", {"kind": "adaptive_headroom"}, 1.0), findings.metrics(totals)
+        )
         summary = {r[" Metric"]: r["Value"] for r in views["cost_summary"]}
         self.assertEqual(summary["Stacks measured for Adaptive"], "2 of 3 scannable (3 total)")
-        for key, expected in (("Adaptive rules applied", 2),
-                              ("Stacks with recommendations and zero rules applied", 1),
-                              ("Active series on those stacks", 10000),
-                              ("Their share of org series %", 33.3)):
+        for key, expected in (
+            ("Adaptive rules applied", 2),
+            ("Stacks with recommendations and zero rules applied", 1),
+            ("Active series on those stacks", 10000),
+            ("Their share of org series %", 33.3),
+        ):
             with self.subTest(summary=key):
                 self.assertNotIn(key, summary, "no unqualified partial estate total")
                 self.assertEqual(summary[f"{key} (measured on 2 of 3 stacks)"], expected)
         self.assertEqual(summary["Adaptive recommendations pending (measured stacks)"], 6)
-        benchmark = next(r for r in views["value_benchmarks"]
-                         if r[" Dimension"] == "adaptive_adoption")
+        benchmark = next(
+            r for r in views["value_benchmarks"] if r[" Dimension"] == "adaptive_adoption"
+        )
         self.assertEqual(benchmark["Stacks with data"], 2)
         self.assertEqual(benchmark["Median"], 50)
-        dimension = next(r for r in views["maturity_dimensions"]
-                         if r[" Stack"] == "unknown" and r["Dimension"] == "adaptive_adoption")
+        dimension = next(
+            r
+            for r in views["maturity_dimensions"]
+            if r[" Stack"] == "unknown" and r["Dimension"] == "adaptive_adoption"
+        )
         self.assertIsNone(dimension["Score"])
         self.assertFalse(dimension["Applicable"])
         savings = {r[" Metric"]: r["Value"] for r in views["value_savings"]}
         with self.subTest(consumer="value"):
             self.assertNotIn("Stacks with pending recommendations and zero rules applied", savings)
-            self.assertEqual(savings["Stacks with pending recommendations and zero rules applied "
-                                     "(measured on 2 of 3 stacks)"], 1)
+            self.assertEqual(
+                savings[
+                    "Stacks with pending recommendations and zero rules applied "
+                    "(measured on 2 of 3 stacks)"
+                ],
+                1,
+            )
 
         from collector.emit.diff import summarise
+
         with self.subTest(consumer="diff"):
-            self.assertNotIn("adaptive_applied",
-                             summarise({"data": {"stacks": stacks, "dataplane": payload}}))
+            self.assertNotIn(
+                "adaptive_applied", summarise({"data": {"stacks": stacks, "dataplane": payload}})
+            )
         # Missing live members cannot be replaced by an equally sized payload containing departed stacks.
         payload.pop("unknown")
         payload["departed"] = payload["adopted"]
         metrics, views, view_coverage = build_all(stacks, coverage, dataplane=payload)
         self.assertNotIn("gcinsight_cost_adaptive_rules_applied_total", {n for n, _, _ in metrics})
         self.assertNotIn("gcinsight_cost_stacks_without_adaptive", {n for n, _, _ in metrics})
-        self.assertEqual(next(r["Value"] for r in views["value_savings"]
-                              if r[" Metric"] == "Stacks with pending recommendations and zero rules applied "
-                              "(measured on 2 of 3 stacks)"), 1)
-        self.assertNotIn("adaptive_applied",
-                         summarise({"data": {"stacks": stacks, "dataplane": payload}}))
+        self.assertEqual(
+            next(
+                r["Value"]
+                for r in views["value_savings"]
+                if r[" Metric"] == "Stacks with pending recommendations and zero rules applied "
+                "(measured on 2 of 3 stacks)"
+            ),
+            1,
+        )
+        self.assertNotIn(
+            "adaptive_applied", summarise({"data": {"stacks": stacks, "dataplane": payload}})
+        )
         # A recovered, measured-empty live member restores honest estate totals, including zeros.
         payload["unknown"] = payload["empty"]
         metrics, views, view_coverage = build_all(stacks, coverage, dataplane=payload)
         by = {(n, tuple(sorted(labels.items()))): v for n, labels, v in metrics}
         self.assertEqual(by[("gcinsight_cost_adaptive_rules_applied_total", ())], 2)
         self.assertEqual(by[("gcinsight_cost_stacks_without_adaptive", ())], 2)
-        self.assertEqual(summarise({"data": {"stacks": stacks, "dataplane": payload}})
-                         ["adaptive_applied"], 2)
-        self.assertEqual([r[" Stack"] for r in views["cost_adaptive_headroom"]],
-                         ["unknown", "empty"])
+        self.assertEqual(
+            summarise({"data": {"stacks": stacks, "dataplane": payload}})["adaptive_applied"], 2
+        )
+        self.assertEqual(
+            [r[" Stack"] for r in views["cost_adaptive_headroom"]], ["unknown", "empty"]
+        )
         _, totals = findings.derive(views, view_coverage)
         self.assertEqual(totals["adaptive_headroom"], 2)
-        self.assertIn(("gcinsight_findings", {"kind": "adaptive_headroom"}, 2.0),
-                      findings.metrics(totals))
+        self.assertIn(
+            ("gcinsight_findings", {"kind": "adaptive_headroom"}, 2.0), findings.metrics(totals)
+        )
         # Known adopted plus unknown must not manufacture a zero finding gauge either.
         payload["empty"] = payload["adopted"]
-        payload["unknown"] = {"adaptive_metrics": {
-            "available": True, "segment_coverage_state": "unsegmented", "rules_available": False, "rules_applied": None,
-            "adopted": None, "recommendations_pending": 2,
-        }}
+        payload["unknown"] = {
+            "adaptive_metrics": {
+                "available": True,
+                "segment_coverage_state": "unsegmented",
+                "rules_available": False,
+                "rules_applied": None,
+                "adopted": None,
+                "recommendations_pending": 2,
+            }
+        }
         _, views, view_coverage = build_all(stacks, coverage, dataplane=payload)
         self.assertEqual(views["cost_adaptive_headroom"], [])
         _, totals = findings.derive(views, view_coverage)
@@ -316,8 +458,9 @@ class UnknownAdaptiveRulesTest(unittest.TestCase):
         self.assertEqual(views["cost_adaptive_headroom"], [])
         _, totals = findings.derive(views, view_coverage)
         self.assertEqual(totals["adaptive_headroom"], 0)
-        self.assertIn(("gcinsight_findings", {"kind": "adaptive_headroom"}, 0.0),
-                      findings.metrics(totals))
+        self.assertIn(
+            ("gcinsight_findings", {"kind": "adaptive_headroom"}, 0.0), findings.metrics(totals)
+        )
 
 
 class UnknownAdaptivePendingTest(unittest.TestCase):
@@ -327,19 +470,30 @@ class UnknownAdaptivePendingTest(unittest.TestCase):
         stacks = [{"slug": "example", "hmInstancePromUrl": "https://prom.example"}]
         coverage = Coverage(tier="t3", total=1)
         coverage.record_ok("example")
-        payload = {"example": {"adaptive_metrics": {
-            "available": True, "segment_coverage_state": "unsegmented",
-            "rules_applied": 0, "adopted": False, "recommendations_pending": None,
-            "series_counts_complete": False,
-        }}}
+        payload = {
+            "example": {
+                "adaptive_metrics": {
+                    "available": True,
+                    "segment_coverage_state": "unsegmented",
+                    "rules_applied": 0,
+                    "adopted": False,
+                    "recommendations_pending": None,
+                    "series_counts_complete": False,
+                }
+            }
+        }
         metrics, views, view_coverage = compose.build_all(stacks, coverage, dataplane=payload)
         self.assertNotIn("gcinsight_cost_stacks_without_adaptive", {name for name, _, _ in metrics})
-        self.assertIn(("gcinsight_cost_adaptive_rules_applied_total", {}, 0.0), metrics,
-                      "readable rules remain independently measured")
+        self.assertIn(
+            ("gcinsight_cost_adaptive_rules_applied_total", {}, 0.0),
+            metrics,
+            "readable rules remain independently measured",
+        )
         self.assertNotIn("cost_adaptive_headroom", views)
         self.assertNotIn("adaptive_headroom", findings.derive(views, view_coverage)[1])
-        self.assertEqual(view_coverage["cost_summary"],
-                         {"measured": 1, "in_scope": 1, "complete": True})
+        self.assertEqual(
+            view_coverage["cost_summary"], {"measured": 1, "in_scope": 1, "complete": True}
+        )
         summary = {row[" Metric"]: row["Value"] for row in views["cost_summary"]}
         self.assertIsNone(summary["Stacks with recommendations and zero rules applied"])
         self.assertIsNone(summary["Active series on those stacks"])
@@ -351,13 +505,24 @@ class UnknownAdaptivePendingTest(unittest.TestCase):
         coverage = Coverage(tier="t3", total=3)
         for stack in stacks:
             coverage.record_ok(stack["slug"])
-        payload = {slug: {"adaptive_metrics": {
-            "available": True, "segment_coverage_state": "unsegmented",
-            "rules_applied": None, "adopted": None, "recommendations_pending": pending,
-        }} for slug, pending in (("unknown", None), ("empty", 0), ("known", 4))}
+        payload = {
+            slug: {
+                "adaptive_metrics": {
+                    "available": True,
+                    "segment_coverage_state": "unsegmented",
+                    "rules_applied": None,
+                    "adopted": None,
+                    "recommendations_pending": pending,
+                }
+            }
+            for slug, pending in (("unknown", None), ("empty", 0), ("known", 4))
+        }
         metrics, views = cost.build(stacks, coverage, payload)
-        pending = {labels["stack"]: value for name, labels, value in metrics
-                   if name == "gcinsight_adaptive_recommendations" and labels["status"] == "pending"}
+        pending = {
+            labels["stack"]: value
+            for name, labels, value in metrics
+            if name == "gcinsight_adaptive_recommendations" and labels["status"] == "pending"
+        }
         self.assertEqual(pending, {"empty": 0.0, "known": 4.0})
         rows = {row[" Stack"]: row for row in views["cost"]}
         self.assertIsNone(rows["unknown"]["Adaptive recs pending"])
@@ -396,12 +561,13 @@ class CostMathsTest(unittest.TestCase):
         self.assertNotEqual(got, round(series / current, 1))
 
     def test_adaptive_headline_matches_the_findings_register(self):
-        self.assertEqual(
-            self.by[("gcinsight_cost_adaptive_rules_applied_total", ())], 3635.0
-        )
+        self.assertEqual(self.by[("gcinsight_cost_adaptive_rules_applied_total", ())], 3635.0)
         self.assertEqual(self.by[("gcinsight_cost_stacks_without_adaptive", ())], 106.0)
-        pending = sum(v for (n, l), v in self.by.items()
-                      if n == "gcinsight_adaptive_recommendations" and ("status", "pending") in l)
+        pending = sum(
+            v
+            for (n, l), v in self.by.items()
+            if n == "gcinsight_adaptive_recommendations" and ("status", "pending") in l
+        )
         self.assertEqual(pending, 35064.0)
 
     def test_unadopted_stacks_hold_the_reported_share_of_org_series(self):
@@ -416,8 +582,10 @@ class CostMathsTest(unittest.TestCase):
     def test_headroom_is_sorted_by_remediable_volume_not_by_spend(self):
         rows = self.views["cost_adaptive_headroom"]
         self.assertEqual(rows[0][" Stack"], "stack084")
-        self.assertEqual([r["Active series"] for r in rows],
-                         sorted((r["Active series"] for r in rows), reverse=True))
+        self.assertEqual(
+            [r["Active series"] for r in rows],
+            sorted((r["Active series"] for r in rows), reverse=True),
+        )
         for r in rows:
             self.assertEqual(r["Rules applied"], 0, "an unadopted stack has applied nothing")
             self.assertGreater(r["Recs pending"], 0, "and has something to apply")
@@ -428,8 +596,16 @@ class CostMathsTest(unittest.TestCase):
         if rows:
             self.assertEqual(
                 list(rows[0]),
-                [" Stack", "Metric", "Current series", "Recommended series", "Removable series",
-                 "Dependencies", "Auto apply", "Auto apply raw"],
+                [
+                    " Stack",
+                    "Metric",
+                    "Current series",
+                    "Recommended series",
+                    "Removable series",
+                    "Dependencies",
+                    "Auto apply",
+                    "Auto apply raw",
+                ],
             )
             self.assertEqual(
                 [row["Removable series"] for row in rows],
@@ -445,8 +621,10 @@ class CostMathsTest(unittest.TestCase):
     def test_current_and_billing_usage_are_reported_separately_never_merged(self):
         rows = {r[" Signal"]: r for r in self.views["cost_signal_usage"]}
         # Measured disagreement: the whole reason both columns exist.
-        self.assertNotEqual(rows["logs"]["Stacks above floor (current)"],
-                            rows["logs"]["Stacks above floor (billing)"])
+        self.assertNotEqual(
+            rows["logs"]["Stacks above floor (current)"],
+            rows["logs"]["Stacks above floor (billing)"],
+        )
         for r in rows.values():
             self.assertIn("Current usage", r)
             self.assertIn("Billing usage", r)
@@ -454,8 +632,7 @@ class CostMathsTest(unittest.TestCase):
     def test_signal_usage_thresholds_at_the_synthetic_floor_not_at_zero(self):
         """~178 stacks report exactly 2 series. '>0' would claim near-universal adoption."""
         self.assertEqual(cost.USAGE_FLOOR, 1000)
-        above_zero = len([s for s in self.stacks
-                          if (s.get("hmInstancePromCurrentUsage") or 0) > 0])
+        above_zero = len([s for s in self.stacks if (s.get("hmInstancePromCurrentUsage") or 0) > 0])
         rows = {r[" Signal"]: r for r in self.views["cost_signal_usage"]}
         self.assertLess(rows["metrics"]["Stacks above floor (current)"], above_zero)
 
@@ -477,8 +654,11 @@ class CostMathsTest(unittest.TestCase):
         allowed_values = slugs | {"pending", "applied"} | set(cost.SIGNAL_USAGE)
         for name, labels, _ in self.metrics:
             for key, value in labels.items():
-                self.assertIn(value, allowed_values,
-                              f"{name} label {key}={value!r} is not a slug or a declared enum")
+                self.assertIn(
+                    value,
+                    allowed_values,
+                    f"{name} label {key}={value!r} is not a slug or a declared enum",
+                )
         # The worst-label NAME is unbounded, so it exists only as a view column.
         self.assertIn("Worst label", self.views["cost_cardinality_outliers"][0])
         self.assertNotIn("label", {k for _, labels, _ in self.metrics for k in labels})
@@ -491,7 +671,9 @@ class CostBudgetConformanceTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         stacks, dataplane, coverage = _load()
         cls.metrics, _ = cost.build(stacks, coverage, dataplane)
-        cls.declared = {(s.name, tuple(sorted(s.labels))): s for s in CATALOGUE if s.store == "mimir"}
+        cls.declared = {
+            (s.name, tuple(sorted(s.labels))): s for s in CATALOGUE if s.store == "mimir"
+        }
 
     def test_every_emitted_metric_is_declared(self):
         for name, labels, _ in self.metrics:
@@ -503,8 +685,11 @@ class CostBudgetConformanceTest(unittest.TestCase):
             key = (name, tuple(sorted(labels)))
             actual[key] = actual.get(key, 0) + 1
         for key, count in actual.items():
-            self.assertLessEqual(count, self.declared[key].series,
-                                 f"{key[0]} emitted {count}, declared {self.declared[key].series}")
+            self.assertLessEqual(
+                count,
+                self.declared[key].series,
+                f"{key[0]} emitted {count}, declared {self.declared[key].series}",
+            )
 
 
 class AutoApplyViewTest(unittest.TestCase):
@@ -515,30 +700,45 @@ class AutoApplyViewTest(unittest.TestCase):
         metrics, views = cost.build(
             stacks,
             coverage,
-            {"example": {"adaptive_metrics": {
-                "available": True, "segment_coverage_state": "unsegmented",
-                "adopted": False,
-                "rules_applied": 0,
-                "recommendations_pending": 1,
-                "remediable_series": 9,
-                "remediable_series_unused": 9,
-                "sample_recommendations": [{
-                    "metric": "synthetic_metric",
-                    "current_series": 10,
-                    "recommended_series": 1,
-                    "remediable_series": 9,
-                    "used_in": 0,
-                }],
-                **adaptive_metrics,
-            }}},
+            {
+                "example": {
+                    "adaptive_metrics": {
+                        "available": True,
+                        "segment_coverage_state": "unsegmented",
+                        "adopted": False,
+                        "rules_applied": 0,
+                        "recommendations_pending": 1,
+                        "remediable_series": 9,
+                        "remediable_series_unused": 9,
+                        "sample_recommendations": [
+                            {
+                                "metric": "synthetic_metric",
+                                "current_series": 10,
+                                "recommended_series": 1,
+                                "remediable_series": 9,
+                                "used_in": 0,
+                            }
+                        ],
+                        **adaptive_metrics,
+                    }
+                }
+            },
         )
         return metrics, views["cost_adaptive_metric_recommendations"][0]
 
     def test_auto_apply_has_exactly_three_explicit_states(self):
         cases = (
-            ({"auto_apply_state": "enabled", "auto_apply": {
-                "enabled": True, "gate": {"policy": "synthetic"},
-            }}, "enabled", '{"enabled":true,"gate":{"policy":"synthetic"}}'),
+            (
+                {
+                    "auto_apply_state": "enabled",
+                    "auto_apply": {
+                        "enabled": True,
+                        "gate": {"policy": "synthetic"},
+                    },
+                },
+                "enabled",
+                '{"enabled":true,"gate":{"policy":"synthetic"}}',
+            ),
             ({"auto_apply_state": "absent"}, "absent", None),
             ({"auto_apply_state": "unreadable"}, "unreadable", None),
         )
@@ -549,12 +749,17 @@ class AutoApplyViewTest(unittest.TestCase):
                 self.assertEqual(row["Auto apply"], state)
                 self.assertEqual(row["Auto apply raw"], raw)
                 self.assertNotEqual(row["Auto apply"], "false")
-                metric_sets.append({
-                    (name, tuple(sorted(labels.items())), value)
-                    for name, labels, value in metrics
-                })
-        self.assertEqual(metric_sets[1:], metric_sets[:-1],
-                         "auto-apply state is view-only and must not add a metric")
+                metric_sets.append(
+                    {
+                        (name, tuple(sorted(labels.items())), value)
+                        for name, labels, value in metrics
+                    }
+                )
+        self.assertEqual(
+            metric_sets[1:],
+            metric_sets[:-1],
+            "auto-apply state is view-only and must not add a metric",
+        )
 
 
 class PillarInteractionTest(unittest.TestCase):

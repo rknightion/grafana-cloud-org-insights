@@ -1,4 +1,5 @@
 """Regression proofs for stable nullable columns and interpretable trend legends."""
+
 from copy import deepcopy
 from unittest import mock
 
@@ -7,8 +8,11 @@ from collector.dashboards import build
 
 def test_declared_numeric_column_survives_null_then_numeric_publications():
     schema = [(" Stack", "string"), ("Score", "number"), ("Added later", "number")]
-    for rows in ([{" Stack": "example", "Score": None}, {" Stack": "other"}],
-                 [{" Stack": "example", "Score": 72.5}], []):
+    for rows in (
+        [{" Stack": "example", "Score": None}, {" Stack": "other"}],
+        [{" Stack": "example", "Score": 72.5}],
+        [],
+    ):
         view = {"rows": rows}
         original = deepcopy(view)
         with mock.patch.object(build, "read_view", return_value=view):
@@ -24,8 +28,9 @@ def test_declared_numeric_column_survives_null_then_numeric_publications():
 
 def test_declared_numeric_schema_does_not_coerce_malformed_values():
     for value in ("unknown", "72.5", False):
-        columns = build.columns_for({"rows": [{"Score": None}, {"Score": 3}, {"Score": value}]},
-                                    [("Score", "number")])
+        columns = build.columns_for(
+            {"rows": [{"Score": None}, {"Score": 3}, {"Score": value}]}, [("Score", "number")]
+        )
         assert columns[0]["type"] == "string"
     assert build.columns_for({"rows": [{"Score": None}]})[0]["type"] == "string"
 

@@ -53,9 +53,7 @@ class GuardActionTest(unittest.TestCase):
         process.poll.return_value = None
         with (
             mock.patch.object(guarded_pytest.subprocess, "Popen", return_value=process),
-            mock.patch.object(
-                guarded_pytest, "_tree_rss_kib", return_value=(2048 * 1024) + 1
-            ),
+            mock.patch.object(guarded_pytest, "_tree_rss_kib", return_value=(2048 * 1024) + 1),
             mock.patch.object(guarded_pytest, "_stop") as stop,
             mock.patch.dict(
                 guarded_pytest.os.environ,
@@ -77,7 +75,10 @@ class GuardActionTest(unittest.TestCase):
 
         self.assertEqual(
             killpg.call_args_list,
-            [mock.call(123, guarded_pytest.signal.SIGTERM), mock.call(123, guarded_pytest.signal.SIGKILL)],
+            [
+                mock.call(123, guarded_pytest.signal.SIGTERM),
+                mock.call(123, guarded_pytest.signal.SIGKILL),
+            ],
         )
         process.wait.assert_called_once_with(timeout=guarded_pytest.GROUP_GRACE_SECONDS)
 

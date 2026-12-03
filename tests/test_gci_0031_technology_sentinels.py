@@ -54,9 +54,7 @@ class GCI0031TechnologySentinelTest(unittest.TestCase):
                 self.assertTrue(item["reason"])
 
     def test_synthetic_fixture_matches_only_the_accepted_sentinels(self):
-        result = technology_registry.classify(
-            self.fixture["metric_names"], self.registry
-        )
+        result = technology_registry.classify(self.fixture["metric_names"], self.registry)
 
         self.assertEqual(
             {row["key"] for row in result["technologies"]},

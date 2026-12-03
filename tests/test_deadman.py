@@ -37,10 +37,20 @@ class FakeWriter:
 
 def cfg_for(tier: str) -> config.Config:
     return config.Config(
-        cap="x", write_token="x", org_id="1", tier=tier, dry_run=True, limit=None, stack=None,
-        concurrency=1, deadline_seconds=900, write_stack="s",
-        mimir_url="https://m.invalid", mimir_tenant="1",
-        loki_url="https://l.invalid", loki_tenant="1",
+        cap="x",
+        write_token="x",
+        org_id="1",
+        tier=tier,
+        dry_run=True,
+        limit=None,
+        stack=None,
+        concurrency=1,
+        deadline_seconds=900,
+        write_stack="s",
+        mimir_url="https://m.invalid",
+        mimir_tenant="1",
+        loki_url="https://l.invalid",
+        loki_tenant="1",
     )
 
 
@@ -75,8 +85,13 @@ class TestEveryTierEmitsTheSwitch(unittest.TestCase):
     @staticmethod
     def _envelope(with_emit: bool) -> dict:
         env = {
-            "meta": {"tier": "t4", "generated_at": "2026-08-18T00:00:00+00:00", "coverage_ratio": 1.0,
-                     "stacks_failed": 0, "stacks_total": 0},
+            "meta": {
+                "tier": "t4",
+                "generated_at": "2026-08-18T00:00:00+00:00",
+                "coverage_ratio": 1.0,
+                "stacks_failed": 0,
+                "stacks_total": 0,
+            },
             "data": {"diff": {}},
         }
         if with_emit:
@@ -105,8 +120,8 @@ class TestEveryTierEmitsTheSwitch(unittest.TestCase):
         """A millisecond value or a zero would make `time() - stamp` nonsense in the alert expression."""
         metrics = self._run(self._envelope(with_emit=False))
         value = next(v for n, _, v in metrics if n == "gcinsight_scan_completed_timestamp_seconds")
-        self.assertGreater(value, 1_700_000_000)   # after 2023
-        self.assertLess(value, 4_000_000_000)      # before 2096
+        self.assertGreater(value, 1_700_000_000)  # after 2023
+        self.assertLess(value, 4_000_000_000)  # before 2096
 
 
 if __name__ == "__main__":

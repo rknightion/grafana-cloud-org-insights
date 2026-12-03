@@ -58,7 +58,7 @@ def aggregate():
             elif line.startswith("        run: "):
                 value = line.removeprefix("        run: ")
                 if value == "|":
-                    body = lines[index + 1:]
+                    body = lines[index + 1 :]
                     assert all(not item.strip() or item.startswith("          ") for item in body)
                     script = "\n".join(item[10:] for item in body)
                     index = len(lines)
@@ -119,7 +119,9 @@ def run_aggregate(results, event="pull_request", head_repo=REPO):
     leaves, steps = aggregate()
     context = {
         "${{ github.event_name }}": event,
-        "${{ github.event.pull_request.head.repo.full_name }}": head_repo if event == "pull_request" else "",
+        "${{ github.event.pull_request.head.repo.full_name }}": head_repo
+        if event == "pull_request"
+        else "",
         "${{ github.repository }}": REPO,
     }
     output = []
@@ -127,10 +129,15 @@ def run_aggregate(results, event="pull_request", head_repo=REPO):
         if not enabled(condition, results):
             continue
         env = {"PATH": os.defpath, "LC_ALL": "C"}
-        env.update({key: resolve(value, leaves, results, context) for key, value in expressions.items()})
+        env.update(
+            {key: resolve(value, leaves, results, context) for key, value in expressions.items()}
+        )
         completed = subprocess.run(
             ["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
-            env=env, capture_output=True, text=True, timeout=5,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=5,
         )
         output.append(completed.stdout + completed.stderr)
         if completed.returncode:
@@ -168,10 +175,22 @@ class BacklogFreezeStepTests(unittest.TestCase):
             gh = Path(tmp) / "gh"
             gh.write_text('#!/bin/sh\nprintf "%s" "$FAKE_GH_LISTING"\n')
             gh.chmod(0o755)
-            env = {"PATH": f"{tmp}:{os.defpath}", "LC_ALL": "C", "FAKE_GH_LISTING": listing,
-                   "GH_TOKEN": "x", "REPO": REPO, "PR_NUMBER": pr, "CHANGED_FILES": changed}
-            done = subprocess.run(["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
-                                  env=env, capture_output=True, text=True, timeout=5)
+            env = {
+                "PATH": f"{tmp}:{os.defpath}",
+                "LC_ALL": "C",
+                "FAKE_GH_LISTING": listing,
+                "GH_TOKEN": "x",
+                "REPO": REPO,
+                "PR_NUMBER": pr,
+                "CHANGED_FILES": changed,
+            }
+            done = subprocess.run(
+                ["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
         return done.returncode, done.stdout + done.stderr
 
     def test_step_is_gated_with_always_on_pull_request(self):
@@ -211,19 +230,27 @@ class CIAggregateTests(unittest.TestCase):
             with self.subTest(event=event):
                 code, output = run_aggregate(scenario(event), event=event)
                 self.assertEqual(code, 0, output)
-                code, output = run_aggregate(scenario(event, **dict.fromkeys(PR_ONLY, "success")), event=event)
+                code, output = run_aggregate(
+                    scenario(event, **dict.fromkeys(PR_ONLY, "success")), event=event
+                )
                 self.assertEqual(code, 0, output)
                 for leaf in REQUIRED:
                     for state in BAD:
                         if leaf in PR_ONLY and state == "skipped":
                             continue
                         with self.subTest(leaf=leaf, state=state):
-                            code, output = run_aggregate(with_state(scenario(event), leaf, state), event=event)
-                            self.assertNotEqual(code, 0, f"Accepted {event} {leaf}={state!r}: {output}")
+                            code, output = run_aggregate(
+                                with_state(scenario(event), leaf, state), event=event
+                            )
+                            self.assertNotEqual(
+                                code, 0, f"Accepted {event} {leaf}={state!r}: {output}"
+                            )
 
     def test_fork_pull_request_accepts_skipped_identifiers_only(self):
         fork = "someone/fork"
-        code, output = run_aggregate(scenario("pull_request", identifiers="skipped"), head_repo=fork)
+        code, output = run_aggregate(
+            scenario("pull_request", identifiers="skipped"), head_repo=fork
+        )
         self.assertEqual(code, 0, output)
         code, output = run_aggregate(scenario("pull_request"), head_repo=fork)
         self.assertEqual(code, 0, output)
@@ -232,7 +259,9 @@ class CIAggregateTests(unittest.TestCase):
                 if leaf == "identifiers" and state == "skipped":
                     continue
                 with self.subTest(leaf=leaf, state=state):
-                    code, output = run_aggregate(with_state(scenario("pull_request"), leaf, state), head_repo=fork)
+                    code, output = run_aggregate(
+                        with_state(scenario("pull_request"), leaf, state), head_repo=fork
+                    )
                     self.assertNotEqual(code, 0, f"Accepted fork {leaf}={state!r}: {output}")
 
     def test_deleted_fork_counts_as_a_fork(self):

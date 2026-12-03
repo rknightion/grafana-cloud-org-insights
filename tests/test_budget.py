@@ -73,10 +73,12 @@ class BudgetShapeTest(unittest.TestCase):
     def test_input_label_cardinality_tracks_the_hydration_catalogue(self):
         """Adding an input must not silently under-budget both provenance metrics."""
         from collector.emit import hydrate
+
         self.assertEqual(budget.INPUT, len(hydrate.INPUT_OWNER))
 
     def test_capability_gap_adds_only_four_estate_series_and_tracks_the_enum(self):
         from collector.pillars.coverage import ADOPTION_CAPABILITIES
+
         spec = next(s for s in CATALOGUE if s.name == "gcinsight_coverage_capability_gap")
         self.assertEqual(spec.labels, {"kind": 14})
         self.assertEqual(spec.series - 10, 4, "owner allowance is about five estate series")
@@ -86,23 +88,36 @@ class BudgetShapeTest(unittest.TestCase):
 
     def test_labelling_shape_is_fifteen_per_stack_plus_one_estate_version(self):
         from collector.pillars import labelling
+
         specs = [s for s in CATALOGUE if s.pillar == labelling.PILLAR and s.store == "mimir"]
         expected = {
-            "gcinsight_labelling_findings": {"stack": budget.STACK, "severity": len(labelling.SEVERITIES)},
+            "gcinsight_labelling_findings": {
+                "stack": budget.STACK,
+                "severity": len(labelling.SEVERITIES),
+            },
             "gcinsight_labelling_score": {"stack": budget.STACK, "signal": len(labelling.SIGNALS)},
-            "gcinsight_labelling_rules_evaluated": {"stack": budget.STACK, "signal": len(labelling.SIGNALS)},
-            "gcinsight_labelling_rules_passed": {"stack": budget.STACK, "signal": len(labelling.SIGNALS)},
+            "gcinsight_labelling_rules_evaluated": {
+                "stack": budget.STACK,
+                "signal": len(labelling.SIGNALS),
+            },
+            "gcinsight_labelling_rules_passed": {
+                "stack": budget.STACK,
+                "signal": len(labelling.SIGNALS),
+            },
             "gcinsight_labelling_catalogue_version": {},
         }
         self.assertEqual({s.name: s.labels for s in specs}, expected)
         self.assertEqual(sum(s.series for s in specs), 15 * budget.STACK + 1)
         for spec in specs:
             check_shape(spec)
-        self.assertEqual({s.name for s in CATALOGUE if s.pillar == labelling.PILLAR and s.store == "view"},
-                         set(labelling.VIEW_SCHEMAS))
+        self.assertEqual(
+            {s.name for s in CATALOGUE if s.pillar == labelling.PILLAR and s.store == "view"},
+            set(labelling.VIEW_SCHEMAS),
+        )
 
     def test_technology_cardinality_tracks_the_registry(self):
         from collector import technology_registry
+
         self.assertEqual(budget.TECHNOLOGY, len(technology_registry.REGISTRY.entries))
 
     def test_label_cardinality_metrics_use_only_the_bounded_kind_and_stack_dimensions(self):
@@ -127,12 +142,14 @@ class BudgetBackstopTest(unittest.TestCase):
 
         The protection that matters is `guard.ALLOWED_LABELS`, which is unchanged and still errors."""
         self.assertGreaterEqual(CEILING, 100_000)
-        self.assertLess(total(), CEILING,
-                        "the declared catalogue must still sit under the backstop")
+        self.assertLess(
+            total(), CEILING, "the declared catalogue must still sit under the backstop"
+        )
 
     def test_label_discipline_is_still_enforced_even_though_the_ceiling_is_high(self):
         """A high ceiling must not become an excuse for an unbounded label."""
         from collector.emit import guard
+
         self.assertNotIn("dashboard", guard.ALLOWED_LABELS)
         self.assertNotIn("metric", guard.ALLOWED_LABELS)
         self.assertNotIn("user", guard.ALLOWED_LABELS)
@@ -161,13 +178,18 @@ class CatalogueMatchesEmissionTest(unittest.TestCase):
         cls.metrics, _ = estate.build(
             stacks, coverage, now=dt.datetime(2026, 8, 17, tzinfo=dt.timezone.utc)
         )
-        cls.declared = {(s.name, tuple(sorted(s.labels))): s for s in CATALOGUE if s.store == "mimir"}
+        cls.declared = {
+            (s.name, tuple(sorted(s.labels))): s for s in CATALOGUE if s.store == "mimir"
+        }
 
     def test_every_emitted_metric_is_declared_in_the_budget(self):
         for name, labels, _ in self.metrics:
             key = (name, tuple(sorted(labels)))
-            self.assertIn(key, self.declared,
-                          f"{name}{sorted(labels)} is emitted but not declared in CATALOGUE")
+            self.assertIn(
+                key,
+                self.declared,
+                f"{name}{sorted(labels)} is emitted but not declared in CATALOGUE",
+            )
 
     def test_actual_series_never_exceed_the_declared_cardinality(self):
         actual: dict[tuple, int] = {}
@@ -176,8 +198,11 @@ class CatalogueMatchesEmissionTest(unittest.TestCase):
             actual[key] = actual.get(key, 0) + 1
         for key, count in actual.items():
             spec = self.declared[key]
-            self.assertLessEqual(count, spec.series,
-                                 f"{spec.name} emitted {count} series, budget declares {spec.series}")
+            self.assertLessEqual(
+                count,
+                spec.series,
+                f"{spec.name} emitted {count} series, budget declares {spec.series}",
+            )
 
     def test_pillar_a_plus_scan_health_is_a_small_share_of_the_whole_budget(self):
         """Phase 1's implemented half should be well inside the ceiling, leaving room for B-F."""
@@ -209,21 +234,29 @@ class EveryPillarsEmissionIsDeclaredTest(unittest.TestCase):
         for i in range(data["scanned"]):
             coverage.record_ok(f"s{i}")
         cls.metrics, cls.views, _ = compose.build_all(
-            stacks, coverage,
-            dataplane=data.get("dataplane"), stack_detail=data.get("stack_detail"),
-            access_policies=data.get("access_policies"), assistant=data.get("assistant"),
+            stacks,
+            coverage,
+            dataplane=data.get("dataplane"),
+            stack_detail=data.get("stack_detail"),
+            access_policies=data.get("access_policies"),
+            assistant=data.get("assistant"),
             dashboard_inventory=data.get("dashboard_inventory"),
             alert_routing=data.get("alert_routing"),
             signal_inventory=data.get("signal_inventory"),
             now=dt.datetime(2026, 8, 20, tzinfo=dt.timezone.utc),
         )
-        cls.declared = {(s.name, tuple(sorted(s.labels))): s for s in CATALOGUE if s.store == "mimir"}
+        cls.declared = {
+            (s.name, tuple(sorted(s.labels))): s for s in CATALOGUE if s.store == "mimir"
+        }
 
     def test_every_emitted_metric_of_every_pillar_is_declared(self):
         for name, labels, _ in self.metrics:
             key = (name, tuple(sorted(labels)))
-            self.assertIn(key, self.declared,
-                          f"{name}{sorted(labels)} is emitted but not declared in CATALOGUE")
+            self.assertIn(
+                key,
+                self.declared,
+                f"{name}{sorted(labels)} is emitted but not declared in CATALOGUE",
+            )
 
     def test_composed_samples_conform_without_defining_the_vocabulary(self):
         unresolved = budget.check_runtime_metrics(self.metrics, inventory=self.stacks)
@@ -276,8 +309,9 @@ class RenderTest(unittest.TestCase):
 def assert_runtime_reserves_absent(metrics):
     # Project the reserved dimension: adding another bounded label must not hide
     # an emitted reserved tier from the exact-combination contract.
-    emitted = {(name, (("tier", str(labels["tier"])),)) for name, labels, _ in metrics
-               if "tier" in labels}
+    emitted = {
+        (name, (("tier", str(labels["tier"])),)) for name, labels, _ in metrics if "tier" in labels
+    }
     violations = emitted & budget.RUNTIME_RESERVES.keys()
     if violations:
         raise AssertionError(f"reserved selector emitted: {sorted(violations)}")
@@ -296,20 +330,42 @@ class RuntimeReserveTest(unittest.TestCase):
         import scan
         from collector.emit import hydrate
         from tests.test_scan import cfg_for, LabelInventoryProcessEdgeTest
+
         with contextlib.ExitStack() as patches:
-            patches.enter_context(mock.patch("socket.create_connection", side_effect=AssertionError("network prohibited")))
-            patches.enter_context(mock.patch.object(socket.socket, "connect", side_effect=AssertionError("network prohibited")))
-            patches.enter_context(mock.patch.object(subprocess, "run", side_effect=AssertionError("AWS/process prohibited")))
+            patches.enter_context(
+                mock.patch(
+                    "socket.create_connection", side_effect=AssertionError("network prohibited")
+                )
+            )
+            patches.enter_context(
+                mock.patch.object(
+                    socket.socket, "connect", side_effect=AssertionError("network prohibited")
+                )
+            )
+            patches.enter_context(
+                mock.patch.object(
+                    subprocess, "run", side_effect=AssertionError("AWS/process prohibited")
+                )
+            )
             if tier == "t2":
                 result = LabelInventoryProcessEdgeTest().exercise(enabled=False)
                 self.assertEqual(result["code"], 0, result["stderr"])
                 self.assertTrue(result["scans"][0]["_emit"]["metrics"])
                 return result["metrics"]
-            fixture = json.loads((TESTDATA.parent / "tests/fixtures/compose_inputs.json").read_text())
+            fixture = json.loads(
+                (TESTDATA.parent / "tests/fixtures/compose_inputs.json").read_text()
+            )
             now = dt.datetime.now(dt.timezone.utc)
-            snapshot = {"meta": {"generated_at": now.isoformat(), "inputs": {
-                name: {"schema_version": hydrate.INPUT_SCHEMA_VERSION[name]} for name in hydrate.INPUT_OWNER}},
-                "data": fixture}
+            snapshot = {
+                "meta": {
+                    "generated_at": now.isoformat(),
+                    "inputs": {
+                        name: {"schema_version": hydrate.INPUT_SCHEMA_VERSION[name]}
+                        for name in hydrate.INPUT_OWNER
+                    },
+                },
+                "data": fixture,
+            }
             cfg = cfg_for(tier)
             client = SimpleNamespace(attempts=SimpleNamespace(requests=0, retries=0, by_status={}))
             captured, runner_metrics, runner_views = [], [], []
@@ -346,13 +402,25 @@ class RuntimeReserveTest(unittest.TestCase):
                 captured.extend(metrics)
                 return len(metrics)
 
-            histories = [(f"scans/t3/synthetic-{hours}.json", now - dt.timedelta(hours=hours))
-                         for hours in ((0, 24, 168) if baseline else (0,))]
-            patches.enter_context(mock.patch.dict(os.environ, {"GCINSIGHT_READER_PRODUCT_READS": ""}))
+            histories = [
+                (f"scans/t3/synthetic-{hours}.json", now - dt.timedelta(hours=hours))
+                for hours in ((0, 24, 168) if baseline else (0,))
+            ]
+            patches.enter_context(
+                mock.patch.dict(os.environ, {"GCINSIGHT_READER_PRODUCT_READS": ""})
+            )
             for obj, name, kwargs in (
                 (scan.gcom, "fetch_inventory", {"return_value": copy.deepcopy(fixture["stacks"])}),
                 (scan.dataplane, "probe_all", {"side_effect": probe}),
-                (hydrate, "hydrate", {"side_effect": lambda *a, **kw: real_hydrate(*a, loader=lambda *_: snapshot, **kw)}),
+                (
+                    hydrate,
+                    "hydrate",
+                    {
+                        "side_effect": lambda *a, **kw: real_hydrate(
+                            *a, loader=lambda *_: snapshot, **kw
+                        )
+                    },
+                ),
                 (scan, "load_ratecard", {"return_value": None}),
                 (scan, "assistant_gaps", {"return_value": {}}),
                 (scan.compose, "build_all", {"side_effect": compose}),
@@ -378,40 +446,69 @@ class RuntimeReserveTest(unittest.TestCase):
             return captured
 
     def test_exact_reserves_match_source_backed_dispatch_populations(self):
-        expected = {(metric, (("tier", tier),)) for metric in
-                    ("gcinsight_carry_forward_series", "gcinsight_carry_forward_age_seconds")
-                    for tier in ("t2", "t3", "t4")}
-        expected.update({(metric, (("tier", "t4"),)) for metric in
-                         ("gcinsight_scan_coverage_ratio", "gcinsight_scan_stacks_total",
-                          "gcinsight_scan_stacks_scannable", "gcinsight_scan_stacks_scanned")})
+        expected = {
+            (metric, (("tier", tier),))
+            for metric in ("gcinsight_carry_forward_series", "gcinsight_carry_forward_age_seconds")
+            for tier in ("t2", "t3", "t4")
+        }
+        expected.update(
+            {
+                (metric, (("tier", "t4"),))
+                for metric in (
+                    "gcinsight_scan_coverage_ratio",
+                    "gcinsight_scan_stacks_total",
+                    "gcinsight_scan_stacks_scannable",
+                    "gcinsight_scan_stacks_scanned",
+                )
+            }
+        )
         self.assertEqual(set(budget.RUNTIME_RESERVES), expected)
         for tier, baseline in (("t2", True), ("t3", True), ("t4", True), ("t4", False)):
             with self.subTest(tier=tier, baseline=baseline):
                 metrics = self.exercise(tier, baseline)
                 assert_runtime_reserves_absent(metrics)
-                self.assertIn(("gcinsight_scan_completed_timestamp_seconds", {"tier": tier}),
-                              [(name, labels) for name, labels, _ in metrics])
+                self.assertIn(
+                    ("gcinsight_scan_completed_timestamp_seconds", {"tier": tier}),
+                    [(name, labels) for name, labels, _ in metrics],
+                )
                 if tier != "t4":
-                    for metric in ("gcinsight_scan_stacks_total", "gcinsight_scan_stacks_scannable",
-                                   "gcinsight_scan_stacks_scanned", "gcinsight_scan_coverage_ratio"):
-                        self.assertTrue(any(n == metric and labels == {"tier": tier} for n, labels, _ in metrics))
+                    for metric in (
+                        "gcinsight_scan_stacks_total",
+                        "gcinsight_scan_stacks_scannable",
+                        "gcinsight_scan_stacks_scanned",
+                        "gcinsight_scan_coverage_ratio",
+                    ):
+                        self.assertTrue(
+                            any(
+                                n == metric and labels == {"tier": tier} for n, labels, _ in metrics
+                            )
+                        )
                 else:
-                    self.assertEqual({n for n, _, _ in metrics},
-                                     {"gcinsight_scan_completed_timestamp_seconds", "gcinsight_scan_duration_seconds"})
+                    self.assertEqual(
+                        {n for n, _, _ in metrics},
+                        {
+                            "gcinsight_scan_completed_timestamp_seconds",
+                            "gcinsight_scan_duration_seconds",
+                        },
+                    )
 
     def test_reserve_violation_seed_observes_composer_and_shared_publication_output(self):
-        for tier, metric, shared in (("t3", "gcinsight_carry_forward_age_seconds", False),
-                                     ("t4", "gcinsight_scan_stacks_scanned", True)):
+        for tier, metric, shared in (
+            ("t3", "gcinsight_carry_forward_age_seconds", False),
+            ("t4", "gcinsight_scan_stacks_scanned", True),
+        ):
             metrics = self.exercise(tier, seed=(metric, {"tier": tier}, 1.0), shared_seed=shared)
             with self.assertRaisesRegex(AssertionError, metric):
                 assert_runtime_reserves_absent(metrics)
         # Every exact key independently rejected, never a family-wide exemption.
         metrics = self.exercise("t3")
-        for (name, labels) in budget.RUNTIME_RESERVES:
+        for name, labels in budget.RUNTIME_RESERVES:
             for extra in ({}, {"region": "synthetic"}):
                 with self.subTest(name=name, labels=labels, extra=extra):
                     with self.assertRaisesRegex(AssertionError, name):
-                        assert_runtime_reserves_absent([*metrics, (name, {**dict(labels), **extra}, 1.0)])
+                        assert_runtime_reserves_absent(
+                            [*metrics, (name, {**dict(labels), **extra}, 1.0)]
+                        )
 
 
 class RuntimeDomainTest(unittest.TestCase):
@@ -419,11 +516,14 @@ class RuntimeDomainTest(unittest.TestCase):
 
     def test_fixed_values_and_unused_headroom_do_not_become_runtime_data(self):
         domains = budget.runtime_domains()
-        self.assertEqual(domains[("gcinsight_ai_estate_stacks", "kind")].values,
-                         ("measured", "with_usage", "with_tenant_config"))
+        self.assertEqual(
+            domains[("gcinsight_ai_estate_stacks", "kind")].values,
+            ("measured", "with_usage", "with_tenant_config"),
+        )
         self.assertEqual(domains[("gcinsight_dashboards_views", "version")].values, ("2",))
-        self.assertEqual(domains[("gcinsight_coverage_service_completeness_mean", "version")].values,
-                         ("4",))
+        self.assertEqual(
+            domains[("gcinsight_coverage_service_completeness_mean", "version")].values, ("4",)
+        )
         for name, labels in (
             ("gcinsight_ai_estate_stacks", {"kind": "spare"}),
             ("gcinsight_dashboards_views", {"stack": "live", "version": "1"}),
@@ -436,6 +536,7 @@ class RuntimeDomainTest(unittest.TestCase):
     def test_publication_projections_are_fixed_but_upstream_taxonomy_remains_unknown(self):
         import scan
         from collector.sources import assistant
+
         domains = budget.runtime_domains()
         expected = {
             ("gcinsight_ai_estate_messages", "category"): assistant.METRIC_CATEGORIES,
@@ -452,10 +553,15 @@ class RuntimeDomainTest(unittest.TestCase):
         self.assertEqual(unknown, set(), "fixed output is not proof of exhaustive upstream inputs")
         self.assertEqual(sum(name == "gcinsight_ai_estate_messages" for name, _ in required), 7 * 8)
         self.assertEqual(sum(name == "gcinsight_scan_stacks_failed" for name, _ in required), 2 * 7)
-        self.assertEqual(budget.check_runtime_metrics([
-            ("gcinsight_ai_estate_messages", {"category": "other", "surface": "other"}, 23),
-            ("gcinsight_scan_stacks_failed", {"tier": "t2", "reason": "other"}, 2),
-        ]), set())
+        self.assertEqual(
+            budget.check_runtime_metrics(
+                [
+                    ("gcinsight_ai_estate_messages", {"category": "other", "surface": "other"}, 23),
+                    ("gcinsight_scan_stacks_failed", {"tier": "t2", "reason": "other"}, 2),
+                ]
+            ),
+            set(),
+        )
         for sample in (
             ("gcinsight_ai_estate_messages", {"category": "NovelCategory", "surface": "web"}, 1),
             ("gcinsight_ai_estate_messages", {"category": "Learn", "surface": "NovelSurface"}, 1),
@@ -464,16 +570,25 @@ class RuntimeDomainTest(unittest.TestCase):
             with self.assertRaises(budget.RuntimeDomainError):
                 budget.check_runtime_metrics([sample])
 
-
     def test_each_fixed_dimension_rejects_unsupported_values_and_shapes(self):
         domains, relations = budget.runtime_domains(), budget.runtime_relations()
         inventory = [{"slug": "live", "regionSlug": "new-region"}]
         for spec in CATALOGUE:
             if spec.store != "mimir":
                 continue
-            labels = {key: (domain.values[0] if domain.kind == "fixed" else
-                            "live" if key == "stack" else "new-region" if key == "region" else "open")
-                      for key in spec.labels for domain in (domains[(spec.name, key)],)}
+            labels = {
+                key: (
+                    domain.values[0]
+                    if domain.kind == "fixed"
+                    else "live"
+                    if key == "stack"
+                    else "new-region"
+                    if key == "region"
+                    else "open"
+                )
+                for key in spec.labels
+                for domain in (domains[(spec.name, key)],)
+            }
             if spec.name in relations:
                 labels.update(dict(relations[spec.name][0]))
             budget.check_runtime_metrics([(spec.name, labels, 1)], inventory=inventory)
@@ -483,9 +598,13 @@ class RuntimeDomainTest(unittest.TestCase):
                 with self.subTest(metric=spec.name, label=key):
                     for seed in ("unsupported_new_value", 1):
                         with self.assertRaisesRegex(budget.RuntimeDomainError, spec.name):
-                            budget.check_runtime_metrics([(spec.name, {**labels, key: seed}, 1)], inventory=inventory)
-            for seed in ({**labels, "unexpected_dimension": "new"},
-                         {key: value for key, value in labels.items() if key != next(iter(labels), None)}):
+                            budget.check_runtime_metrics(
+                                [(spec.name, {**labels, key: seed}, 1)], inventory=inventory
+                            )
+            for seed in (
+                {**labels, "unexpected_dimension": "new"},
+                {key: value for key, value in labels.items() if key != next(iter(labels), None)},
+            ):
                 if seed == labels:
                     continue
                 with self.subTest(metric=spec.name, shape=seed):
@@ -503,7 +622,9 @@ class RuntimeDomainTest(unittest.TestCase):
         for name, labels in rectangular:
             if name in relations and labels not in relations[name]:
                 with self.subTest(metric=name, labels=labels):
-                    with self.assertRaisesRegex(budget.RuntimeDomainError, "unsupported runtime relation"):
+                    with self.assertRaisesRegex(
+                        budget.RuntimeDomainError, "unsupported runtime relation"
+                    ):
                         budget.check_runtime_metrics([(name, dict(labels), 1)])
         for name, labels in budget.RUNTIME_RESERVES:
             with self.subTest(metric=name, reserved=labels):
@@ -512,8 +633,12 @@ class RuntimeDomainTest(unittest.TestCase):
 
     def test_capacity_inflation_does_not_invent_vocabularies_or_obligations(self):
         import dataclasses
+
         before = budget.runtime_requirements()
-        expanded = tuple(dataclasses.replace(s, labels={k: n + 10 for k, n in s.labels.items()}) for s in CATALOGUE)
+        expanded = tuple(
+            dataclasses.replace(s, labels={k: n + 10 for k, n in s.labels.items()})
+            for s in CATALOGUE
+        )
         with mock.patch.object(budget, "CATALOGUE", expanded):
             self.assertEqual(budget.runtime_requirements(), before)
         for spec in CATALOGUE:
@@ -525,6 +650,7 @@ class RuntimeDomainTest(unittest.TestCase):
 
     def test_new_producer_constant_extends_obligations_and_old_conformance_refuses_it(self):
         from collector.pillars import usage
+
         before, _ = budget.runtime_requirements()
         old_domains = budget.runtime_domains()
         with mock.patch.dict(usage.SIGNAL_FIELDS, {"new_signal": "new_usage_field"}):
@@ -532,8 +658,14 @@ class RuntimeDomainTest(unittest.TestCase):
             for name in ("gcinsight_usage_stacks_by_signal", "gcinsight_value_adoption_ratio"):
                 self.assertIn((name, (("signal", "new_signal"),)), after - before)
             emitted, _ = usage.build([{"slug": "live", "new_usage_field": 2000}], Coverage("t1", 1))
-            new_sample = [m for m in emitted if m[0] == "gcinsight_usage_stacks_by_signal" and m[1]["signal"] == "new_signal"]
-            self.assertEqual(len(new_sample), 1, "observe the real emission loop, not a constructed sample")
+            new_sample = [
+                m
+                for m in emitted
+                if m[0] == "gcinsight_usage_stacks_by_signal" and m[1]["signal"] == "new_signal"
+            ]
+            self.assertEqual(
+                len(new_sample), 1, "observe the real emission loop, not a constructed sample"
+            )
             self.assertEqual(budget.check_runtime_metrics(new_sample), set())
             with mock.patch.object(budget, "runtime_domains", return_value=old_domains):
                 with self.assertRaisesRegex(budget.RuntimeDomainError, "new_signal"):
@@ -541,19 +673,26 @@ class RuntimeDomainTest(unittest.TestCase):
 
     def test_live_identity_domains_follow_inventory_changes_not_capacity_rosters(self):
         from collector.pillars import estate
+
         for slug, region in (("first", "new-one"), ("second", "new-two")):
             inventory = [{"slug": slug, "regionSlug": region}]
             metrics, _ = estate.build(inventory, Coverage("t1", 1))
             self.assertEqual(budget.check_runtime_metrics(metrics, inventory=inventory), set())
             region_sample = next(m for m in metrics if m[0] == "gcinsight_estate_stacks_by_region")
             self.assertEqual(region_sample[1], {"region": region})
-            self.assertEqual(budget.check_runtime_metrics([region_sample], inventory=[]),
-                             {(region_sample[0], "region")}, "empty discovery remains unknown")
+            self.assertEqual(
+                budget.check_runtime_metrics([region_sample], inventory=[]),
+                {(region_sample[0], "region")},
+                "empty discovery remains unknown",
+            )
         with self.assertRaisesRegex(budget.RuntimeDomainError, "unsupported region"):
-            budget.check_runtime_metrics([region_sample], inventory=[{"slug": "first", "regionSlug": "new-one"}])
+            budget.check_runtime_metrics(
+                [region_sample], inventory=[{"slug": "first", "regionSlug": "new-one"}]
+            )
         with self.assertRaisesRegex(budget.RuntimeDomainError, "unsupported stack"):
-            budget.check_runtime_metrics([("gcinsight_stack_active_series", {"stack": "departed"}, 1)],
-                                         inventory=inventory)
+            budget.check_runtime_metrics(
+                [("gcinsight_stack_active_series", {"stack": "departed"}, 1)], inventory=inventory
+            )
 
 
 class ProducerDomainWitnessTest(unittest.TestCase):
@@ -570,18 +709,32 @@ class ProducerDomainWitnessTest(unittest.TestCase):
     def literal_labels(self, tree, metric, key):
         values = set()
         for node in ast.walk(tree):
-            if (isinstance(node, ast.Tuple) and len(node.elts) == 3 and
-                isinstance(node.elts[0], ast.Constant) and node.elts[0].value == metric and
-                isinstance(node.elts[1], ast.Dict)):
+            if (
+                isinstance(node, ast.Tuple)
+                and len(node.elts) == 3
+                and isinstance(node.elts[0], ast.Constant)
+                and node.elts[0].value == metric
+                and isinstance(node.elts[1], ast.Dict)
+            ):
                 for label, value in zip(node.elts[1].keys, node.elts[1].values):
-                    if isinstance(label, ast.Constant) and label.value == key and isinstance(value, ast.Constant):
+                    if (
+                        isinstance(label, ast.Constant)
+                        and label.value == key
+                        and isinstance(value, ast.Constant)
+                    ):
                         values.add(value.value)
         return values
 
     def loop_keys(self, tree, target):
-        loop = next(n for n in ast.walk(tree) if isinstance(n, ast.For) and
-                    isinstance(n.target, ast.Tuple) and isinstance(n.target.elts[0], ast.Name) and
-                    n.target.elts[0].id == target and isinstance(n.iter, ast.Tuple))
+        loop = next(
+            n
+            for n in ast.walk(tree)
+            if isinstance(n, ast.For)
+            and isinstance(n.target, ast.Tuple)
+            and isinstance(n.target.elts[0], ast.Name)
+            and n.target.elts[0].id == target
+            and isinstance(n.iter, ast.Tuple)
+        )
         return {ast.literal_eval(item.elts[0]) for item in loop.iter.elts}
 
     def test_closed_literal_sites_match_contract_not_fixture_occupancy(self):
@@ -593,18 +746,29 @@ class ProducerDomainWitnessTest(unittest.TestCase):
             ("collector/pillars/cost.py", "gcinsight_adaptive_recommendations", "status"),
         ):
             with self.subTest(metric=name):
-                self.assertEqual(set(domains[(name, key)].values), self.literal_labels(self.tree(path), name, key))
+                self.assertEqual(
+                    set(domains[(name, key)].values),
+                    self.literal_labels(self.tree(path), name, key),
+                )
         for path, target, name, key in (
             ("collector/pillars/estate.py", "kind", "gcinsight_estate_feature_stacks", "kind"),
             ("collector/pillars/estate.py", "role", "gcinsight_estate_users_by_role", "role"),
         ):
-            self.assertEqual(set(domains[(name, key)].values), self.loop_keys(self.tree(path), target))
+            self.assertEqual(
+                set(domains[(name, key)].values), self.loop_keys(self.tree(path), target)
+            )
         tree = self.tree("collector/pillars/maturity.py")
-        self.assertEqual(set(domains[("gcinsight_maturity_percentile", "kind")].values),
-                         self.literal_labels(tree, "gcinsight_maturity_percentile", "kind") | self.loop_keys(tree, "kind"))
+        self.assertEqual(
+            set(domains[("gcinsight_maturity_percentile", "kind")].values),
+            self.literal_labels(tree, "gcinsight_maturity_percentile", "kind")
+            | self.loop_keys(tree, "kind"),
+        )
         tree = self.tree("collector/pillars/insights.py")
-        self.assertEqual(set(domains[("gcinsight_dashboards_estate_stacks", "kind")].values),
-                         self.literal_labels(tree, "gcinsight_dashboards_estate_stacks", "kind") | self.loop_keys(tree, "kind"))
+        self.assertEqual(
+            set(domains[("gcinsight_dashboards_estate_stacks", "kind")].values),
+            self.literal_labels(tree, "gcinsight_dashboards_estate_stacks", "kind")
+            | self.loop_keys(tree, "kind"),
+        )
 
     def test_coverage_literal_populations_match_real_producer_initializers(self):
         domains = budget.runtime_domains()
@@ -618,15 +782,22 @@ class ProducerDomainWitnessTest(unittest.TestCase):
             ("population_counts", "gcinsight_coverage_service_population"),
             ("depth_counts", "gcinsight_coverage_services_by_depth"),
         ):
-            assignment = next(n for n in ast.walk(tree) if isinstance(n, ast.Assign) and
-                              any(isinstance(t, ast.Name) and t.id == variable for t in n.targets))
+            assignment = next(
+                n
+                for n in ast.walk(tree)
+                if isinstance(n, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id == variable for t in n.targets)
+            )
             expr = assignment.value
             if isinstance(expr, ast.Dict):
                 values = {ast.literal_eval(key) for key in expr.keys}
             else:
                 iterable = expr.generators[0].iter
-                values = (set(map(str, range(*[ast.literal_eval(a) for a in iterable.args])))
-                          if isinstance(iterable, ast.Call) else set(ast.literal_eval(iterable)))
+                values = (
+                    set(map(str, range(*[ast.literal_eval(a) for a in iterable.args])))
+                    if isinstance(iterable, ast.Call)
+                    else set(ast.literal_eval(iterable))
+                )
             with self.subTest(variable=variable):
                 self.assertEqual(set(domains[(name, "kind")].values), values)
 
@@ -634,29 +805,55 @@ class ProducerDomainWitnessTest(unittest.TestCase):
         import scan
         from collector.sources import gcom, dataplane
         from tests.test_scan import cfg_for
+
         reasons = {}
-        for tier, path, function in (("t1", "scan.py", "run_t1"),
-                                     ("t2", "collector/sources/gcom.py", "fetch_all_stack_detail"),
-                                     ("t3", "collector/sources/dataplane.py", "probe_all")):
+        for tier, path, function in (
+            ("t1", "scan.py", "run_t1"),
+            ("t2", "collector/sources/gcom.py", "fetch_all_stack_detail"),
+            ("t3", "collector/sources/dataplane.py", "probe_all"),
+        ):
             tree = self.tree(path, function)
-            reasons[tier] = {ast.literal_eval(n.args[1]) for n in ast.walk(tree)
-                             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                             and n.func.attr == "record_skipped"}
-        expected = {(("reason", reason), ("tier", tier)) for tier, values in reasons.items() for reason in values}
+            reasons[tier] = {
+                ast.literal_eval(n.args[1])
+                for n in ast.walk(tree)
+                if isinstance(n, ast.Call)
+                and isinstance(n.func, ast.Attribute)
+                and n.func.attr == "record_skipped"
+            }
+        expected = {
+            (("reason", reason), ("tier", tier))
+            for tier, values in reasons.items()
+            for reason in values
+        }
         self.assertEqual(set(budget.runtime_relations()["gcinsight_scan_stacks_skipped"]), expected)
         self.assertEqual(scan.TIERS, ("t1", "t2", "t3", "t4"))
         # Inspect real t1 output while replacing only existing upstream/state seams.
         inventory = [{"slug": "paused", "status": "paused"}, {"slug": "active", "status": "active"}]
         client = SimpleNamespace(attempts=SimpleNamespace(requests=0, retries=0))
         with contextlib.ExitStack() as patches:
-            for obj, name, value in ((gcom, "fetch_inventory", inventory), (gcom, "fetch_access_policies", []),
-                                     (gcom, "fetch_org_members", {"state": "ok", "members": []}),
-                                     (scan, "gather_fleet", ({}, [])), (scan, "load_ratecard", None),
-                                     (scan, "assistant_gaps", {}), (scan.hydrate, "hydrate", ({}, {}))):
+            for obj, name, value in (
+                (gcom, "fetch_inventory", inventory),
+                (gcom, "fetch_access_policies", []),
+                (gcom, "fetch_org_members", {"state": "ok", "members": []}),
+                (scan, "gather_fleet", ({}, [])),
+                (scan, "load_ratecard", None),
+                (scan, "assistant_gaps", {}),
+                (scan.hydrate, "hydrate", ({}, {})),
+            ):
                 patches.enter_context(mock.patch.object(obj, name, return_value=value))
-            patches.enter_context(mock.patch.object(scan.carry, "load_state", side_effect=scan.carry.StateUnavailable("synthetic")))
-            patches.enter_context(mock.patch.object(socket.socket, "connect", side_effect=AssertionError("no network")))
-            patches.enter_context(mock.patch.object(subprocess, "run", side_effect=AssertionError("no process/AWS")))
+            patches.enter_context(
+                mock.patch.object(
+                    scan.carry, "load_state", side_effect=scan.carry.StateUnavailable("synthetic")
+                )
+            )
+            patches.enter_context(
+                mock.patch.object(
+                    socket.socket, "connect", side_effect=AssertionError("no network")
+                )
+            )
+            patches.enter_context(
+                mock.patch.object(subprocess, "run", side_effect=AssertionError("no process/AWS"))
+            )
             patches.enter_context(contextlib.redirect_stderr(io.StringIO()))
             result = scan.run_t1(client, cfg_for("t1"))
         metrics = result["_emit"]["metrics"]
@@ -666,22 +863,38 @@ class ProducerDomainWitnessTest(unittest.TestCase):
         # Existing full t2/t3/t4 publication witnesses remain active, not AST-only absence.
         for tier in ("t2", "t3", "t4"):
             metrics = RuntimeReserveTest().exercise(tier)
-            unresolved = budget.check_runtime_metrics(metrics)  # inventory withheld: identities stay unknown
-            self.assertTrue(all(budget.runtime_domains()[pair].kind != "fixed" for pair in unresolved))
+            unresolved = budget.check_runtime_metrics(
+                metrics
+            )  # inventory withheld: identities stay unknown
+            self.assertTrue(
+                all(budget.runtime_domains()[pair].kind != "fixed" for pair in unresolved)
+            )
 
     def test_all_current_versions_are_producer_symbols_not_budget_integers(self):
         from collector import observability_score
         from collector.pillars import insights, maturity
+
         domains = budget.runtime_domains()
-        expected = {"D": maturity.RUBRIC_VERSION, "J": insights.METRIC_EPOCH, "K": observability_score.VERSION}
-        versions = [(s.name, domains[(s.name, "version")]) for s in CATALOGUE
-                    if s.store == "mimir" and "version" in s.labels]
-        self.assertEqual(len(versions), 31, "24 J, five maturity and two service-score declarations")
+        expected = {
+            "D": maturity.RUBRIC_VERSION,
+            "J": insights.METRIC_EPOCH,
+            "K": observability_score.VERSION,
+        }
+        versions = [
+            (s.name, domains[(s.name, "version")])
+            for s in CATALOGUE
+            if s.store == "mimir" and "version" in s.labels
+        ]
+        self.assertEqual(
+            len(versions), 31, "24 J, five maturity and two service-score declarations"
+        )
         for spec in CATALOGUE:
             if spec.store == "mimir" and "version" in spec.labels:
                 self.assertEqual(domains[(spec.name, "version")].values, (expected[spec.pillar],))
-        for path, symbol in (("collector/pillars/maturity.py", "RUBRIC_VERSION"),
-                             ("collector/pillars/coverage.py", "observability_score.VERSION")):
+        for path, symbol in (
+            ("collector/pillars/maturity.py", "RUBRIC_VERSION"),
+            ("collector/pillars/coverage.py", "observability_score.VERSION"),
+        ):
             matches = []
             for node in ast.walk(self.tree(path)):
                 if isinstance(node, ast.Dict):
@@ -691,8 +904,12 @@ class ProducerDomainWitnessTest(unittest.TestCase):
             self.assertTrue(matches)
             self.assertEqual(set(matches), {symbol})
         tree = self.tree("collector/pillars/insights.py")
-        epochs = [n for n in ast.walk(tree) if isinstance(n, ast.Dict) and any(
-            isinstance(key, ast.Constant) and key.value == "version" for key in n.keys)]
+        epochs = [
+            n
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Dict)
+            and any(isinstance(key, ast.Constant) and key.value == "version" for key in n.keys)
+        ]
         self.assertEqual(len(epochs), 1, "single transitive version attachment seam")
         self.assertEqual(ast.unparse(epochs[0].values[-1]), "METRIC_EPOCH")
         with mock.patch.object(insights, "METRIC_EPOCH", "next"):
@@ -701,7 +918,10 @@ class ProducerDomainWitnessTest(unittest.TestCase):
             self.assertEqual({labels["version"] for _, labels, _ in metrics}, {"next"})
             self.assertEqual(budget.check_runtime_metrics(metrics), set())
             required, _ = budget.runtime_requirements()
-            self.assertIn(("gcinsight_dashboards_estate_stacks", (("kind", "measured"), ("version", "next"))), required)
+            self.assertIn(
+                ("gcinsight_dashboards_estate_stacks", (("kind", "measured"), ("version", "next"))),
+                required,
+            )
 
 
 class RetiredCatalogueTest(unittest.TestCase):
@@ -711,7 +931,9 @@ class RetiredCatalogueTest(unittest.TestCase):
         self.assertIn(name, budget.RETIRED_METRICS)
         self.assertIn("## Retired metrics", budget.render_table())
         for replacement in ("measured", "enumerated", "enabled", "stacks"):
-            self.assertIn(f"gcinsight_risk_public_dashboards_{replacement}", {s.name for s in CATALOGUE})
+            self.assertIn(
+                f"gcinsight_risk_public_dashboards_{replacement}", {s.name for s in CATALOGUE}
+            )
 
 
 if __name__ == "__main__":

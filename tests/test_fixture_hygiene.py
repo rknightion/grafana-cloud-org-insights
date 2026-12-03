@@ -43,8 +43,15 @@ def load(path: pathlib.Path) -> dict:
 
 def ids_for(stack: dict) -> set[str]:
     fields = (
-        "id", "hmInstancePromId", "hmInstanceGraphiteId", "hlInstanceId", "htInstanceId",
-        "hpInstanceId", "amInstanceId", "agentManagementInstanceId", "k6OrgId",
+        "id",
+        "hmInstancePromId",
+        "hmInstanceGraphiteId",
+        "hlInstanceId",
+        "htInstanceId",
+        "hpInstanceId",
+        "amInstanceId",
+        "agentManagementInstanceId",
+        "k6OrgId",
     )
     return {str(stack[field]) for field in fields if stack.get(field) is not None}
 
@@ -79,14 +86,14 @@ class SyntheticIdentifierTest(unittest.TestCase):
     def test_usage_label_values_use_reserved_instance_namespaces(self):
         for value in load(TESTDATA / "ui-instance-ids.json")["data"]:
             with self.subTest(instance_id=value):
-                self.assertTrue(any(int(value) in namespace
-                                    for namespace in INSTANCE_RANGE_BY_TYPE.values()))
+                self.assertTrue(
+                    any(int(value) in namespace for namespace in INSTANCE_RANGE_BY_TYPE.values())
+                )
                 self.assertIn(str(value), self.allowed_ids)
 
     def test_usage_series_ids_match_their_reserved_signal_namespace(self):
         for row in load(TESTDATA / "ui-series-pairs.json")["data"]:
-            with self.subTest(instance_type=row["instance_type"],
-                              instance_id=row["instance_id"]):
+            with self.subTest(instance_type=row["instance_type"], instance_id=row["instance_id"]):
                 self.assert_synthetic_instance_id(row["instance_id"], row["instance_type"])
                 self.assertEqual(int(row["org_id"]), SYNTHETIC_ORG_ID)
                 self.assertIn(str(row["instance_id"]), self.allowed_ids)
@@ -115,15 +122,15 @@ class SyntheticIdentifierTest(unittest.TestCase):
 
         datasources = load(TESTDATA / "gcom-instance-datasources.json")["items"]
         self.assertTrue(all(int(ds["id"]) in DATASOURCE_RANGE for ds in datasources))
-        self.assertTrue(all(int(ds["instanceId"]) in GRAFANA_INSTANCE_RANGE
-                            for ds in datasources))
+        self.assertTrue(all(int(ds["instanceId"]) in GRAFANA_INSTANCE_RANGE for ds in datasources))
         for datasource in datasources:
             auth_user = str(datasource.get("basicAuthUser") or "")
             if auth_user.isdigit():
                 value = int(auth_user)
-                self.assertTrue(value == SYNTHETIC_ORG_ID or any(
-                    value in namespace for namespace in INSTANCE_RANGE_BY_TYPE.values()
-                ))
+                self.assertTrue(
+                    value == SYNTHETIC_ORG_ID
+                    or any(value in namespace for namespace in INSTANCE_RANGE_BY_TYPE.values())
+                )
             json_data = datasource.get("jsonData", {})
             if json_data.get("stackId") is not None:
                 self.assertIn(int(json_data["stackId"]), STACK_RANGE)

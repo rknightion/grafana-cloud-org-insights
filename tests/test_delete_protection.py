@@ -54,9 +54,14 @@ def _build(stacks):
 
 def _stack(slug, *, protected=False, series=0, users=0, admins=0):
     return {
-        "slug": slug, "regionSlug": "prod-eu-west-2", "deleteProtection": protected,
-        "hmInstancePromCurrentActiveSeries": series, "billingActiveUsers": users,
-        "currentActiveUsers": users, "currentActiveAdminUsers": admins, "alertCnt": 0,
+        "slug": slug,
+        "regionSlug": "prod-eu-west-2",
+        "deleteProtection": protected,
+        "hmInstancePromCurrentActiveSeries": series,
+        "billingActiveUsers": users,
+        "currentActiveUsers": users,
+        "currentActiveAdminUsers": admins,
+        "alertCnt": 0,
     }
 
 
@@ -81,11 +86,13 @@ class TheThresholdSeparatesLoadFromEmptyTest(unittest.TestCase):
     def test_the_view_is_sorted_by_what_is_at_stake(self):
         """A reader works top-down, so the largest exposure must be the first row."""
         floor = risk.DELETE_PROTECTION_SERIES_FLOOR
-        _, views = _build([
-            _stack("mid", series=floor * 2),
-            _stack("huge", series=floor * 10),
-            _stack("small", series=floor),
-        ])
+        _, views = _build(
+            [
+                _stack("mid", series=floor * 2),
+                _stack("huge", series=floor * 10),
+                _stack("small", series=floor),
+            ]
+        )
         self.assertEqual([r[" Stack"] for r in views[VIEW]], ["huge", "mid", "small"])
 
 
@@ -110,8 +117,10 @@ class TheMetricTest(unittest.TestCase):
                 self.assertEqual(labels, {})
 
     def test_it_is_declared_in_the_budget(self):
-        self.assertIsNotNone(next((s for s in CATALOGUE if s.name == METRIC), None),
-                             f"{METRIC} is not declared in budget.py")
+        self.assertIsNotNone(
+            next((s for s in CATALOGUE if s.name == METRIC), None),
+            f"{METRIC} is not declared in budget.py",
+        )
 
 
 class TheFindingIsWiredTest(unittest.TestCase):
@@ -132,8 +141,12 @@ class TheFindingIsWiredTest(unittest.TestCase):
     def test_findings_are_derived_from_the_real_estate(self):
         _, views = _build(_stacks())
         derived, totals = findings_mod.derive(views)
-        self.assertGreater(totals.get(KIND, 0), 0, "no delete-protection findings on the real estate")
-        self.assertLess(totals[KIND], 271, "this must be a filtered subset, not the whole inventory")
+        self.assertGreater(
+            totals.get(KIND, 0), 0, "no delete-protection findings on the real estate"
+        )
+        self.assertLess(
+            totals[KIND], 271, "this must be a filtered subset, not the whole inventory"
+        )
 
 
 class AgainstTheRealEstateTest(unittest.TestCase):
@@ -153,8 +166,10 @@ class AgainstTheRealEstateTest(unittest.TestCase):
         protected = [str(s["slug"]) for s in self.stacks if s.get("deleteProtection")]
         self.assertTrue(protected, "expected at least one protected stack in the fixture")
         for slug in protected:
-            self.assertTrue(slug.startswith(("teststack", "testsrobot")),
-                            f"{slug} is protected and is NOT a test leftover - update this test")
+            self.assertTrue(
+                slug.startswith(("teststack", "testsrobot")),
+                f"{slug} is protected and is NOT a test leftover - update this test",
+            )
 
     def test_the_biggest_stack_in_the_estate_is_in_the_finding(self):
         biggest = max(self.stacks, key=lambda s: s.get("hmInstancePromCurrentActiveSeries") or 0)

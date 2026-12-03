@@ -15,17 +15,35 @@ STACKS = [{"id": 1, "slug": "synthetic-one"}]
 
 
 def observation(**changes):
-    result = {"available": True, "source": "billing_observation",
-              "query_time": NOW.isoformat(), "captured_month": "2026-10",
-              "period_status": "observed_mtd", "personal_allowance": 40_000_000,
-              "system_allowance": 500_000_000,
-              "org": {"users": 1, "service_users": 0, "user_tokens": 50_000_000,
-                      "service_tokens": 0, "user_excess": 10_000_000,
-                      "users_over_allowance": 1, "system_excess": 0,
-                      "billed_overage": None},
-              "stacks": {"1": {"users": 1, "service_users": 0,
-                                "user_tokens": 50_000_000, "service_tokens": 0,
-                                "user_excess": 10_000_000, "billed_overage": None}}}
+    result = {
+        "available": True,
+        "source": "billing_observation",
+        "query_time": NOW.isoformat(),
+        "captured_month": "2026-10",
+        "period_status": "observed_mtd",
+        "personal_allowance": 40_000_000,
+        "system_allowance": 500_000_000,
+        "org": {
+            "users": 1,
+            "service_users": 0,
+            "user_tokens": 50_000_000,
+            "service_tokens": 0,
+            "user_excess": 10_000_000,
+            "users_over_allowance": 1,
+            "system_excess": 0,
+            "billed_overage": None,
+        },
+        "stacks": {
+            "1": {
+                "users": 1,
+                "service_users": 0,
+                "user_tokens": 50_000_000,
+                "service_tokens": 0,
+                "user_excess": 10_000_000,
+                "billed_overage": None,
+            }
+        },
+    }
     result.update(changes)
     return result
 
@@ -73,18 +91,27 @@ def test_duplicate_source_month_and_unknown_identity_fields_fail_closed():
 
 def test_rollover_cannot_update_accepted_history_or_write_s3(monkeypatch):
     old = observation()
-    rollover = observation(query_time="2026-11-01T00:30:00Z", captured_month="2026-11",
-                           period_status="rollover_unverified")
+    rollover = observation(
+        query_time="2026-11-01T00:30:00Z",
+        captured_month="2026-11",
+        period_status="rollover_unverified",
+    )
     store = S3(monkeypatch, {"schema_version": 1, "history": [old]})
-    rows = ai_history.update(rollover, STACKS, bucket="synthetic-bucket",
-                             now=dt.datetime(2026, 11, 1, 1, tzinfo=dt.timezone.utc))
+    rows = ai_history.update(
+        rollover,
+        STACKS,
+        bucket="synthetic-bucket",
+        now=dt.datetime(2026, 11, 1, 1, tzinfo=dt.timezone.utc),
+    )
     assert rows == [old]
     assert store.operation("PutObject") == []
 
 
 def test_read_failure_is_not_empty_and_cas_failure_preserves_previous(monkeypatch):
-    store = S3(monkeypatch, failure=("head_object",
-                                     aws_stub.client_error("AccessDenied", "HeadObject", 403)))
+    store = S3(
+        monkeypatch,
+        failure=("head_object", aws_stub.client_error("AccessDenied", "HeadObject", 403)),
+    )
     with pytest.raises(ai_history.HistoryError, match="read_failed"):
         ai_history.update(observation(), STACKS, bucket="synthetic-bucket", now=NOW)
     assert len(store.calls) == 1
@@ -99,7 +126,9 @@ def test_read_failure_is_not_empty_and_cas_failure_preserves_previous(monkeypatc
 
 def test_new_state_is_conditional_and_dry_run_has_no_put(monkeypatch):
     store = S3(monkeypatch)
-    assert ai_history.update(observation(), STACKS, bucket="synthetic-bucket", now=NOW) == [observation()]
+    assert ai_history.update(observation(), STACKS, bucket="synthetic-bucket", now=NOW) == [
+        observation()
+    ]
     put = store.operation("PutObject")[0]
     assert put["IfNoneMatch"] == "*"
     assert put["ServerSideEncryption"] == "AES256"
@@ -113,8 +142,12 @@ def test_future_nonfinite_oversize_and_missing_estate_refuse(monkeypatch):
     bad["org"]["user_excess"] = float("nan")
     huge = observation()
     huge["org"]["user_tokens"] = 10**1000
-    for candidate in (bad, huge, observation(source=[]),
-                      observation(query_time="2026-10-14T12:06:00Z")):
+    for candidate in (
+        bad,
+        huge,
+        observation(source=[]),
+        observation(query_time="2026-10-14T12:06:00Z"),
+    ):
         with pytest.raises(ai_history.HistoryError):
             ai_history.merge([], candidate, STACKS, now=NOW)
     with pytest.raises(ai_history.HistoryError, match="empty_inventory"):
@@ -126,9 +159,14 @@ def test_future_nonfinite_oversize_and_missing_estate_refuse(monkeypatch):
 
 def test_history_retains_only_thirteen_months_without_summing_observations():
     previous = []
-    for year, month in [(2025, month) for month in range(9, 13)] + [(2026, month) for month in range(1, 10)]:
-        previous.append(observation(query_time=f"{year}-{month:02d}-14T12:00:00Z",
-                                    captured_month=f"{year}-{month:02d}"))
+    for year, month in [(2025, month) for month in range(9, 13)] + [
+        (2026, month) for month in range(1, 10)
+    ]:
+        previous.append(
+            observation(
+                query_time=f"{year}-{month:02d}-14T12:00:00Z", captured_month=f"{year}-{month:02d}"
+            )
+        )
     rows = ai_history.merge(previous, observation(), STACKS, now=NOW)
     assert len(rows) == 13
     assert rows[0]["captured_month"] == "2025-10"
@@ -141,7 +179,9 @@ def test_history_retains_only_thirteen_months_without_summing_observations():
 
 def test_timeout_and_malformed_read_are_generic_and_never_put(monkeypatch):
     store = S3(monkeypatch)
-    store.fake.fail("head_object", EndpointConnectionError(endpoint_url="https://synthetic.invalid"))
+    store.fake.fail(
+        "head_object", EndpointConnectionError(endpoint_url="https://synthetic.invalid")
+    )
     with pytest.raises(ai_history.HistoryError, match="read_failed"):
         ai_history.load(bucket="synthetic-bucket", now=NOW)
     S3(monkeypatch, {"schema_version": 1, "history": [], "email": "private@example.invalid"})

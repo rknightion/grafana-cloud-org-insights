@@ -20,7 +20,9 @@ def _state(age: dt.timedelta, metrics=None, tier="t3"):
     return {
         "generated_at": (NOW - age).isoformat(),
         "tier": tier,
-        "metrics": metrics if metrics is not None else [
+        "metrics": metrics
+        if metrics is not None
+        else [
             ["gcinsight_maturity_score", {"stack": "obs-hub-dev", "version": "1"}, 49.0],
             ["gcinsight_maturity_percentile", {"kind": "median"}, 50.0],
         ],
@@ -38,8 +40,9 @@ class CarryForwardTest(unittest.TestCase):
     def test_the_carried_value_is_preserved(self):
         extra, _ = carry.carry_forward([], _state(dt.timedelta(hours=1)), now=NOW)
         by = {(n, tuple(sorted(l.items()))): v for n, l, v in extra}
-        self.assertEqual(by[("gcinsight_maturity_score",
-                             (("stack", "obs-hub-dev"), ("version", "1")))], 49.0)
+        self.assertEqual(
+            by[("gcinsight_maturity_score", (("stack", "obs-hub-dev"), ("version", "1")))], 49.0
+        )
 
     def test_a_series_the_live_tier_computes_is_not_carried(self):
         """Carrying it too would put two samples for one series in one batch."""
@@ -90,14 +93,17 @@ class CarryForwardTest(unittest.TestCase):
         """
         cadence = dt.timedelta(hours=6)
         missed_runs = carry.MAX_CARRY_AGE / cadence
-        self.assertGreaterEqual(missed_runs, 4, "too tight - ordinary downtime would blank the panels")
+        self.assertGreaterEqual(
+            missed_runs, 4, "too tight - ordinary downtime would blank the panels"
+        )
         self.assertLessEqual(missed_runs, 30, "too loose - stale figures would present as current")
 
     def test_future_skew_boundary(self):
         for seconds in (600, 300.000001, 300, 299, 1, 0):
             with self.subTest(future_seconds=seconds):
                 extra, report = carry.carry_forward(
-                    [], _state(dt.timedelta(seconds=-seconds)), now=NOW)
+                    [], _state(dt.timedelta(seconds=-seconds)), now=NOW
+                )
                 if seconds <= 300:
                     self.assertEqual(len(extra), 2)
                     self.assertTrue(report["available"])
@@ -143,28 +149,30 @@ class DecommissionedStackTest(unittest.TestCase):
     """
 
     def _state_two_stacks(self):
-        return _state(dt.timedelta(hours=1), metrics=[
-            ["gcinsight_maturity_score", {"stack": "alive", "version": "1"}, 49.0],
-            ["gcinsight_maturity_score", {"stack": "decommissioned", "version": "1"}, 71.0],
-            ["gcinsight_maturity_percentile", {"kind": "median"}, 50.0],
-        ])
+        return _state(
+            dt.timedelta(hours=1),
+            metrics=[
+                ["gcinsight_maturity_score", {"stack": "alive", "version": "1"}, 49.0],
+                ["gcinsight_maturity_score", {"stack": "decommissioned", "version": "1"}, 71.0],
+                ["gcinsight_maturity_percentile", {"kind": "median"}, 50.0],
+            ],
+        )
 
     def test_a_stack_absent_from_the_live_estate_is_not_carried(self):
         extra, report = carry.carry_forward(
-            [], self._state_two_stacks(), now=NOW, live_stacks={"alive"})
+            [], self._state_two_stacks(), now=NOW, live_stacks={"alive"}
+        )
         carried = {l.get("stack") for _, l, _ in extra}
         self.assertNotIn("decommissioned", carried)
         self.assertEqual(report["dropped_absent"], 1)
 
     def test_the_surviving_stack_is_still_carried(self):
-        extra, _ = carry.carry_forward(
-            [], self._state_two_stacks(), now=NOW, live_stacks={"alive"})
+        extra, _ = carry.carry_forward([], self._state_two_stacks(), now=NOW, live_stacks={"alive"})
         self.assertIn("alive", {l.get("stack") for _, l, _ in extra})
 
     def test_estate_wide_series_carrying_no_stack_label_are_unaffected(self):
         """The percentile is an estate rollup. Dropping it would blank a panel for no reason."""
-        extra, _ = carry.carry_forward(
-            [], self._state_two_stacks(), now=NOW, live_stacks={"alive"})
+        extra, _ = carry.carry_forward([], self._state_two_stacks(), now=NOW, live_stacks={"alive"})
         self.assertIn("gcinsight_maturity_percentile", [n for n, _, _ in extra])
 
     def test_omitting_live_stacks_carries_everything_as_before(self):
@@ -180,13 +188,15 @@ class DecommissionedStackTest(unittest.TestCase):
         outcome this module exists to prevent.
         """
         extra, report = carry.carry_forward(
-            [], self._state_two_stacks(), now=NOW, live_stacks=set())
+            [], self._state_two_stacks(), now=NOW, live_stacks=set()
+        )
         self.assertEqual(len(extra), 3)
         self.assertEqual(report["dropped_absent"], 0)
 
     def test_dropped_count_is_reported_even_when_nothing_was_dropped(self):
-        _, report = carry.carry_forward([], self._state_two_stacks(), now=NOW,
-                                        live_stacks={"alive", "decommissioned"})
+        _, report = carry.carry_forward(
+            [], self._state_two_stacks(), now=NOW, live_stacks={"alive", "decommissioned"}
+        )
         self.assertEqual(report["dropped_absent"], 0)
 
 
@@ -207,6 +217,7 @@ class ReportMetricsTest(unittest.TestCase):
 
     def test_report_metrics_pass_the_label_guard_and_are_declared(self):
         from collector.emit.budget import CATALOGUE
+
         _, report = carry.carry_forward([], _state(dt.timedelta(days=1)), now=NOW)
         metrics = carry.report_metrics(report, "t1")
         self.assertEqual(guard.check_all(metrics), len(metrics))
@@ -244,9 +255,11 @@ class LoadStateBoundaryTest(unittest.TestCase):
     def install(self, client):
         stack = contextlib.ExitStack()
         stack.enter_context(mock.patch.object(carry.awsio, "_CLIENTS", {}))
-        stack.enter_context(mock.patch.object(
-            carry.awsio, "_make_client",
-            lambda service, region, *, single_attempt: client))
+        stack.enter_context(
+            mock.patch.object(
+                carry.awsio, "_make_client", lambda service, region, *, single_attempt: client
+            )
+        )
         return stack
 
     def test_a_missing_state_object_is_unavailable(self):
@@ -263,9 +276,11 @@ class LoadStateBoundaryTest(unittest.TestCase):
 
     def test_state_parses_and_canonicalises_metric_names(self):
         client = aws_stub.StubClient()
-        client.seed(carry.state_key("t3"),
-                    json.dumps({"tier": "t3", "metrics": [["Legacy.Name", {"stack": "a"}, 1.0]]}),
-                    bucket="bucket")
+        client.seed(
+            carry.state_key("t3"),
+            json.dumps({"tier": "t3", "metrics": [["Legacy.Name", {"stack": "a"}, 1.0]]}),
+            bucket="bucket",
+        )
         with self.install(client):
             state = carry.load_state("t3", bucket="bucket")
         self.assertEqual(state["tier"], "t3")

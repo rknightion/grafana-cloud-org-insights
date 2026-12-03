@@ -30,36 +30,76 @@ class AttributionPresentationTest(unittest.TestCase):
         cls.seeded = {}
         for name, rows in {
             "ai_category_surface": [
-                {" Stack": "synthetic-attribution", "Category": "Investigate", "Surface": "cli",
-                 "Messages": 37, "Human driven": False},
-                {" Stack": "synthetic-attribution", "Category": "Dashboard", "Surface": "web",
-                 "Messages": 11, "Human driven": True}],
+                {
+                    " Stack": "synthetic-attribution",
+                    "Category": "Investigate",
+                    "Surface": "cli",
+                    "Messages": 37,
+                    "Human driven": False,
+                },
+                {
+                    " Stack": "synthetic-attribution",
+                    "Category": "Dashboard",
+                    "Surface": "web",
+                    "Messages": 11,
+                    "Human driven": True,
+                },
+            ],
             "insights_surface_usage": [
-                {" Stack": "synthetic-attribution", "Surface": "app_scenes", "Requests": 43,
-                 "Share of stack requests %": 100, "Distinct identified users": 1,
-                 "User identity": "observed"}],
+                {
+                    " Stack": "synthetic-attribution",
+                    "Surface": "app_scenes",
+                    "Requests": 43,
+                    "Share of stack requests %": 100,
+                    "Distinct identified users": 1,
+                    "User identity": "observed",
+                }
+            ],
             "ai_agent_observability": [
-                {" Stack": "synthetic-attribution", "Region": "synthetic-region", "Measured": True,
-                 "Positive rate reported (30d)": True, "Maximum generation items/s (30d)": 0.5,
-                 "Window": "30d", "Window end": "2026-08-25T00:00:00+00:00",
-                 "Detail": "Measured maximum rate within 30d, not cumulative volume."}],
+                {
+                    " Stack": "synthetic-attribution",
+                    "Region": "synthetic-region",
+                    "Measured": True,
+                    "Positive rate reported (30d)": True,
+                    "Maximum generation items/s (30d)": 0.5,
+                    "Window": "30d",
+                    "Window end": "2026-08-25T00:00:00+00:00",
+                    "Detail": "Measured maximum rate within 30d, not cumulative volume.",
+                }
+            ],
         }.items():
             path = views / f"{name}.json"
             payload = json.loads(path.read_text())
             payload["rows"] = rows
             path.write_text(json.dumps(payload))
             cls.seeded[name] = payload
-        env = {**os.environ, "GCINSIGHT_VIEWS_DIR": str(views),
-               "GCINSIGHT_S3_BUCKET": "synthetic-attribution"}
+        env = {
+            **os.environ,
+            "GCINSIGHT_VIEWS_DIR": str(views),
+            "GCINSIGHT_S3_BUCKET": "synthetic-attribution",
+        }
         result = subprocess.run(
-            [sys.executable, str(ROOT / "bin" / "dashboards.py"), "--out", str(directory / "built"),
-             "--ds-uid", "infinity-uid"], cwd=ROOT, env=env, capture_output=True,
-            text=True, timeout=60)
+            [
+                sys.executable,
+                str(ROOT / "bin" / "dashboards.py"),
+                "--out",
+                str(directory / "built"),
+                "--ds-uid",
+                "infinity-uid",
+            ],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         if result.returncode:
             raise AssertionError(result.stderr)
         prefix = env.get("GCINSIGHT_DASHBOARD_UID_PREFIX", "gcinsight")
-        cls.artifacts = {p.stem.removeprefix(prefix + "-"): json.loads(p.read_text())
-                         for p in (directory / "built").glob("*.json")}
+        cls.artifacts = {
+            p.stem.removeprefix(prefix + "-"): json.loads(p.read_text())
+            for p in (directory / "built").glob("*.json")
+        }
         evidence = os.environ.get("GCINSIGHT_ATTRIBUTION_TEST_EVIDENCE")
         if evidence:
             shutil.copytree(directory, evidence)
@@ -73,8 +113,9 @@ class AttributionPresentationTest(unittest.TestCase):
 
     def renames(self, dashboard, key):
         transformations = self.panel(dashboard, key)["data"]["spec"]["transformations"]
-        return next(t["spec"]["options"]["renameByName"] for t in transformations
-                    if t["kind"] == "organize")
+        return next(
+            t["spec"]["options"]["renameByName"] for t in transformations if t["kind"] == "organize"
+        )
 
     def content(self, dashboard, key):
         return self.panel(dashboard, key)["vizConfig"]["spec"]["options"]["content"]
@@ -83,20 +124,27 @@ class AttributionPresentationTest(unittest.TestCase):
         # Apply only the actual artifact's display-name mapping. The values are not
         # transformed: 37 CLI messages and False remain exactly those observations.
         query = self.query("ai", "tbl_ai_combo_stack")
-        self.assertEqual({c["selector"].strip(): c["text"] for c in query["columns"]}["Human driven"],
-                         "Human driven")  # Source field contract remains unchanged.
+        self.assertEqual(
+            {c["selector"].strip(): c["text"] for c in query["columns"]}["Human driven"],
+            "Human driven",
+        )  # Source field contract remains unchanged.
         rename = self.renames("ai", "tbl_ai_combo_stack")
         self.assertEqual(rename["Human driven"], "Web surface proxy (human identity unproven)")
-        rows = [{rename.get(k.strip(), k.strip()): v for k, v in row.items()}
-                for row in self.seeded["ai_category_surface"]["rows"]]
+        rows = [
+            {rename.get(k.strip(), k.strip()): v for k, v in row.items()}
+            for row in self.seeded["ai_category_surface"]["rows"]
+        ]
         self.assertEqual(rows[0]["Messages"], 37)
         self.assertIs(rows[0][rename["Human driven"]], False)
         self.assertIs(rows[1][rename["Human driven"]], True)
         self.assertEqual(self.query("ai", "tbl_ai_combo_stack")["root_selector"], "rows")
         # D-LAY23 leaves the gap's non-evidence attribution field on its widened canonical owner.
         gap = self.panel("ai", "_fd_ai_gap")
-        organize = next(t["spec"]["options"] for t in gap["data"]["spec"]["transformations"]
-                        if t["kind"] == "organize")
+        organize = next(
+            t["spec"]["options"]
+            for t in gap["data"]["spec"]["transformations"]
+            if t["kind"] == "organize"
+        )
         self.assertTrue(organize["excludeByName"]["Machine share of categorised"])
         self.assertIn(str(self.panel("ai", "tbl_ai_gap")["id"]), gap["links"][0]["url"])
         for key in ("tbl_ai_per_stack", "tbl_ai_gap", "tbl_ai_outliers", "_fd_ai_tokens"):
@@ -106,29 +154,47 @@ class AttributionPresentationTest(unittest.TestCase):
             # Partition restores display aliases after matching the original field name.
             # Resolve the artifact's override target back through its displayName property;
             # the percentunit requirement and qualified actor label remain unchanged.
-            displayed_as = {o["matcher"]["options"]: prop["value"]
-                            for o in overrides if o["matcher"]["id"] == "byName"
-                            for prop in o["properties"] if prop["id"] == "displayName"}
-            unit_targets = {displayed_as.get(o["matcher"]["options"], o["matcher"]["options"])
-                            for o in overrides if o["matcher"]["id"] == "byName"
-                            for prop in o["properties"]
-                            if prop == {"id": "unit", "value": "percentunit"}}
+            displayed_as = {
+                o["matcher"]["options"]: prop["value"]
+                for o in overrides
+                if o["matcher"]["id"] == "byName"
+                for prop in o["properties"]
+                if prop["id"] == "displayName"
+            }
+            unit_targets = {
+                displayed_as.get(o["matcher"]["options"], o["matcher"]["options"])
+                for o in overrides
+                if o["matcher"]["id"] == "byName"
+                for prop in o["properties"]
+                if prop == {"id": "unit", "value": "percentunit"}
+            }
             self.assertIn(display, unit_targets)
             # Neither renaming nor formatting changes the 0-1 source ratio to an invented zero.
             transforms = self.panel("ai", key)["data"]["spec"]["transformations"]
             kinds = [t["kind"] for t in transforms]
             if "partitionByValues" in kinds:
-                self.assertEqual(kinds, ["organize", "calculateField", "convertFieldType", "partitionByValues"])
-                self.assertEqual(transforms[1]["spec"]["options"]["reduce"],
-                                 {"reducer": "first", "include": ["Stack"]})
-                self.assertEqual(transforms[2]["spec"]["options"]["conversions"],
-                                 [{"targetField": "Stack links available", "destinationType": "boolean"}])
-                self.assertEqual(transforms[3]["spec"]["options"]["fields"], ["Stack links available"])
+                self.assertEqual(
+                    kinds, ["organize", "calculateField", "convertFieldType", "partitionByValues"]
+                )
+                self.assertEqual(
+                    transforms[1]["spec"]["options"]["reduce"],
+                    {"reducer": "first", "include": ["Stack"]},
+                )
+                self.assertEqual(
+                    transforms[2]["spec"]["options"]["conversions"],
+                    [{"targetField": "Stack links available", "destinationType": "boolean"}],
+                )
+                self.assertEqual(
+                    transforms[3]["spec"]["options"]["fields"], ["Stack links available"]
+                )
             else:
                 self.assertEqual(kinds, ["organize"])
         self.assertIn("unproven", self.content("ai", "actor_scope").lower())
-        human_tab = next(t["spec"] for t in self.artifacts["ai"]["spec"]["layout"]["spec"]["tabs"]
-                         if t["spec"]["title"] == "Recorded surfaces")
+        human_tab = next(
+            t["spec"]
+            for t in self.artifacts["ai"]["spec"]["layout"]["spec"]["tabs"]
+            if t["spec"]["title"] == "Recorded surfaces"
+        )
         self.assertIn("actor_scope", json.dumps(human_tab))
         self.assertIn("n_ai_uncategorised", json.dumps(human_tab))
         self.assertNotIn("usually a pipeline", self.panel("ai", "tbl_ai_stack_tpu")["description"])
@@ -143,14 +209,18 @@ class AttributionPresentationTest(unittest.TestCase):
         self.assertNotIn("scenes-based app plugins (drilldown and others)", scope)
         self.assertIn("per-app", scope)
         self.assertIn("unproven", scope)
-        self.assertEqual(self.renames("dashboards", "tbl_surface_usage")["Distinct identified users"],
-                         "Distinct userIds (human identity unproven)")
+        self.assertEqual(
+            self.renames("dashboards", "tbl_surface_usage")["Distinct identified users"],
+            "Distinct userIds (human identity unproven)",
+        )
         query = self.query("dashboards", "tbl_surface_usage")
         self.assertEqual(query["root_selector"], "rows")
         self.assertEqual(query["filterExpression"], 'Stack =~ "^(${stack:regex})$"')
         self.assertEqual(self.seeded["insights_surface_usage"]["rows"][0]["Requests"], 43)
         self.assertIn("not page visits", self.panel("dashboards", "b_surface_share")["description"])
-        self.assertIn("human identity unproven", self.panel("dashboards", "n_viewers")["title"].lower())
+        self.assertIn(
+            "human identity unproven", self.panel("dashboards", "n_viewers")["title"].lower()
+        )
         self.assertIn("legacy navigation", self.content("dashboards", "opening_scope").lower())
         self.assertIn("24h", self.content("dashboards", "opening_scope"))
         self.assertIn("31d", self.content("dashboards", "opening_scope"))
@@ -165,26 +235,39 @@ class AttributionPresentationTest(unittest.TestCase):
         query = self.query("ai", "tbl_ai_agent")
         self.assertEqual(query["root_selector"], "rows")
         self.assertIn("Maximum generation items/s (30d)", [c["text"] for c in query["columns"]])
-        self.assertEqual(self.seeded["ai_agent_observability"]["rows"][0]
-                         ["Maximum generation items/s (30d)"], 0.5)
+        self.assertEqual(
+            self.seeded["ai_agent_observability"]["rows"][0]["Maximum generation items/s (30d)"],
+            0.5,
+        )
         self.assertNotIn("increase(", json.dumps(panel))
         self.assertNotIn("sum_over_time(", json.dumps(panel))
 
     def test_medians_remain_seven_day_delays_not_saved_operator_time(self):
         # Identical medians can accompany different workloads and no saved-time
         # baseline at all. Preserve the p50 and seconds, not an ROI conversion.
-        self.assertIn("saved operator time unproven", self.content("coverage", "outcome_scope").lower())
-        for dashboard, keys in {"coverage": ("n_value_mtta", "n_value_mttr"),
-                                "operations": ("n_mtta", "n_mttr")}.items():
+        self.assertIn(
+            "saved operator time unproven", self.content("coverage", "outcome_scope").lower()
+        )
+        for dashboard, keys in {
+            "coverage": ("n_value_mtta", "n_value_mttr"),
+            "operations": ("n_mtta", "n_mttr"),
+        }.items():
             for key in keys:
                 with self.subTest(dashboard=dashboard, panel=key):
                     panel = self.panel(dashboard, key)
                     self.assertIn("Median recorded", panel["title"])
                     self.assertIn("(7d)", panel["title"])
                     self.assertIn("histogram_quantile(0.5", self.query(dashboard, key)["expr"])
-                    self.assertEqual(panel["vizConfig"]["spec"]["fieldConfig"]["defaults"]["unit"], "s")
-        self.assertIn("Response observations", [t["spec"]["title"] for t in
-                                        self.artifacts["coverage"]["spec"]["layout"]["spec"]["tabs"]])
+                    self.assertEqual(
+                        panel["vizConfig"]["spec"]["fieldConfig"]["defaults"]["unit"], "s"
+                    )
+        self.assertIn(
+            "Response observations",
+            [
+                t["spec"]["title"]
+                for t in self.artifacts["coverage"]["spec"]["layout"]["spec"]["tabs"]
+            ],
+        )
         self.assertEqual(len(self.artifacts), 12)
         # Headers and How-to-read content must not contradict the on-tab qualifiers.
         for dashboard in ("ai", "coverage", "dashboards"):

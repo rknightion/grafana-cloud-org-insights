@@ -54,9 +54,13 @@ class HydrationSourcesTest(unittest.TestCase):
 
     def test_a_missing_input_is_pulled_from_the_owning_tier(self):
         inputs, prov = hydrate.hydrate(
-            "t1", {"access_policies": [{"p": 1}]}, now=NOW,
-            loader=_loader(t2=_scan("t2", "stack_detail", {"s": 1}, dt.timedelta(hours=14)),
-                           t3=_scan("t3", "dataplane", {"d": 1}, dt.timedelta(hours=2))),
+            "t1",
+            {"access_policies": [{"p": 1}]},
+            now=NOW,
+            loader=_loader(
+                t2=_scan("t2", "stack_detail", {"s": 1}, dt.timedelta(hours=14)),
+                t3=_scan("t3", "dataplane", {"d": 1}, dt.timedelta(hours=2)),
+            ),
         )
         self.assertEqual(inputs["stack_detail"], {"s": 1})
         self.assertEqual(inputs["dataplane"], {"d": 1})
@@ -68,13 +72,18 @@ class HydrationSourcesTest(unittest.TestCase):
         """The whole point of the provenance record. T1 runs hourly; a dataplane it hydrated can be
         hours old, and a dashboard reading T1's own timestamp would call that data minutes old."""
         _, prov = hydrate.hydrate(
-            "t1", {}, now=NOW, loader=_loader(t3=_scan("t3", "dataplane", {"d": 1}, dt.timedelta(hours=5))))
+            "t1",
+            {},
+            now=NOW,
+            loader=_loader(t3=_scan("t3", "dataplane", {"d": 1}, dt.timedelta(hours=5))),
+        )
         self.assertEqual(prov["dataplane"]["age_seconds"], 5 * 3600)
 
     def test_a_tier_never_hydrates_its_own_input_from_its_own_last_scan(self):
         """T3's gatherer failing must show as unavailable, not as T3 quietly reusing last run's probe."""
         _, prov = hydrate.hydrate(
-            "t3", {}, now=NOW, loader=_loader(t3=_scan("t3", "dataplane", {"d": 1})))
+            "t3", {}, now=NOW, loader=_loader(t3=_scan("t3", "dataplane", {"d": 1}))
+        )
         self.assertFalse(prov.satisfied("dataplane"))
         self.assertEqual(prov["dataplane"]["source"], "missing")
 
@@ -82,12 +91,16 @@ class HydrationSourcesTest(unittest.TestCase):
         """A fresh deployment has no latest.json for any tier. T1 must still run."""
         inputs, prov = hydrate.hydrate("t1", {}, now=NOW, loader=_loader())
         self.assertEqual(inputs, {})
-        self.assertEqual(prov.unsatisfied(), sorted(hydrate.INPUT_OWNER),
-                         "derived from INPUT_OWNER so adding an input does not need this list edited")
+        self.assertEqual(
+            prov.unsatisfied(),
+            sorted(hydrate.INPUT_OWNER),
+            "derived from INPUT_OWNER so adding an input does not need this list edited",
+        )
 
     def test_a_scan_that_carries_no_such_input_is_unavailable(self):
         _, prov = hydrate.hydrate(
-            "t1", {}, now=NOW, loader=_loader(t3=_scan("t3", "something_else", {"x": 1})))
+            "t1", {}, now=NOW, loader=_loader(t3=_scan("t3", "something_else", {"x": 1}))
+        )
         self.assertFalse(prov.satisfied("dataplane"))
         self.assertIn("carries no", prov["dataplane"]["reason"])
 
@@ -120,9 +133,7 @@ class HydrationSourcesTest(unittest.TestCase):
         partial["meta"]["sources"] = {
             "insights": {"expected": 269, "available": 1, "healthy": False}
         }
-        inputs, prov = hydrate.hydrate(
-            "t1", {}, now=NOW, loader=_loader(t2=partial)
-        )
+        inputs, prov = hydrate.hydrate("t1", {}, now=NOW, loader=_loader(t2=partial))
         self.assertNotIn("insights", inputs)
         self.assertFalse(prov.satisfied("insights"))
         self.assertEqual(prov["insights"]["state"], "partial")
@@ -151,35 +162,50 @@ class DisabledInputContract(unittest.TestCase):
                 owner["meta"][marker] = {name: {"state": "disabled", "schema_version": 1}}
                 for tier in ("t1", "t3", "t4"):
                     with self.subTest(marker=marker, payload=payload, tier=tier):
-                        inputs, prov = hydrate.hydrate(tier, {}, enabled={name}, now=NOW,
-                                                      loader=_loader(t2=owner))
+                        inputs, prov = hydrate.hydrate(
+                            tier, {}, enabled={name}, now=NOW, loader=_loader(t2=owner)
+                        )
                         self.assertNotIn(name, inputs)
                         self.assertFalse(prov.satisfied(name))
                         self.assertEqual(prov[name]["state"], "unavailable")
-                        self.assertIn(("gcinsight_input_available", {"tier": tier, "input": name}, 0.0),
-                                      hydrate.report_metrics(prov, tier))
+                        self.assertIn(
+                            ("gcinsight_input_available", {"tier": tier, "input": name}, 0.0),
+                            hydrate.report_metrics(prov, tier),
+                        )
                         self.assertNotIn(name, hydrate.filter_views({name: []}, prov)[0])
 
     def test_disabled_owner_round_trips_without_alert_series_on_every_tier(self):
         name = "library_panels_inventory"
         _, own_prov = hydrate.hydrate(
-            "t2", {}, unavailable={name: {"state": "disabled", "reason": "disabled by configuration"}},
-            now=NOW, loader=_loader())
+            "t2",
+            {},
+            unavailable={name: {"state": "disabled", "reason": "disabled by configuration"}},
+            now=NOW,
+            loader=_loader(),
+        )
         owner = _scan("t2", name, {})
         owner["meta"]["inputs"] = json.loads(json.dumps(own_prov))
         owner["meta"]["sources"] = {name: {"state": "disabled", "healthy": True}}
         for tier in ("t1", "t2", "t3", "t4"):
             with self.subTest(tier=tier):
-                inputs, prov = (({}, own_prov) if tier == "t2" else hydrate.hydrate(
-                    tier, {}, now=NOW, loader=_loader(t2=owner)))
+                inputs, prov = (
+                    ({}, own_prov)
+                    if tier == "t2"
+                    else hydrate.hydrate(tier, {}, now=NOW, loader=_loader(t2=owner))
+                )
                 self.assertFalse(prov.satisfied(name))
                 self.assertNotIn(name, inputs)
                 self.assertEqual(prov[name].get("state"), "disabled")
                 metrics = hydrate.report_metrics(prov, tier)
                 # The shipped min_over_time(...[6h]) < 1 rule fires on this zero.
-                alert_series = [value for metric, labels, value in metrics
-                                if metric == "gcinsight_input_available" and labels["input"] == name]
-                self.assertEqual(alert_series, [], "disabled must not supply the alert's zero series")
+                alert_series = [
+                    value
+                    for metric, labels, value in metrics
+                    if metric == "gcinsight_input_available" and labels["input"] == name
+                ]
+                self.assertEqual(
+                    alert_series, [], "disabled must not supply the alert's zero series"
+                )
                 keep, withheld = hydrate.filter_views({name: []}, prov)
                 self.assertNotIn(name, keep)
                 self.assertIn(name, withheld)
@@ -187,16 +213,23 @@ class DisabledInputContract(unittest.TestCase):
     def test_enabled_failure_keeps_the_unavailable_alert_zero(self):
         name = "library_panels_inventory"
         _, prov = hydrate.hydrate("t2", {}, now=NOW, loader=_loader())
-        self.assertIn(("gcinsight_input_available", {"tier": "t2", "input": name}, 0.0),
-                      hydrate.report_metrics(prov, "t2"))
+        self.assertIn(
+            ("gcinsight_input_available", {"tier": "t2", "input": name}, 0.0),
+            hydrate.report_metrics(prov, "t2"),
+        )
 
 
 class MaturityPublishesWithoutDisabledLabelInventoryTest(unittest.TestCase):
     """D-LBL5 owner decision: a DISABLED label_inventory leaves the labelling dimension not
     evaluable but maturity still publishes; an ENABLED one that is unavailable withholds it."""
 
-    VIEWS = ("maturity", "maturity_dimensions", "maturity_summary",
-             "value_benchmarks", "value_summary")
+    VIEWS = (
+        "maturity",
+        "maturity_dimensions",
+        "maturity_summary",
+        "value_benchmarks",
+        "value_summary",
+    )
     DISABLED = {"state": "disabled", "reason": "disabled by configuration"}
 
     def _prov(self, **kw):
@@ -206,13 +239,20 @@ class MaturityPublishesWithoutDisabledLabelInventoryTest(unittest.TestCase):
         return prov
 
     def test_fresh_disabled_publishes_and_enabled_unavailable_withholds(self):
-        _, prov = hydrate.hydrate("t3", {"dataplane": {"a": 1}}, unavailable={"label_inventory": self.DISABLED},
-                                  enabled=set(), now=NOW, loader=_loader())
+        _, prov = hydrate.hydrate(
+            "t3",
+            {"dataplane": {"a": 1}},
+            unavailable={"label_inventory": self.DISABLED},
+            enabled=set(),
+            now=NOW,
+            loader=_loader(),
+        )
         keep, withheld = hydrate.filter_views({v: [] for v in self.VIEWS}, prov)
         self.assertEqual(set(keep), set(self.VIEWS))
         self.assertEqual(withheld, {})
-        _, prov = hydrate.hydrate("t3", {"dataplane": {"a": 1}}, enabled={"label_inventory"},
-                                  now=NOW, loader=_loader())  # enabled, owner scan unreadable
+        _, prov = hydrate.hydrate(
+            "t3", {"dataplane": {"a": 1}}, enabled={"label_inventory"}, now=NOW, loader=_loader()
+        )  # enabled, owner scan unreadable
         keep, withheld = hydrate.filter_views({v: [] for v in self.VIEWS}, prov)
         self.assertEqual(set(withheld), set(self.VIEWS))
 
@@ -222,8 +262,13 @@ class MaturityPublishesWithoutDisabledLabelInventoryTest(unittest.TestCase):
         owner["meta"]["sources"] = {name: {"state": "disabled", "healthy": True}}
         for enabled, expect_keep in ((set(), True), ({name}, False)):
             with self.subTest(enabled=bool(enabled)):
-                _, prov = hydrate.hydrate("t3", {"dataplane": {"a": 1}}, enabled=enabled, now=NOW,
-                                          loader=_loader(t2=owner))
+                _, prov = hydrate.hydrate(
+                    "t3",
+                    {"dataplane": {"a": 1}},
+                    enabled=enabled,
+                    now=NOW,
+                    loader=_loader(t2=owner),
+                )
                 self.assertEqual(prov[name]["state"], "unavailable" if enabled else "disabled")
                 keep, _ = hydrate.filter_views({v: [] for v in self.VIEWS}, prov)
                 self.assertEqual(set(keep), set(self.VIEWS) if expect_keep else set())
@@ -232,23 +277,32 @@ class MaturityPublishesWithoutDisabledLabelInventoryTest(unittest.TestCase):
         for state in ("unavailable", "partial", "incompatible_schema", None):
             with self.subTest(state=state):
                 keep, _ = hydrate.filter_views(
-                    {v: [] for v in self.VIEWS}, self._prov(available=False, state=state))
+                    {v: [] for v in self.VIEWS}, self._prov(available=False, state=state)
+                )
                 self.assertEqual(keep, {})
         keep, withheld = hydrate.filter_views(
-            {"maturity": [], "labelling_findings": []}, self._prov(available=False, **{"state": "disabled"}))
+            {"maturity": [], "labelling_findings": []},
+            self._prov(available=False, **{"state": "disabled"}),
+        )
         self.assertEqual(set(keep), {"maturity"})
         self.assertIn("labelling_findings", withheld)
 
     def test_scan_plumbing_marks_unselected_label_inventory_disabled_on_every_tier(self):
         import scan
         from types import SimpleNamespace
+
         for selected in (False, True):
             cfg = SimpleNamespace(label_inventory_enabled=selected)
             disabled = scan.disabled_inputs(cfg)
             self.assertEqual("label_inventory" in disabled, not selected)
             _, prov = hydrate.hydrate(
-                "t3", {"dataplane": {"a": 1}}, unavailable=disabled,
-                enabled=set(hydrate.INPUT_OWNER) - disabled.keys(), now=NOW, loader=_loader())
+                "t3",
+                {"dataplane": {"a": 1}},
+                unavailable=disabled,
+                enabled=set(hydrate.INPUT_OWNER) - disabled.keys(),
+                now=NOW,
+                loader=_loader(),
+            )
             keep, _ = hydrate.filter_views({"maturity": []}, prov)
             self.assertEqual("maturity" in keep, not selected)
 
@@ -268,15 +322,25 @@ class AdaptiveSchemaCompatibilityTest(unittest.TestCase):
         # Include known-unsegmented discovery to exercise the old float(None) consumer path too.
         for state in ("unsegmented", "segmented", "unknown"):
             with self.subTest(segment_coverage_state=state):
-                payload = {"example": {"adaptive_metrics": {
-                    "available": True, "segment_coverage_state": state,
-                    "rules_available": False, "rules_applied": None, "adopted": None,
-                    "recommendations_pending": None, "recommendations_available": False,
-                    "series_counts_complete": False, "remediable_series": None,
-                    "remediable_series_unused": None,
-                }}}
+                payload = {
+                    "example": {
+                        "adaptive_metrics": {
+                            "available": True,
+                            "segment_coverage_state": state,
+                            "rules_available": False,
+                            "rules_applied": None,
+                            "adopted": None,
+                            "recommendations_pending": None,
+                            "recommendations_available": False,
+                            "series_counts_complete": False,
+                            "remediable_series": None,
+                            "remediable_series_unused": None,
+                        }
+                    }
+                }
                 inputs, prov = hydrate.hydrate(
-                    "t1", {}, now=NOW, loader=_loader(t3=_scan("t3", "dataplane", payload)))
+                    "t1", {}, now=NOW, loader=_loader(t3=_scan("t3", "dataplane", payload))
+                )
                 metrics, views, view_coverage = compose.build_all(stacks, coverage, **inputs)
                 keep, _ = hydrate.filter_views(views, prov)
                 self.assertIsNone(keep["cost"][0]["Adaptive recs pending"])
@@ -295,6 +359,7 @@ class LabelInventoryHydrationContract(unittest.TestCase):
         from collector.emit import budget
         from collector.sources import label_inventory as source
         from tests.test_label_inventory import SourceContracts, STACK
+
         contract = SourceContracts()
         contract.setUp()
         payload = {STACK["slug"]: contract.probe()}
@@ -311,19 +376,33 @@ class LabelInventoryHydrationContract(unittest.TestCase):
                 self.assertEqual(inputs["label_inventory"], payload)
                 self.assertTrue(prov.satisfied("label_inventory"))
                 self.assertEqual(prov["label_inventory"]["schema_version"], 1)
-                self.assertEqual(source.composition_inputs(inputs)["label_inventory"], payload,
-                                 "shipping labelling consumer must receive the private hydrated input")
-                windows = {s: p["window"] for s, p in inputs["label_inventory"][STACK["slug"]]["signals"].items()}
-                self.assertEqual(windows, {"metrics": "head", "logs": "24h", "traces": "24h", "profiles": "24h"})
+                self.assertEqual(
+                    source.composition_inputs(inputs)["label_inventory"],
+                    payload,
+                    "shipping labelling consumer must receive the private hydrated input",
+                )
+                windows = {
+                    s: p["window"]
+                    for s, p in inputs["label_inventory"][STACK["slug"]]["signals"].items()
+                }
+                self.assertEqual(
+                    windows, {"metrics": "head", "logs": "24h", "traces": "24h", "profiles": "24h"}
+                )
         inputs, prov = hydrate.hydrate("t2", {}, now=NOW, loader=_loader(t2=owner))
         self.assertNotIn("label_inventory", inputs)
-        self.assertFalse(prov.satisfied("label_inventory"), "a disabled or failed owner cannot revive last run")
-        inputs, prov = hydrate.hydrate("t2", {"label_inventory": payload}, now=NOW, loader=_loader())
+        self.assertFalse(
+            prov.satisfied("label_inventory"), "a disabled or failed owner cannot revive last run"
+        )
+        inputs, prov = hydrate.hydrate(
+            "t2", {"label_inventory": payload}, now=NOW, loader=_loader()
+        )
         self.assertEqual(inputs["label_inventory"], payload)
         self.assertEqual(prov["label_inventory"]["source"], "own")
         self.assertEqual(prov["label_inventory"]["schema_version"], 1)
         provenance_metrics = hydrate.report_metrics(prov, "t2")
-        self.assertEqual(len([m for m in provenance_metrics if m[1]["input"] == "label_inventory"]), 2)
+        self.assertEqual(
+            len([m for m in provenance_metrics if m[1]["input"] == "label_inventory"]), 2
+        )
         self.assertNotIn("request_id", json.dumps(provenance_metrics))
 
 
@@ -339,13 +418,19 @@ class LabelInventoryNonBlockingHydrationTest(unittest.TestCase):
         last_good_owner = _scan("t2", "label_inventory", last_good_payload)
         owner = _scan("t2", "insights", {"peer": {"available": True}})
         owner["meta"]["sources"] = {
-            "label_inventory": {"expected": 20, "available": 15, "healthy": False, "state": "partial"},
+            "label_inventory": {
+                "expected": 20,
+                "available": 15,
+                "healthy": False,
+                "state": "partial",
+            },
             "insights": {"expected": 5, "available": 5, "healthy": True},
         }
         # Serialize the actual omitted-input owner envelope, not a loose provenance proxy.
         stored = {"scans/t2/last-good.json": last_good_owner}
-        labelling_views = {name: ["last-good"] for name in hydrate.VIEW_INPUTS
-                           if name.startswith("labelling_")}
+        labelling_views = {
+            name: ["last-good"] for name in hydrate.VIEW_INPUTS if name.startswith("labelling_")
+        }
         for name, rows in labelling_views.items():
             stored[f"views/{name}.json"] = {"meta": {"generated_at": "last-good"}, "rows": rows}
         baseline = json.loads(json.dumps(stored))
@@ -358,23 +443,39 @@ class LabelInventoryNonBlockingHydrationTest(unittest.TestCase):
             s3.write_scan(owner, bucket="offline")
             for tier in ("t1", "t3", "t4"):
                 with self.subTest(tier=tier):
-                    inputs, prov = hydrate.hydrate(tier, {}, enabled={"label_inventory"}, now=NOW,
-                        loader=_loader(t2=stored["scans/t2/latest.json"]))
+                    inputs, prov = hydrate.hydrate(
+                        tier,
+                        {},
+                        enabled={"label_inventory"},
+                        now=NOW,
+                        loader=_loader(t2=stored["scans/t2/latest.json"]),
+                    )
                     self.assertEqual(inputs["insights"], owner["data"]["insights"])
                     self.assertNotIn("label_inventory", inputs)
                     self.assertEqual(prov["label_inventory"]["state"], "partial")
                     self.assertFalse(prov.satisfied("label_inventory"))
-                    keep, withheld = hydrate.filter_views({**labelling_views, "insights_summary": ["new-peer"]}, prov)
+                    keep, withheld = hydrate.filter_views(
+                        {**labelling_views, "insights_summary": ["new-peer"]}, prov
+                    )
                     self.assertEqual(keep, {"insights_summary": ["new-peer"]})
                     self.assertEqual(set(withheld), set(labelling_views))
                     s3.write_views(keep, {"tier": tier, "inputs": prov}, bucket="offline")
             for key, old in baseline.items():
-                self.assertEqual(stored[key], old, "last-good private input/history and views survive")
+                self.assertEqual(
+                    stored[key], old, "last-good private input/history and views survive"
+                )
 
         # An owner with a failed label input must not read even a good previous label payload.
         loader = mock.Mock(side_effect=_loader(t2=last_good_owner))
-        inputs, prov = hydrate.hydrate("t2", {}, now=NOW, loader=loader,
-            unavailable=scan.publication_inputs({"label_inventory": {}}, owner["meta"]["sources"])[1])
+        inputs, prov = hydrate.hydrate(
+            "t2",
+            {},
+            now=NOW,
+            loader=loader,
+            unavailable=scan.publication_inputs({"label_inventory": {}}, owner["meta"]["sources"])[
+                1
+            ],
+        )
         self.assertNotIn("label_inventory", inputs)
         self.assertEqual(prov["label_inventory"]["state"], "partial")
         self.assertFalse(any(call.args[0] == "t2" for call in loader.call_args_list))
@@ -387,7 +488,13 @@ class LabelInventoryNonBlockingHydrationTest(unittest.TestCase):
         payload = {STACK["slug"]: contract.probe()}
         owner = _scan("t2", "label_inventory", payload)
         owner["meta"]["sources"] = {
-            "label_inventory": {"expected": 20, "available": 17, "healthy": True, "state": "partial"}}
+            "label_inventory": {
+                "expected": 20,
+                "available": 17,
+                "healthy": True,
+                "state": "partial",
+            }
+        }
         for tier in ("t1", "t3", "t4"):
             with self.subTest(tier=tier):
                 inputs, prov = hydrate.hydrate(tier, {}, now=NOW, loader=_loader(t2=owner))
@@ -403,8 +510,9 @@ class InputSchemaVersionTest(unittest.TestCase):
         self.assertEqual(set(hydrate.INPUT_SCHEMA_VERSION), set(hydrate.INPUT_OWNER))
         for name, owner in hydrate.INPUT_OWNER.items():
             with self.subTest(input=name):
-                inputs, prov = hydrate.hydrate(owner, {name: {"example": 1}},
-                                              now=NOW, loader=_loader())
+                inputs, prov = hydrate.hydrate(
+                    owner, {name: {"example": 1}}, now=NOW, loader=_loader()
+                )
                 self.assertIn(name, inputs)
                 self.assertIs(type(prov[name]["schema_version"]), int)
                 self.assertEqual(prov[name]["schema_version"], hydrate.INPUT_SCHEMA_VERSION[name])
@@ -416,8 +524,9 @@ class InputSchemaVersionTest(unittest.TestCase):
                     source = _scan(owner, name, {"example": 1})
                     if version is not None:
                         source["meta"]["inputs"] = {name: {"schema_version": version}}
-                    inputs, prov = hydrate.hydrate("t4", {}, now=NOW,
-                                                  loader=_loader(**{owner: source}))
+                    inputs, prov = hydrate.hydrate(
+                        "t4", {}, now=NOW, loader=_loader(**{owner: source})
+                    )
                     self.assertEqual(inputs[name], {"example": 1})
                     self.assertEqual(prov[name]["schema_version"], version or 0)
                     self.assertTrue(prov.satisfied(name))
@@ -429,20 +538,22 @@ class InputSchemaVersionTest(unittest.TestCase):
                 # Deliberately opaque to this consumer. Must never reach a pillar.
                 source = _scan(owner, name, "future incompatible payload")
                 source["meta"]["inputs"] = {name: {"schema_version": version}}
-                inputs, prov = hydrate.hydrate("t4", {}, now=NOW,
-                                              loader=_loader(**{owner: source}))
+                inputs, prov = hydrate.hydrate("t4", {}, now=NOW, loader=_loader(**{owner: source}))
                 self.assertNotIn(name, inputs)
                 self.assertFalse(prov.satisfied(name))
                 self.assertEqual(prov[name]["schema_version"], version)
                 self.assertEqual(prov[name]["state"], "incompatible_schema")
-                dependent = {view: [1] for view, needed in hydrate.VIEW_INPUTS.items()
-                             if name in needed}
+                dependent = {
+                    view: [1] for view, needed in hydrate.VIEW_INPUTS.items() if name in needed
+                }
                 keep, withheld = hydrate.filter_views({"estate": [1], **dependent}, prov)
                 self.assertEqual(keep, {"estate": [1]})
                 self.assertEqual(set(withheld), set(dependent))
                 self.assertTrue(all("newer than supported" in why for why in withheld.values()))
-                names = {(metric, labels["input"])
-                         for metric, labels, _ in hydrate.report_metrics(prov, "t4")}
+                names = {
+                    (metric, labels["input"])
+                    for metric, labels, _ in hydrate.report_metrics(prov, "t4")
+                }
                 self.assertNotIn(("gcinsight_input_age_seconds", name), names)
 
     def test_malformed_explicit_versions_are_not_legacy(self):
@@ -477,21 +588,36 @@ class InputSchemaVersionTest(unittest.TestCase):
             self.assertNotIn("cost_summary", keep)
             self.assertIn("cost_summary", withheld)
             self.assertIn("estate", keep)
-            self.assertFalse(any(name.startswith("gcinsight_value_savings_")
-                                 for name, _, _ in metrics))
-            retained = _scan("t3", "dataplane", {"example": {"adaptive_metrics": {
-                "available": True, "rules_applied": 0, "adopted": False,
-                "recommendations_pending": 3, "remediable_series": 10,
-            }}})
+            self.assertFalse(
+                any(name.startswith("gcinsight_value_savings_") for name, _, _ in metrics)
+            )
+            retained = _scan(
+                "t3",
+                "dataplane",
+                {
+                    "example": {
+                        "adaptive_metrics": {
+                            "available": True,
+                            "rules_applied": 0,
+                            "adopted": False,
+                            "recommendations_pending": 3,
+                            "remediable_series": 10,
+                        }
+                    }
+                },
+            )
             inputs, prov = hydrate.hydrate("t1", {}, now=NOW, loader=_loader(t3=retained))
             metrics, views, _ = compose.build_all(stacks, coverage, **inputs)
             keep, _ = hydrate.filter_views(views, prov)
             self.assertTrue(prov.satisfied("dataplane"))
             self.assertEqual(prov["dataplane"]["schema_version"], 0)
-            self.assertIsNone(keep["cost"][0]["Adaptive recs pending"],
-                              "legacy without segmentation discovery cannot become whole-stack evidence")
-            self.assertFalse(any(name.startswith("gcinsight_value_savings_")
-                                 for name, _, _ in metrics))
+            self.assertIsNone(
+                keep["cost"][0]["Adaptive recs pending"],
+                "legacy without segmentation discovery cannot become whole-stack evidence",
+            )
+            self.assertFalse(
+                any(name.startswith("gcinsight_value_savings_") for name, _, _ in metrics)
+            )
 
     def test_actual_t3_scan_writer_serializes_versions_and_t1_reads_them_back(self):
         import scan
@@ -499,39 +625,58 @@ class InputSchemaVersionTest(unittest.TestCase):
         from tests.test_scan import FakeClient, cfg_for
 
         stacks = [{"slug": "example", "hmInstancePromUrl": "https://prom.example"}]
-        payload = {"example": {"adaptive_metrics": {
-            "available": True, "segment_coverage_state": "unknown",
-            "rules_applied": None, "adopted": None, "recommendations_pending": None,
-            "series_counts_complete": False,
-        }}}
+        payload = {
+            "example": {
+                "adaptive_metrics": {
+                    "available": True,
+                    "segment_coverage_state": "unknown",
+                    "rules_applied": None,
+                    "adopted": None,
+                    "recommendations_pending": None,
+                    "series_counts_complete": False,
+                }
+            }
+        }
         published = {}
 
         def capture(path, key, bucket, dry_run):
             published[key] = json.loads(path.read_text())
             return key
 
-        with (mock.patch.object(scan.gcom, "fetch_inventory", return_value=stacks),
-              mock.patch.object(scan.dataplane, "probe_all", return_value=payload),
-              mock.patch.object(scan, "load_ratecard", return_value=None),
-              mock.patch.object(scan, "assistant_gaps", return_value={}),
-              mock.patch.object(s3, "_put", side_effect=capture)):
+        with (
+            mock.patch.object(scan.gcom, "fetch_inventory", return_value=stacks),
+            mock.patch.object(scan.dataplane, "probe_all", return_value=payload),
+            mock.patch.object(scan, "load_ratecard", return_value=None),
+            mock.patch.object(scan, "assistant_gaps", return_value={}),
+            mock.patch.object(s3, "_put", side_effect=capture),
+        ):
             # Patch the default-bound loader explicitly without replacing hydration itself.
             real_hydrate = hydrate.hydrate
-            with mock.patch.object(hydrate, "hydrate", side_effect=lambda *a, **kw:
-                                   real_hydrate(*a, loader=_loader(), **kw)):
+            with mock.patch.object(
+                hydrate,
+                "hydrate",
+                side_effect=lambda *a, **kw: real_hydrate(*a, loader=_loader(), **kw),
+            ):
                 client = FakeClient()
                 client.attempts.by_status = {}
                 produced = scan.run_t3(client, cfg_for("t3"))
             s3.write_scan(produced, bucket="offline")
         source = published["scans/t3/latest.json"]
-        self.assertEqual(source["meta"]["inputs"]["dataplane"]["schema_version"],
-                         hydrate.INPUT_SCHEMA_VERSION["dataplane"])
-        inputs, prov = hydrate.hydrate("t1", {},
-                                      now=dt.datetime.fromisoformat(source["meta"]["generated_at"]),
-                                      loader=_loader(t3=source))
+        self.assertEqual(
+            source["meta"]["inputs"]["dataplane"]["schema_version"],
+            hydrate.INPUT_SCHEMA_VERSION["dataplane"],
+        )
+        inputs, prov = hydrate.hydrate(
+            "t1",
+            {},
+            now=dt.datetime.fromisoformat(source["meta"]["generated_at"]),
+            loader=_loader(t3=source),
+        )
         self.assertEqual(inputs["dataplane"], payload)
-        self.assertEqual(prov["dataplane"]["schema_version"],
-                         source["meta"]["inputs"]["dataplane"]["schema_version"])
+        self.assertEqual(
+            prov["dataplane"]["schema_version"],
+            source["meta"]["inputs"]["dataplane"]["schema_version"],
+        )
 
 
 class FutureTimestampTest(unittest.TestCase):
@@ -556,14 +701,19 @@ class FutureTimestampTest(unittest.TestCase):
 
                 def publish(age):
                     inputs, prov = hydrate.hydrate(
-                        "t1", {}, now=NOW,
-                        loader=_loader(t3=_scan("t3", "dataplane", data["dataplane"], age)))
-                    _, views, view_coverage = compose.build_all(
-                        stacks, coverage, now=NOW, **inputs)
+                        "t1",
+                        {},
+                        now=NOW,
+                        loader=_loader(t3=_scan("t3", "dataplane", data["dataplane"], age)),
+                    )
+                    _, views, view_coverage = compose.build_all(stacks, coverage, now=NOW, **inputs)
                     keep, withheld = hydrate.filter_views(views, prov)
-                    s3.write_views(keep, {"tier": "t1", "generated_at": NOW.isoformat(),
-                                         "inputs": prov}, bucket="offline",
-                                   view_coverage=view_coverage)
+                    s3.write_views(
+                        keep,
+                        {"tier": "t1", "generated_at": NOW.isoformat(), "inputs": prov},
+                        bucket="offline",
+                        view_coverage=view_coverage,
+                    )
                     return inputs, prov, keep, withheld
 
                 with mock.patch.object(s3, "_put", side_effect=capture):
@@ -572,19 +722,26 @@ class FutureTimestampTest(unittest.TestCase):
                     inputs, prov, keep, withheld = publish(dt.timedelta(seconds=-seconds))
 
                 entry = prov["dataplane"]
-                metrics = {(name, labels["input"]): value
-                           for name, labels, value in hydrate.report_metrics(prov, "t1")}
+                metrics = {
+                    (name, labels["input"]): value
+                    for name, labels, value in hydrate.report_metrics(prov, "t1")
+                }
                 if seconds <= 300:
                     self.assertIn("dataplane", inputs)
                     self.assertIn("cost_summary", keep)
                     self.assertTrue(prov.satisfied("dataplane"))
                     self.assertEqual(entry["age_seconds"], 0)
                     self.assertEqual(metrics[("gcinsight_input_age_seconds", "dataplane")], 0)
-                    self.assertEqual(stored["views/cost_summary.json"]["meta"]["inputs"]
-                                     ["dataplane"]["age_seconds"], 0)
+                    self.assertEqual(
+                        stored["views/cost_summary.json"]["meta"]["inputs"]["dataplane"][
+                            "age_seconds"
+                        ],
+                        0,
+                    )
                 else:
-                    self.assertNotIn("cost_summary", keep,
-                                     "future owner scan must not replace last-good view")
+                    self.assertNotIn(
+                        "cost_summary", keep, "future owner scan must not replace last-good view"
+                    )
                     self.assertNotIn("dataplane", inputs)
                     self.assertFalse(prov.satisfied("dataplane"))
                     self.assertFalse(entry["available"])
@@ -599,27 +756,47 @@ class FutureTimestampTest(unittest.TestCase):
 class StalenessTest(unittest.TestCase):
     def test_an_input_past_the_cap_is_refused(self):
         _, prov = hydrate.hydrate(
-            "t1", {}, now=NOW,
-            loader=_loader(t3=_scan("t3", "dataplane", {"d": 1}, hydrate.MAX_INPUT_AGE + dt.timedelta(seconds=1))))
+            "t1",
+            {},
+            now=NOW,
+            loader=_loader(
+                t3=_scan(
+                    "t3", "dataplane", {"d": 1}, hydrate.MAX_INPUT_AGE + dt.timedelta(seconds=1)
+                )
+            ),
+        )
         self.assertFalse(prov.satisfied("dataplane"))
         self.assertEqual(prov["dataplane"]["source"], "stale")
 
     def test_an_input_just_inside_the_cap_is_accepted(self):
         inputs, prov = hydrate.hydrate(
-            "t1", {}, now=NOW,
-            loader=_loader(t3=_scan("t3", "dataplane", {"d": 1}, hydrate.MAX_INPUT_AGE - dt.timedelta(minutes=1))))
+            "t1",
+            {},
+            now=NOW,
+            loader=_loader(
+                t3=_scan(
+                    "t3", "dataplane", {"d": 1}, hydrate.MAX_INPUT_AGE - dt.timedelta(minutes=1)
+                )
+            ),
+        )
         self.assertIn("dataplane", inputs)
         self.assertTrue(prov.satisfied("dataplane"))
 
     def test_a_stale_input_still_reports_its_age(self):
         """Blank panels AND a queryable reason, same contract as carry-forward."""
         _, prov = hydrate.hydrate(
-            "t1", {}, now=NOW,
-            loader=_loader(t3=_scan("t3", "dataplane", {"d": 1}, dt.timedelta(days=30))))
+            "t1",
+            {},
+            now=NOW,
+            loader=_loader(t3=_scan("t3", "dataplane", {"d": 1}, dt.timedelta(days=30))),
+        )
         self.assertEqual(prov["dataplane"]["age_seconds"], 30 * 86400)
 
     def test_an_unparseable_timestamp_is_treated_as_infinitely_old(self):
-        bad = {"meta": {"tier": "t3", "generated_at": "not-a-date"}, "data": {"dataplane": {"d": 1}}}
+        bad = {
+            "meta": {"tier": "t3", "generated_at": "not-a-date"},
+            "data": {"dataplane": {"d": 1}},
+        }
         _, prov = hydrate.hydrate("t1", {}, now=NOW, loader=_loader(t3=bad))
         self.assertFalse(prov.satisfied("dataplane"))
         self.assertIsNone(prov["dataplane"]["age_seconds"])
@@ -628,6 +805,7 @@ class StalenessTest(unittest.TestCase):
         """Two caps that can drift apart would mean a view withheld while its metric is still carried,
         or the reverse - the dashboard and the metric disagreeing about whether data exists."""
         from collector.emit import carry
+
         self.assertEqual(hydrate.MAX_INPUT_AGE, carry.MAX_CARRY_AGE)
 
 
@@ -635,12 +813,18 @@ class WithholdingTest(unittest.TestCase):
     """The behaviour that actually stops the shipped defect."""
 
     def _prov(self, **satisfied):
-        return hydrate.Provenance({
-            name: {"available": ok, "source": "own" if ok else "missing",
-                   "stale": not ok, "age_seconds": 0.0 if ok else None,
-                   **({} if ok else {"reason": "gatherer failed"})}
-            for name, ok in satisfied.items()
-        })
+        return hydrate.Provenance(
+            {
+                name: {
+                    "available": ok,
+                    "source": "own" if ok else "missing",
+                    "stale": not ok,
+                    "age_seconds": 0.0 if ok else None,
+                    **({} if ok else {"reason": "gatherer failed"}),
+                }
+                for name, ok in satisfied.items()
+            }
+        )
 
     def test_a_view_needing_an_unsatisfied_input_is_withheld(self):
         views = {"cost_summary": [{"a": 1}], "estate": [{"b": 2}]}
@@ -651,13 +835,19 @@ class WithholdingTest(unittest.TestCase):
         self.assertIn("gatherer failed", withheld["cost_summary"])
 
     def test_a_partial_input_preserves_the_last_good_view(self):
-        prov = hydrate.Provenance({
-            "insights": {
-                "available": False, "source": "own", "tier": "t2", "stale": False,
-                "age_seconds": None, "state": "partial",
-                "reason": "partial: 1 of 269 stacks available",
+        prov = hydrate.Provenance(
+            {
+                "insights": {
+                    "available": False,
+                    "source": "own",
+                    "tier": "t2",
+                    "stale": False,
+                    "age_seconds": None,
+                    "state": "partial",
+                    "reason": "partial: 1 of 269 stacks available",
+                }
             }
-        })
+        )
         keep, withheld = hydrate.filter_views(
             {"insights_summary": [{"Value": 99}], "estate": [{"Stacks": 269}]}, prov
         )
@@ -666,23 +856,27 @@ class WithholdingTest(unittest.TestCase):
 
     def test_an_inventory_only_view_always_publishes(self):
         prov = self._prov(dataplane=False, stack_detail=False, access_policies=False)
-        keep, _ = hydrate.filter_views({"estate": [1], "usage": [2], "cost_signal_usage": [3]}, prov)
+        keep, _ = hydrate.filter_views(
+            {"estate": [1], "usage": [2], "cost_signal_usage": [3]}, prov
+        )
         self.assertEqual(sorted(keep), ["cost_signal_usage", "estate", "usage"])
 
     def test_the_multi_input_views_need_every_one_of_their_inputs(self):
         """`risk_summary` is the view tier-ownership could not fix: it needs all three."""
         for missing in ("access_policies", "dataplane", "stack_detail"):
             with self.subTest(missing=missing):
-                prov = self._prov(**{n: (n != missing) for n in
-                                     ("access_policies", "dataplane", "stack_detail")})
+                prov = self._prov(
+                    **{n: (n != missing) for n in ("access_policies", "dataplane", "stack_detail")}
+                )
                 keep, withheld = hydrate.filter_views({"risk_summary": [1]}, prov)
                 self.assertEqual(keep, {})
                 self.assertIn("risk_summary", withheld)
 
     def test_maturity_owners_needs_two_tiers_inputs_together(self):
         """No production tier gathers both, which is why its published copy was a 2-row debug artifact."""
-        self.assertEqual(hydrate.VIEW_INPUTS["maturity_owners"],
-                         frozenset({"dataplane", "stack_detail"}))
+        self.assertEqual(
+            hydrate.VIEW_INPUTS["maturity_owners"], frozenset({"dataplane", "stack_detail"})
+        )
         prov = self._prov(dataplane=True, stack_detail=False, access_policies=True)
         keep, _ = hydrate.filter_views({"maturity_owners": [1]}, prov)
         self.assertEqual(keep, {})
@@ -710,17 +904,24 @@ class WithholdingTest(unittest.TestCase):
         """A typo here would withhold a view for ever, since the name could never be satisfied."""
         for view, needed in hydrate.VIEW_INPUTS.items():
             with self.subTest(view=view):
-                self.assertTrue(needed <= set(hydrate.INPUT_OWNER),
-                                f"{view} needs {needed - set(hydrate.INPUT_OWNER)}, which no tier gathers")
+                self.assertTrue(
+                    needed <= set(hydrate.INPUT_OWNER),
+                    f"{view} needs {needed - set(hydrate.INPUT_OWNER)}, which no tier gathers",
+                )
 
 
 class ProvenanceMetricsTest(unittest.TestCase):
     def test_availability_and_age_are_emitted(self):
         _, prov = hydrate.hydrate(
-            "t1", {}, now=NOW,
-            loader=_loader(t3=_scan("t3", "dataplane", {"d": 1}, dt.timedelta(hours=3))))
-        by = {(name, labels["input"]): value
-              for name, labels, value in hydrate.report_metrics(prov, "t1")}
+            "t1",
+            {},
+            now=NOW,
+            loader=_loader(t3=_scan("t3", "dataplane", {"d": 1}, dt.timedelta(hours=3))),
+        )
+        by = {
+            (name, labels["input"]): value
+            for name, labels, value in hydrate.report_metrics(prov, "t1")
+        }
         self.assertEqual(by[("gcinsight_input_available", "dataplane")], 1.0)
         self.assertEqual(by[("gcinsight_input_age_seconds", "dataplane")], 3 * 3600)
         self.assertEqual(by[("gcinsight_input_available", "stack_detail")], 0.0)
@@ -728,8 +929,9 @@ class ProvenanceMetricsTest(unittest.TestCase):
     def test_an_unavailable_input_emits_no_age(self):
         """A zero age would read as 'gathered just now' - the exact inversion of the truth."""
         _, prov = hydrate.hydrate("t1", {}, now=NOW, loader=_loader())
-        names = {(name, labels["input"])
-                 for name, labels, _value in hydrate.report_metrics(prov, "t1")}
+        names = {
+            (name, labels["input"]) for name, labels, _value in hydrate.report_metrics(prov, "t1")
+        }
         self.assertNotIn(("gcinsight_input_age_seconds", "dataplane"), names)
         self.assertIn(("gcinsight_input_available", "dataplane"), names)
 
@@ -744,21 +946,26 @@ class ProvenanceMetricsTest(unittest.TestCase):
             "data": {"something_else": {"x": 1}},
         }
         _, prov = hydrate.hydrate("t1", {}, now=NOW, loader=_loader(t3=failed))
-        names = {(name, labels["input"])
-                 for name, labels, _value in hydrate.report_metrics(prov, "t1")}
+        names = {
+            (name, labels["input"]) for name, labels, _value in hydrate.report_metrics(prov, "t1")
+        }
         self.assertEqual(prov["dataplane"]["age_seconds"], 10 * 60)
         self.assertNotIn(("gcinsight_input_age_seconds", "dataplane"), names)
         self.assertIn(("gcinsight_input_available", "dataplane"), names)
 
     def test_metrics_pass_the_label_guard_and_are_declared(self):
         from collector.emit.budget import CATALOGUE
+
         _, prov = hydrate.hydrate(
-            "t1", {}, now=NOW, loader=_loader(t3=_scan("t3", "dataplane", {"d": 1})))
+            "t1", {}, now=NOW, loader=_loader(t3=_scan("t3", "dataplane", {"d": 1}))
+        )
         metrics = hydrate.report_metrics(prov, "t1")
         self.assertEqual(guard.check_all(metrics), len(metrics))
         declared = {(s.name, tuple(sorted(s.labels))) for s in CATALOGUE if s.store == "mimir"}
         for name, labels, _ in metrics:
-            self.assertIn((name, tuple(sorted(labels))), declared, f"{name} undeclared in the budget")
+            self.assertIn(
+                (name, tuple(sorted(labels))), declared, f"{name} undeclared in the budget"
+            )
 
 
 class ViewInputsAreDerivedNotAssumed(unittest.TestCase):
@@ -777,12 +984,15 @@ class ViewInputsAreDerivedNotAssumed(unittest.TestCase):
         cls.fixture = FIXTURES / "compose_inputs.json"
         if not cls.fixture.exists():
             raise unittest.SkipTest(
-                f"{cls.fixture} absent - regenerate with bin/make_compose_fixture.py")
+                f"{cls.fixture} absent - regenerate with bin/make_compose_fixture.py"
+            )
         cls.data = json.loads(cls.fixture.read_text())
         # The committed fixture includes ideal and incomplete synthetic private envelopes.
         # Keep it identical to offline dashboard composition, not an injected source-only proxy.
         if not cls.data.get("label_inventory"):
-            raise AssertionError("labelling dependency derivation needs its private synthetic fixture")
+            raise AssertionError(
+                "labelling dependency derivation needs its private synthetic fixture"
+            )
 
     def _build(self, subset):
         stacks = self.data["stacks"]
@@ -796,6 +1006,7 @@ class ViewInputsAreDerivedNotAssumed(unittest.TestCase):
         # each composition to call the wall clock can invent a dependency when the loop crosses a
         # bucket boundary.
         from collector.sources import label_inventory as source
+
         _, views, _ = compose.build_all(stacks, cov, now=NOW, **source.composition_inputs(kw))
         return {n: json.dumps(r, default=str, sort_keys=True) for n, r in views.items()}
 
@@ -806,6 +1017,7 @@ class ViewInputsAreDerivedNotAssumed(unittest.TestCase):
         composition read the wall clock independently, one of its many subset builds can cross a
         boundary and make an unchanged view appear input-dependent.
         """
+
         class Before(dt.datetime):
             @classmethod
             def now(cls, tz=None):
@@ -870,14 +1082,16 @@ class LoadLatestBoundaryTest(unittest.TestCase):
         stack.start()
         self.addCleanup(stack.stop)
         factory = mock.patch.object(
-            hydrate.awsio, "_make_client",
-            lambda service, region, *, single_attempt: client)
+            hydrate.awsio, "_make_client", lambda service, region, *, single_attempt: client
+        )
         factory.start()
         self.addCleanup(factory.stop)
 
     def test_a_missing_or_unreadable_object_is_none(self):
-        for error in (aws_stub.client_error("NoSuchKey", "GetObject", 404),
-                      aws_stub.client_error("AccessDenied", "GetObject", 403)):
+        for error in (
+            aws_stub.client_error("NoSuchKey", "GetObject", 404),
+            aws_stub.client_error("AccessDenied", "GetObject", 403),
+        ):
             with self.subTest(error=str(error)):
                 client = aws_stub.StubClient()
                 client.fail("get_object", error)

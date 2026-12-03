@@ -52,12 +52,16 @@ def _cadences_from_terraform() -> dict[str, int]:
     threshold assertion below into a check against a number nobody chose.
     """
     import re
-    text = (pathlib.Path(__file__).resolve().parent.parent
-            / "terraform" / "variables.tf").read_text()
+
+    text = (
+        pathlib.Path(__file__).resolve().parent.parent / "terraform" / "variables.tf"
+    ).read_text()
     out: dict[str, int] = {}
     for tier, expr in re.findall(
-            r'^\s*(t\d)\s*=\s*\{[^}]*?schedule_expression\s*=\s*"cron\(([^)]*)\)"',
-            text, re.MULTILINE | re.DOTALL):
+        r'^\s*(t\d)\s*=\s*\{[^}]*?schedule_expression\s*=\s*"cron\(([^)]*)\)"',
+        text,
+        re.MULTILINE | re.DOTALL,
+    ):
         fields = expr.split()
         if len(fields) != 6:
             raise AssertionError(f"{tier}: unexpected cron arity in {expr!r}")
@@ -100,8 +104,11 @@ class TestWindowsExceedThresholds(unittest.TestCase):
 
     def test_the_cadences_were_actually_parsed(self):
         """A parser that silently returns {} would make every check below vacuously pass."""
-        self.assertEqual(set(self.CADENCE), set(alerts.TIERS),
-                         f"could not parse a cadence for every tier: {self.CADENCE}")
+        self.assertEqual(
+            set(self.CADENCE),
+            set(alerts.TIERS),
+            f"could not parse a cadence for every tier: {self.CADENCE}",
+        )
 
     def test_no_threshold_pages_on_a_single_late_run(self):
         """Must exceed one full cadence, or an ordinary slow run trips the alert every cycle."""
@@ -124,12 +131,16 @@ class TestWindowsExceedThresholds(unittest.TestCase):
         """Ordering that must hold or the failure presents backwards: panels would go blank BEFORE any
         alert fired, so the first symptom would be a customer asking why a dashboard is empty."""
         from collector.emit import carry
+
         cap = carry.MAX_CARRY_AGE.total_seconds()
         for tier, (_, threshold, _) in alerts.TIERS.items():
             with self.subTest(tier=tier):
-                self.assertLess(threshold, cap,
-                                f"{tier} alerts at {threshold / 3600:.0f}h but carry-forward stops at "
-                                f"{cap / 3600:.0f}h  -  the panels blank before the alert fires")
+                self.assertLess(
+                    threshold,
+                    cap,
+                    f"{tier} alerts at {threshold / 3600:.0f}h but carry-forward stops at "
+                    f"{cap / 3600:.0f}h  -  the panels blank before the alert fires",
+                )
 
 
 class TestQueryShape(unittest.TestCase):
@@ -177,16 +188,21 @@ class TestNoDataSemantics(unittest.TestCase):
 
     def test_disabled_input_has_no_series_for_the_shipped_unavailable_rule(self):
         from collector.emit import hydrate
+
         rule = alerts.input_rule()
         self.assertEqual(rule["noDataState"], "OK")
         self.assertEqual(rule["data"][0]["model"]["expr"], INPUT_FAILURE_EXPR)
         name = "library_panels_inventory"
         for state in ("disabled", "unavailable"):
             with self.subTest(state=state):
-                prov = hydrate.Provenance({name: {
-                    "available": False, "state": state, "age_seconds": None}})
-                samples = [value for metric, labels, value in hydrate.report_metrics(prov, "t2")
-                           if metric == "gcinsight_input_available" and labels["input"] == name]
+                prov = hydrate.Provenance(
+                    {name: {"available": False, "state": state, "age_seconds": None}}
+                )
+                samples = [
+                    value
+                    for metric, labels, value in hydrate.report_metrics(prov, "t2")
+                    if metric == "gcinsight_input_available" and labels["input"] == name
+                ]
                 if state == "disabled":
                     self.assertEqual(samples, [])
                 else:
@@ -200,24 +216,42 @@ class TestNoDataSemantics(unittest.TestCase):
         promtool = shutil.which("promtool")
         if promtool:
             series = 'gcinsight_input_available{tier="t2",input="%s"}'
-            fixture = {"evaluation_interval": "1m", "tests": [{
-                "interval": "1m", "input_series": [
-                    {"series": series % "disabled_lookback", "values": "0 _x10"},
-                    {"series": series % "disabled_stale", "values": "0 stale _x9"},
-                    {"series": series % "enabled_failure", "values": "0+0x10"},
-                    {"series": series % "enabled_healthy", "values": "1+0x10"},
-                    {"series": 'gcinsight_scan_completed_timestamp_seconds{tier="t2"}',
-                     "values": "0 60+0x9"},
-                ], "promql_expr_test": [{
-                    "expr": "(" + expression + ") < 1", "eval_time": "10m",
-                    "exp_samples": [{"labels": '{tier="t2",input="enabled_failure"}', "value": 0}],
-                }],
-            }]}
+            fixture = {
+                "evaluation_interval": "1m",
+                "tests": [
+                    {
+                        "interval": "1m",
+                        "input_series": [
+                            {"series": series % "disabled_lookback", "values": "0 _x10"},
+                            {"series": series % "disabled_stale", "values": "0 stale _x9"},
+                            {"series": series % "enabled_failure", "values": "0+0x10"},
+                            {"series": series % "enabled_healthy", "values": "1+0x10"},
+                            {
+                                "series": 'gcinsight_scan_completed_timestamp_seconds{tier="t2"}',
+                                "values": "0 60+0x9",
+                            },
+                        ],
+                        "promql_expr_test": [
+                            {
+                                "expr": "(" + expression + ") < 1",
+                                "eval_time": "10m",
+                                "exp_samples": [
+                                    {"labels": '{tier="t2",input="enabled_failure"}', "value": 0}
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            }
             with tempfile.TemporaryDirectory() as directory:
                 path = pathlib.Path(directory) / "input-alert.json"
                 path.write_text(json.dumps(fixture))
-                result = subprocess.run([promtool, "test", "rules", str(path)],
-                                        capture_output=True, text=True, timeout=30)
+                result = subprocess.run(
+                    [promtool, "test", "rules", str(path)],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(expression, INPUT_FAILURE_EXPR)
 
@@ -227,27 +261,59 @@ class TestNoDataSemantics(unittest.TestCase):
         self.assertEqual(evaluator, {"type": "lt", "params": [1]})
         promtool = shutil.which("promtool")
         if promtool:
-            rule_file = {"groups": [{"name": "input", "interval": "1m", "rules": [{
-                "alert": "InputUnavailable", "expr": "(" + rule["data"][0]["model"]["expr"] + ") < 1",
-                "for": rule["for"],
-            }]}]}
-            fixture = {"rule_files": ["rule.json"], "evaluation_interval": "1m", "tests": [{
-                "interval": "1m", "input_series": [
-                    {"series": 'gcinsight_input_available{tier="t1",input="enabled_failure"}',
-                     "values": "0 _x59 0 _x59"},
-                    {"series": 'gcinsight_scan_completed_timestamp_seconds{tier="t1"}',
-                     "values": "0 _x59 3600 _x59"},
-                ], "alert_rule_test": [{
-                    "alertname": "InputUnavailable", "eval_time": "40m",
-                    "exp_alerts": [{"exp_labels": {"tier": "t1", "input": "enabled_failure"}}],
-                }],
-            }]}
+            rule_file = {
+                "groups": [
+                    {
+                        "name": "input",
+                        "interval": "1m",
+                        "rules": [
+                            {
+                                "alert": "InputUnavailable",
+                                "expr": "(" + rule["data"][0]["model"]["expr"] + ") < 1",
+                                "for": rule["for"],
+                            }
+                        ],
+                    }
+                ]
+            }
+            fixture = {
+                "rule_files": ["rule.json"],
+                "evaluation_interval": "1m",
+                "tests": [
+                    {
+                        "interval": "1m",
+                        "input_series": [
+                            {
+                                "series": 'gcinsight_input_available{tier="t1",input="enabled_failure"}',
+                                "values": "0 _x59 0 _x59",
+                            },
+                            {
+                                "series": 'gcinsight_scan_completed_timestamp_seconds{tier="t1"}',
+                                "values": "0 _x59 3600 _x59",
+                            },
+                        ],
+                        "alert_rule_test": [
+                            {
+                                "alertname": "InputUnavailable",
+                                "eval_time": "40m",
+                                "exp_alerts": [
+                                    {"exp_labels": {"tier": "t1", "input": "enabled_failure"}}
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            }
             with tempfile.TemporaryDirectory() as directory:
                 path = pathlib.Path(directory)
                 (path / "rule.json").write_text(json.dumps(rule_file))
                 (path / "test.json").write_text(json.dumps(fixture))
-                result = subprocess.run([promtool, "test", "rules", str(path / "test.json")],
-                                        capture_output=True, text=True, timeout=30)
+                result = subprocess.run(
+                    [promtool, "test", "rules", str(path / "test.json")],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_no_rule_escalates_on_a_query_error(self):
@@ -261,8 +327,10 @@ class TestNoDataSemantics(unittest.TestCase):
 class TestBlastRadius(unittest.TestCase):
     def test_configured_title_separator_preserves_spacing(self):
         with mock.patch.object(alerts, "TITLE_SEPARATOR", "-"):
-            self.assertEqual(alerts.alert_title("scan coverage below floor"),
-                             "Estate insights - scan coverage below floor")
+            self.assertEqual(
+                alerts.alert_title("scan coverage below floor"),
+                "Estate insights - scan coverage below floor",
+            )
 
     def test_every_rule_is_confined_to_our_own_folder_and_group(self):
         """The stack carries 662 alert rules owned by the organisation's teams. Publishing must be incapable of
@@ -338,7 +406,10 @@ class TestNotificationRouting(unittest.TestCase):
             self.assertEqual(alerts.main(["--deactivate"]), 0)
 
         publish.assert_called_once_with(
-            "token", paused=True, receiver=None, preserve_live_state=False,
+            "token",
+            paused=True,
+            receiver=None,
+            preserve_live_state=False,
         )
 
     def test_dry_run_is_refused_for_every_write_mode_except_title_migration(self):
@@ -440,8 +511,7 @@ class TestPublishPreservesLiveState(unittest.TestCase):
         sent = self._publish(paused=True, receiver=None, preserve_live_state=True)
         rule = sent[self.LIVE["title"]]
         self.assertFalse(rule["isPaused"])
-        self.assertEqual(rule["notification_settings"],
-                         {"receiver": "gcinsight-platform-health"})
+        self.assertEqual(rule["notification_settings"], {"receiver": "gcinsight-platform-health"})
 
     def test_a_source_title_change_updates_the_same_uid_in_place(self):
         """A title edit must be an ordinary PUT, never a second POST plus an orphaned live rule."""
@@ -454,8 +524,7 @@ class TestPublishPreservesLiveState(unittest.TestCase):
         rule = sent[self.BUILT["title"]]
         self.assertEqual(rule["uid"], self.BUILT["uid"])
         self.assertFalse(rule["isPaused"])
-        self.assertEqual(rule["notification_settings"],
-                         {"receiver": "gcinsight-platform-health"})
+        self.assertEqual(rule["notification_settings"], {"receiver": "gcinsight-platform-health"})
 
     def test_a_new_rule_still_lands_paused_and_unrouted_in_the_same_run(self):
         """The two defaults must differ: safe for new, unchanged for existing."""
@@ -571,8 +640,11 @@ class TestFreshInstallIdentity(unittest.TestCase):
             self.assertEqual(alerts.publish("tok"), 0)
         finally:
             alerts._api = original
-        posted = [body for method, path, body in calls
-                  if method == "POST" and path.endswith("/alert-rules")]
+        posted = [
+            body
+            for method, path, body in calls
+            if method == "POST" and path.endswith("/alert-rules")
+        ]
         self.assertEqual({rule["uid"] for rule in posted}, set(alerts.RULE_UIDS.values()))
 
 
@@ -627,8 +699,11 @@ class TestTitleMigration(unittest.TestCase):
     def test_the_table_covers_every_rule_the_builder_produces(self):
         """A rule left out of the table keeps its old title live for ever."""
         born_after = {alerts.RULE_UIDS[key] for key in alerts.BORN_AFTER_RENAME}
-        built = {r["title"] for r in alerts.build_all(paused=True, receiver=None)
-                 if r["uid"] not in born_after}
+        built = {
+            r["title"]
+            for r in alerts.build_all(paused=True, receiver=None)
+            if r["uid"] not in born_after
+        }
         self.assertEqual(set(alerts.RENAMED_TITLES.values()), built)
 
     def test_no_new_title_still_contains_an_em_dash(self):
@@ -648,8 +723,7 @@ class TestTitleMigration(unittest.TestCase):
         self.assertEqual(body["title"], self.NEW)
         # Everything else survives verbatim - this is the property that stops a rename unrouting a rule.
         self.assertFalse(body["isPaused"])
-        self.assertEqual(body["notification_settings"],
-                         {"receiver": "gcinsight-platform-health"})
+        self.assertEqual(body["notification_settings"], {"receiver": "gcinsight-platform-health"})
         self.assertEqual(body["annotations"], {"summary": "unchanged"})
 
     def test_it_refuses_when_both_titles_already_exist(self):
@@ -683,10 +757,12 @@ class TestTitleMigration(unittest.TestCase):
         self.assertEqual(rc, 0)
         puts = [(path, body) for method, path, body in calls if method == "PUT"]
         self.assertTrue(any(path.endswith("/alert-rules/u1") for path, _body in puts))
-        self.assertFalse(any(
-            method == "POST" and body and body.get("title") == self.NEW
-            for method, _path, body in calls
-        ))
+        self.assertFalse(
+            any(
+                method == "POST" and body and body.get("title") == self.NEW
+                for method, _path, body in calls
+            )
+        )
 
     def test_dry_run_writes_nothing(self):
         rc, calls = self._run([self._live()], dry_run=True)

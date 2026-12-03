@@ -14,15 +14,32 @@ import unittest
 
 from collector.sources import adaptive_logs as al
 
-GB = 1024 ** 3
+GB = 1024**3
 
 
-def rec(volume=0, configured=0, recommended=99, queried=0, ingested=1000,
-        levels=("info",), locked=False, superseded=False, tokens=("ts=<TIMESTAMP> ", "host.internal ")):
-    return {"volume": volume, "configured_drop_rate": configured,
-            "recommended_drop_rate": recommended, "queried_lines": queried,
-            "ingested_lines": ingested, "levels": list(levels), "locked": locked,
-            "superseded": superseded, "segments": {}, "tokens": list(tokens)}
+def rec(
+    volume=0,
+    configured=0,
+    recommended=99,
+    queried=0,
+    ingested=1000,
+    levels=("info",),
+    locked=False,
+    superseded=False,
+    tokens=("ts=<TIMESTAMP> ", "host.internal "),
+):
+    return {
+        "volume": volume,
+        "configured_drop_rate": configured,
+        "recommended_drop_rate": recommended,
+        "queried_lines": queried,
+        "ingested_lines": ingested,
+        "levels": list(levels),
+        "locked": locked,
+        "superseded": superseded,
+        "segments": {},
+        "tokens": list(tokens),
+    }
 
 
 class NeverStoreTokensTest(unittest.TestCase):
@@ -33,8 +50,17 @@ class NeverStoreTokensTest(unittest.TestCase):
         """The stripping must be surgical - losing `queried_lines` would silently break the
         'safe to drop' split, which is the half of the finding that is actionable."""
         out = al.strip(rec(volume=5, queried=7))
-        for key in ("volume", "configured_drop_rate", "recommended_drop_rate", "queried_lines",
-                    "ingested_lines", "levels", "locked", "superseded", "segments"):
+        for key in (
+            "volume",
+            "configured_drop_rate",
+            "recommended_drop_rate",
+            "queried_lines",
+            "ingested_lines",
+            "levels",
+            "locked",
+            "superseded",
+            "segments",
+        ):
             self.assertIn(key, out)
 
     def test_no_raw_log_fragment_reaches_a_summary(self):
@@ -47,16 +73,22 @@ class NeverStoreTokensTest(unittest.TestCase):
 
 class PendingBytesTest(unittest.TestCase):
     def test_an_undropped_pattern_yields_its_recommended_share(self):
-        self.assertAlmostEqual(al.pending_bytes(rec(volume=100 * GB, configured=0, recommended=99)),
-                               99 * GB, delta=GB * 0.01)
+        self.assertAlmostEqual(
+            al.pending_bytes(rec(volume=100 * GB, configured=0, recommended=99)),
+            99 * GB,
+            delta=GB * 0.01,
+        )
 
     def test_a_fully_dropped_pattern_yields_NOTHING_PENDING(self):
         """Live shape: 174 of 222 recommendations on one stack sit at configured=recommended=99."""
         self.assertEqual(al.pending_bytes(rec(volume=0, configured=99, recommended=99)), 0)
 
     def test_a_partially_dropped_pattern_yields_only_the_DIFFERENCE(self):
-        self.assertAlmostEqual(al.pending_bytes(rec(volume=100 * GB, configured=50, recommended=90)),
-                               40 * GB, delta=GB * 0.01)
+        self.assertAlmostEqual(
+            al.pending_bytes(rec(volume=100 * GB, configured=50, recommended=90)),
+            40 * GB,
+            delta=GB * 0.01,
+        )
 
     def test_over_configured_is_ZERO_not_NEGATIVE(self):
         """A stack more aggressive than the recommendation has nothing pending. Letting this go
@@ -99,7 +131,9 @@ class SummariseTest(unittest.TestCase):
         """Unqueried is droppable without a review conversation; queried is not. Reporting only the
         total is what invites 'why has nobody done this'."""
         self.assertEqual(self.out["pending_unqueried"], 2)
-        self.assertAlmostEqual(self.out["pending_bytes_unqueried"] / GB, (140 + 40) * 0.99, delta=0.5)
+        self.assertAlmostEqual(
+            self.out["pending_bytes_unqueried"] / GB, (140 + 40) * 0.99, delta=0.5
+        )
 
     def test_NOTHING_in_the_summary_is_a_rate(self):
         """The API names no window and ignores every window parameter, so a per-second or per-day
@@ -123,7 +157,9 @@ class SummariseTest(unittest.TestCase):
         self.assertEqual(len(al.summarise("s", many)["sample"]), al.SAMPLE)
 
     def test_levels_are_collected_across_the_whole_payload(self):
-        out = al.summarise("s", [al.strip(rec(levels=("info",))), al.strip(rec(levels=("error", "warn")))])
+        out = al.summarise(
+            "s", [al.strip(rec(levels=("info",))), al.strip(rec(levels=("error", "warn")))]
+        )
         self.assertEqual(out["levels"], ["error", "info", "warn"])
 
     def test_an_empty_payload_is_a_real_ZERO_not_unavailable(self):
@@ -159,6 +195,7 @@ class ProbeStackTest(unittest.TestCase):
 
                 def json(self):
                     return self._p
+
             return R(status, payload)
 
     def test_the_host_comes_from_the_stacks_own_url(self):
@@ -215,6 +252,7 @@ class ProbeAllTest(unittest.TestCase):
 
                 def json(self):
                     return []
+
             return R()
 
     def test_paused_is_skipped_and_a_missing_credential_is_its_own_state(self):
@@ -225,7 +263,9 @@ class ProbeAllTest(unittest.TestCase):
 
     def test_a_stack_that_left_the_estate_gets_no_row_however_stale_the_store(self):
         """The golden rule: iterate the inventory, look the credential up - never the reverse."""
-        out = al.probe_all(self.OK(), self.STACKS, {"a": {"token": "t"}, "departed": {"token": "t"}})
+        out = al.probe_all(
+            self.OK(), self.STACKS, {"a": {"token": "t"}, "departed": {"token": "t"}}
+        )
         self.assertNotIn("departed", out)
 
     def test_one_failing_stack_does_not_fail_the_sweep(self):
@@ -244,11 +284,16 @@ class ProbeAllTest(unittest.TestCase):
 
                     def json(self):
                         return []
+
                 return R()
+
         seen = []
-        out = al.probe_all(Boom(), [self.STACKS[0], {"slug": "b", "url": "https://b.grafana.net"}],
-                           {"a": {"token": "t"}, "b": {"token": "t"}},
-                           on_error=lambda s, m: seen.append(s))
+        out = al.probe_all(
+            Boom(),
+            [self.STACKS[0], {"slug": "b", "url": "https://b.grafana.net"}],
+            {"a": {"token": "t"}, "b": {"token": "t"}},
+            on_error=lambda s, m: seen.append(s),
+        )
         self.assertEqual(out["a"]["reason"], al.TRANSPORT_ERROR)
         self.assertTrue(out["b"]["available"])
         self.assertEqual(seen, ["a"])

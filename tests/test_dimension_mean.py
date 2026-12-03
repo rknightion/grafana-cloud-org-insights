@@ -57,48 +57,83 @@ class TheMeanIsOverTheRightPopulationTest(unittest.TestCase):
     def test_a_dimension_none_scored_on_is_absent_not_zero(self):
         """The failure this test exists for: `None` averaged as 0 invents a bad score."""
         scored = [
-            {"slug": "a", "score": 50.0, "unscored_reason": None,
-             "dimensions": [{"dimension": "engagement", "score": None, "applicable": False}]},
+            {
+                "slug": "a",
+                "score": 50.0,
+                "unscored_reason": None,
+                "dimensions": [{"dimension": "engagement", "score": None, "applicable": False}],
+            },
         ]
         means = maturity.dimension_means(scored)
-        self.assertNotIn("engagement", means,
-                         "a dimension nothing could be scored on must be absent, never 0")
+        self.assertNotIn(
+            "engagement", means, "a dimension nothing could be scored on must be absent, never 0"
+        )
 
     def test_the_denominator_is_the_stacks_that_scored_that_dimension(self):
         """Two stacks scored, one not applicable: the mean is over 2, not 3."""
         scored = [
-            {"slug": "a", "score": 1.0, "unscored_reason": None,
-             "dimensions": [{"dimension": "engagement", "score": 80.0, "applicable": True}]},
-            {"slug": "b", "score": 1.0, "unscored_reason": None,
-             "dimensions": [{"dimension": "engagement", "score": 40.0, "applicable": True}]},
-            {"slug": "c", "score": 1.0, "unscored_reason": None,
-             "dimensions": [{"dimension": "engagement", "score": None, "applicable": False}]},
+            {
+                "slug": "a",
+                "score": 1.0,
+                "unscored_reason": None,
+                "dimensions": [{"dimension": "engagement", "score": 80.0, "applicable": True}],
+            },
+            {
+                "slug": "b",
+                "score": 1.0,
+                "unscored_reason": None,
+                "dimensions": [{"dimension": "engagement", "score": 40.0, "applicable": True}],
+            },
+            {
+                "slug": "c",
+                "score": 1.0,
+                "unscored_reason": None,
+                "dimensions": [{"dimension": "engagement", "score": None, "applicable": False}],
+            },
         ]
         self.assertEqual(maturity.dimension_means(scored)["engagement"], 60.0)
 
     def test_each_dimension_gets_its_own_denominator(self):
         """A stack can be scored on one dimension and not another; the means must not share an N."""
         scored = [
-            {"slug": "a", "score": 1.0, "unscored_reason": None, "dimensions": [
-                {"dimension": "engagement", "score": 100.0, "applicable": True},
-                {"dimension": "access_hygiene", "score": 50.0, "applicable": True},
-            ]},
-            {"slug": "b", "score": 1.0, "unscored_reason": None, "dimensions": [
-                {"dimension": "engagement", "score": 0.0, "applicable": True},
-                {"dimension": "access_hygiene", "score": None, "applicable": False},
-            ]},
+            {
+                "slug": "a",
+                "score": 1.0,
+                "unscored_reason": None,
+                "dimensions": [
+                    {"dimension": "engagement", "score": 100.0, "applicable": True},
+                    {"dimension": "access_hygiene", "score": 50.0, "applicable": True},
+                ],
+            },
+            {
+                "slug": "b",
+                "score": 1.0,
+                "unscored_reason": None,
+                "dimensions": [
+                    {"dimension": "engagement", "score": 0.0, "applicable": True},
+                    {"dimension": "access_hygiene", "score": None, "applicable": False},
+                ],
+            },
         ]
         means = maturity.dimension_means(scored)
-        self.assertEqual(means["engagement"], 50.0)      # over 2
+        self.assertEqual(means["engagement"], 50.0)  # over 2
         self.assertEqual(means["access_hygiene"], 50.0)  # over 1 - not 25.0
 
     def test_a_zero_score_still_counts(self):
         """0 is a judgement and must pull the mean down; only `None` is 'not judged'."""
         scored = [
-            {"slug": "a", "score": 1.0, "unscored_reason": None,
-             "dimensions": [{"dimension": "engagement", "score": 0.0, "applicable": True}]},
-            {"slug": "b", "score": 1.0, "unscored_reason": None,
-             "dimensions": [{"dimension": "engagement", "score": 100.0, "applicable": True}]},
+            {
+                "slug": "a",
+                "score": 1.0,
+                "unscored_reason": None,
+                "dimensions": [{"dimension": "engagement", "score": 0.0, "applicable": True}],
+            },
+            {
+                "slug": "b",
+                "score": 1.0,
+                "unscored_reason": None,
+                "dimensions": [{"dimension": "engagement", "score": 100.0, "applicable": True}],
+            },
         ]
         self.assertEqual(maturity.dimension_means(scored)["engagement"], 50.0)
 
@@ -108,30 +143,53 @@ class UnscoredStacksAreExcludedTest(unittest.TestCase):
         """A dormant stack may still have scoreable dimensions - it must not contribute anyway."""
         for reason in maturity.UNSCORED_REASONS:
             scored = [
-                {"slug": "good", "score": 90.0, "unscored_reason": None,
-                 "dimensions": [{"dimension": "engagement", "score": 90.0, "applicable": True}]},
-                {"slug": "out", "score": None, "unscored_reason": reason,
-                 "dimensions": [{"dimension": "engagement", "score": 10.0, "applicable": True}]},
+                {
+                    "slug": "good",
+                    "score": 90.0,
+                    "unscored_reason": None,
+                    "dimensions": [{"dimension": "engagement", "score": 90.0, "applicable": True}],
+                },
+                {
+                    "slug": "out",
+                    "score": None,
+                    "unscored_reason": reason,
+                    "dimensions": [{"dimension": "engagement", "score": 10.0, "applicable": True}],
+                },
             ]
             self.assertEqual(
-                maturity.dimension_means(scored)["engagement"], 90.0,
+                maturity.dimension_means(scored)["engagement"],
+                90.0,
                 f"a stack unscored for {reason!r} still dragged the dimension mean down",
             )
 
     def test_all_stacks_unscored_means_no_metric_at_all(self):
         scored = [
-            {"slug": "x", "score": None, "unscored_reason": "paused",
-             "dimensions": [{"dimension": "engagement", "score": 10.0, "applicable": True}]},
+            {
+                "slug": "x",
+                "score": None,
+                "unscored_reason": "paused",
+                "dimensions": [{"dimension": "engagement", "score": 10.0, "applicable": True}],
+            },
         ]
         self.assertEqual(maturity.dimension_means(scored), {})
 
     def test_the_dormant_estate_does_not_move_the_mean(self):
         """Scaled-up version: 1 healthy stack against 40 dormant ones."""
-        scored = [{"slug": "good", "score": 80.0, "unscored_reason": None,
-                   "dimensions": [{"dimension": "engagement", "score": 80.0, "applicable": True}]}]
+        scored = [
+            {
+                "slug": "good",
+                "score": 80.0,
+                "unscored_reason": None,
+                "dimensions": [{"dimension": "engagement", "score": 80.0, "applicable": True}],
+            }
+        ]
         scored += [
-            {"slug": f"test{i}", "score": None, "unscored_reason": "too_few_users",
-             "dimensions": [{"dimension": "engagement", "score": 0.0, "applicable": True}]}
+            {
+                "slug": f"test{i}",
+                "score": None,
+                "unscored_reason": "too_few_users",
+                "dimensions": [{"dimension": "engagement", "score": 0.0, "applicable": True}],
+            }
             for i in range(40)
         ]
         self.assertEqual(maturity.dimension_means(scored)["engagement"], 80.0)
@@ -142,7 +200,8 @@ class AgainstTheRealEstateTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.stacks, cls.dataplane = _load()
         cls.t3, cls.t3_views = maturity.build(
-            cls.stacks, _coverage(cls.stacks, "t3"), dataplane=cls.dataplane)
+            cls.stacks, _coverage(cls.stacks, "t3"), dataplane=cls.dataplane
+        )
         cls.t1, _ = maturity.build(cls.stacks, _coverage(cls.stacks, "t1"))
 
     def test_the_metric_is_absent_on_a_tier_with_no_dataplane(self):
@@ -176,9 +235,13 @@ class AgainstTheRealEstateTest(unittest.TestCase):
         """The view and the metric must not be two definitions that can disagree - recompute the mean
         straight from `maturity_dimensions` and require a match."""
         rows = self.t3_views["maturity_dimensions"]
-        scored_slugs = {e["slug"] for e in
-                        [maturity.score_stack(s, self.dataplane.get(str(s["slug"]))) for s in self.stacks]
-                        if e["unscored_reason"] is None}
+        scored_slugs = {
+            e["slug"]
+            for e in [
+                maturity.score_stack(s, self.dataplane.get(str(s["slug"]))) for s in self.stacks
+            ]
+            if e["unscored_reason"] is None
+        }
         buckets: dict[str, list[float]] = {}
         for r in rows:
             stack = r.get(" Stack") or r.get("Stack")
@@ -186,8 +249,9 @@ class AgainstTheRealEstateTest(unittest.TestCase):
             if stack in scored_slugs and isinstance(score, (int, float)):
                 buckets.setdefault(r["Dimension"], []).append(float(score))
         expected = {k: round(sum(v) / len(v), 1) for k, v in buckets.items() if v}
-        self.assertEqual(_means(self.t3), expected,
-                         "the metric and the view it summarises disagree")
+        self.assertEqual(
+            _means(self.t3), expected, "the metric and the view it summarises disagree"
+        )
 
     def test_the_weakest_dimension_is_identifiable(self):
         """The whole point of the metric: leadership asks which dimension is weakest."""
