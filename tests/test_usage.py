@@ -57,8 +57,11 @@ class PluginAdoptionTest(unittest.TestCase):
 
     def test_adoption_counts_stacks_not_instances(self):
         """One stack with 12 Infinity datasources is not 12 stacks' worth of adoption."""
-        infinity = [r for r in self.views["usage_plugin_adoption"]
-                    if r[" Plugin"] == "yesoreyeram-infinity-datasource"][0]
+        infinity = [
+            r
+            for r in self.views["usage_plugin_adoption"]
+            if r[" Plugin"] == "yesoreyeram-infinity-datasource"
+        ][0]
         self.assertEqual(infinity["Stacks"], 27)
         self.assertGreater(infinity["Total instances"], infinity["Stacks"])
 
@@ -79,20 +82,31 @@ class PluginAdoptionTest(unittest.TestCase):
             for row in self.views["usage_datasource_inventory"]
         )
         self.assertEqual(actual, expected)
-        self.assertFalse(any(labels for name, labels, _value in self.metrics
-                             if name.startswith("gcinsight_usage_datasource")))
+        self.assertFalse(
+            any(
+                labels
+                for name, labels, _value in self.metrics
+                if name.startswith("gcinsight_usage_datasource")
+            )
+        )
         emitted_names = {name for name, _labels, _value in self.metrics}
         self.assertNotIn("gcinsight_usage_plugin_adoption", emitted_names)
         self.assertEqual(
-            [(name, labels, value) for name, labels, value in self.metrics
-             if name == "gcinsight_usage_synthetic_monitoring_datasource_stacks"],
+            [
+                (name, labels, value)
+                for name, labels, value in self.metrics
+                if name == "gcinsight_usage_synthetic_monitoring_datasource_stacks"
+            ],
             [("gcinsight_usage_synthetic_monitoring_datasource_stacks", {}, 65.0)],
         )
 
     def test_only_the_distinct_type_count_is_published_as_the_estate_metric(self):
         """The billing total is a lossier inventory projection, so no per-stack count is justified."""
-        emitted = [(name, labels, value) for name, labels, value in self.metrics
-                   if name.startswith("gcinsight_usage_datasource_")]
+        emitted = [
+            (name, labels, value)
+            for name, labels, value in self.metrics
+            if name.startswith("gcinsight_usage_datasource_")
+        ]
         self.assertEqual(emitted, [("gcinsight_usage_datasource_types_distinct", {}, 35.0)])
         declared = {s.name: s for s in CATALOGUE if s.store == "mimir"}
         self.assertEqual(declared["gcinsight_usage_datasource_types_distinct"].series, 1)
@@ -103,6 +117,7 @@ class EnterpriseCatalogueTest(unittest.TestCase):
         from collector.httpclient import ReadOnlyClient, Response
         from collector.sources import plugin_catalog
         from collector.pillars import compose
+
         names = ("grafana-aurora-datasource", "yesoreyeram-infinity-datasource")
         stacks = [{"slug": "live", "datasourceCnts": dict.fromkeys(names, 2)}]
         requests = []
@@ -118,7 +133,8 @@ class EnterpriseCatalogueTest(unittest.TestCase):
 
         catalogue = plugin_catalog.fetch_catalogue(ReadOnlyClient(transport=transport), stacks)
         _, views, _ = compose.build_all(
-            stacks, Coverage(tier="t2", total=1),
+            stacks,
+            Coverage(tier="t2", total=1),
             stack_detail={"live": {"plugin_catalogue": catalogue}},
         )
         by = {r[" Plugin"]: r for r in views["usage_enterprise_catalogue"]}
@@ -136,12 +152,25 @@ class EnterpriseCatalogueTest(unittest.TestCase):
             {"slug": "live", "datasourceCnts": {"aurora": 2, "infinity": 1}},
             {"slug": "unknown"},
         ]
-        detail = {"live": {"plugin_catalogue": {
-            "aurora": {"available": True, "enterprise": True, "status": "enterprise",
-                       "basis": "current_public_catalogue"},
-            "infinity": {"available": True, "enterprise": False, "status": "active",
-                         "basis": "current_public_catalogue"},
-        }}, "departed": {"plugin_catalogue": {"ghost": {"enterprise": True}}}}
+        detail = {
+            "live": {
+                "plugin_catalogue": {
+                    "aurora": {
+                        "available": True,
+                        "enterprise": True,
+                        "status": "enterprise",
+                        "basis": "current_public_catalogue",
+                    },
+                    "infinity": {
+                        "available": True,
+                        "enterprise": False,
+                        "status": "active",
+                        "basis": "current_public_catalogue",
+                    },
+                }
+            },
+            "departed": {"plugin_catalogue": {"ghost": {"enterprise": True}}},
+        }
         _, views = usage.build(stacks, Coverage(tier="t2", total=2), detail, NOW)
         by = {r[" Plugin"]: r for r in views["usage_enterprise_catalogue"]}
         self.assertEqual(set(by), {"aurora", "infinity"})
@@ -158,11 +187,17 @@ class EnterpriseCatalogueTest(unittest.TestCase):
         self.assertIsNone(unknown["usage_plugin_adoption"][0]["Share of estate %"])
 
     def test_missing_metadata_never_becomes_false_or_empty_enterprise_result(self):
-        stacks = [{"slug": "a", "datasourceCnts": {"aurora": 2}},
-                  {"slug": "b", "datasourceCnts": {"aurora": 1}}]
+        stacks = [
+            {"slug": "a", "datasourceCnts": {"aurora": 2}},
+            {"slug": "b", "datasourceCnts": {"aurora": 1}},
+        ]
         for record in ({}, {"available": False}, {"available": True, "enterprise": False}):
-            _, views = usage.build(stacks, Coverage(tier="t2", total=2),
-                                   {"a": {"plugin_catalogue": {"aurora": record}}}, NOW)
+            _, views = usage.build(
+                stacks,
+                Coverage(tier="t2", total=2),
+                {"a": {"plugin_catalogue": {"aurora": record}}},
+                NOW,
+            )
             row = views["usage_enterprise_catalogue"][0]
             self.assertIsNone(row["Enterprise (current catalogue)"])
             self.assertEqual(row["Configured instances (measured)"], 3)
@@ -200,7 +235,9 @@ class StickinessTest(unittest.TestCase):
                 self.assertIsNone(row["Users (daily)"])
                 self.assertIsNone(row["Stickiness"])
                 self.assertEqual(views["usage_dormant_stacks"], [])
-                self.assertNotIn("gcinsight_usage_stickiness_ratio", {name for name, _, _ in metrics})
+                self.assertNotIn(
+                    "gcinsight_usage_stickiness_ratio", {name for name, _, _ in metrics}
+                )
                 self.assertIsNone(views["usage_summary"][0]["Value"])
 
     def test_incomplete_daily_counts_withhold_the_unqualified_total_and_estate_ratio(self):
@@ -252,12 +289,17 @@ class StickinessTest(unittest.TestCase):
                 self.assertEqual(summary["Daily users"], daily)
                 self.assertEqual(summary["Stickiness (daily / active users, estate)"], daily / 5)
                 self.assertEqual(
-                    [value for name, _, value in metrics
-                     if name == "gcinsight_usage_stickiness_ratio"], [daily / 5],
+                    [
+                        value
+                        for name, _, value in metrics
+                        if name == "gcinsight_usage_stickiness_ratio"
+                    ],
+                    [daily / 5],
                 )
         metrics, views = usage.build(
             [{"slug": "zero", "currentActiveUsers": 0, "dailyUserCnt": 0}],
-            Coverage(tier="t1", total=1), now=NOW,
+            Coverage(tier="t1", total=1),
+            now=NOW,
         )
         summary = {row[" Metric"]: row["Value"] for row in views["usage_summary"]}
         self.assertEqual(summary["Active users"], 0)
@@ -333,8 +375,9 @@ class UserRecencyTest(unittest.TestCase):
         stacks, coverage = _load()
         detail = _detail()
         metrics, views = usage.build(stacks, coverage, stack_detail=detail, now=NOW)
-        buckets = {l["kind"]: v for n, l, v in metrics
-                   if n == "gcinsight_usage_users_last_seen_bucket"}
+        buckets = {
+            l["kind"]: v for n, l, v in metrics if n == "gcinsight_usage_users_last_seen_bucket"
+        }
         self.assertEqual(set(buckets), set(usage.LAST_SEEN_BUCKETS))
         self.assertEqual(sum(buckets.values()), 12)
         self.assertEqual(len(views["usage_user_recency"]), 12)
@@ -348,12 +391,22 @@ class UserRecencyTest(unittest.TestCase):
     def test_displayed_age_and_bucket_use_the_same_rounded_value(self):
         stacks = [{"slug": "example", "currentActiveUsers": 1}]
         coverage = Coverage(tier="t2", total=1)
-        detail = {"example": {"users": [{
-            "login": "boundary@example.test",
-            "lastSeenAt": "2026-08-09T23:02:24+00:00",
-        }]}}
-        _, views = usage.build(stacks, coverage, stack_detail=detail,
-                               now=dt.datetime(2026, 8, 17, tzinfo=dt.timezone.utc))
+        detail = {
+            "example": {
+                "users": [
+                    {
+                        "login": "boundary@example.test",
+                        "lastSeenAt": "2026-08-09T23:02:24+00:00",
+                    }
+                ]
+            }
+        }
+        _, views = usage.build(
+            stacks,
+            coverage,
+            stack_detail=detail,
+            now=dt.datetime(2026, 8, 17, tzinfo=dt.timezone.utc),
+        )
         row = views["usage_user_recency"][0]
         self.assertEqual(row["Last seen (days)"], 7.0)
         self.assertEqual(row["Recency"], "7d")
@@ -403,8 +456,11 @@ class UsageGuardAndBudgetTest(unittest.TestCase):
 
     def test_dashboard_analytics_live_capability_is_stated_without_stale_coverage(self):
         _, views = usage.build(self.stacks, self.coverage, now=NOW)
-        row = [r for r in views["usage_summary"]
-               if "per-panel" in r[" Metric"] or "per-dashboard" in r[" Metric"].lower()]
+        row = [
+            r
+            for r in views["usage_summary"]
+            if "per-panel" in r[" Metric"] or "per-dashboard" in r[" Metric"].lower()
+        ]
         self.assertTrue(row)
         value = str(row[0]["Value"])
         self.assertIn("Live", value)

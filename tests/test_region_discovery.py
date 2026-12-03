@@ -47,8 +47,16 @@ class PolicyRegionDiscoveryTest(unittest.TestCase):
 
     def test_every_region_the_estate_occupies_today_is_covered(self):
         """The eight live regionSlug values as of 2026-08-20, as a regression floor."""
-        live = ("prod-eu-west-2", "prod-us-west-0", "prod-us-east-0", "prod-eu-central-0",
-                "us-azure", "prod-eu-west-3", "prod-eu-north-0", "eu")
+        live = (
+            "prod-eu-west-2",
+            "prod-us-west-0",
+            "prod-us-east-0",
+            "prod-eu-central-0",
+            "us-azure",
+            "prod-eu-west-3",
+            "prod-eu-north-0",
+            "eu",
+        )
         regions = set(gcom.policy_regions(_stacks(*live)))
         self.assertTrue(regions >= set(live))
 

@@ -58,7 +58,9 @@ class TechnologyRegistryArtifactTest(unittest.TestCase):
                 self.assertEqual(set(value), {"metric", "key", "values"})
                 self.assertIn("_", value["metric"])
             else:
-                self.assertEqual(entry["key"], "akuity", "pattern matching is an explicit exception")
+                self.assertEqual(
+                    entry["key"], "akuity", "pattern matching is an explicit exception"
+                )
                 self.assertEqual(set(value), {"prefix", "suffix"})
                 self.assertEqual(value["prefix"], "akuity_")
                 self.assertEqual(value["suffix"], "_cluster_agenthealthstatus_bool")
@@ -110,15 +112,19 @@ class TechnologyRegistryArtifactTest(unittest.TestCase):
 
     def test_the_four_http_semconv_names_are_one_any_of_technology(self):
         entry = next(entry for entry in self.registry.entries if entry.key == "otel_http")
-        self.assertEqual(set(entry.any_of), {
-            "http_server_request_duration_seconds_count",
-            "http_client_request_duration_seconds_count",
-            "http_client_duration_milliseconds_count",
-            "http_server_duration_milliseconds_count",
-        })
-        self.assertFalse({"otel_http_client", "otel_http_client_ms", "otel_http_server_ms"} & {
-            item.key for item in self.registry.entries
-        })
+        self.assertEqual(
+            set(entry.any_of),
+            {
+                "http_server_request_duration_seconds_count",
+                "http_client_request_duration_seconds_count",
+                "http_client_duration_milliseconds_count",
+                "http_server_duration_milliseconds_count",
+            },
+        )
+        self.assertFalse(
+            {"otel_http_client", "otel_http_client_ms", "otel_http_server_ms"}
+            & {item.key for item in self.registry.entries}
+        )
 
     def test_sdk_matcher_requires_the_reserved_value_not_bare_target_info_presence(self):
         entry = next(entry for entry in self.registry.entries if entry.key == "otel_sdk")
@@ -150,7 +156,9 @@ class TechnologyClassificationTest(unittest.TestCase):
         self.assertEqual(result["matched_metric_name_count"], 1)
         self.assertEqual(result["unmatched_metric_name_count"], 2)
         self.assertAlmostEqual(result["unmatched_share"], 2 / 3)
-        self.assertEqual(result["unmatched_metric_names"], ["go_build_info", "node_cpu_seconds_total"])
+        self.assertEqual(
+            result["unmatched_metric_names"], ["go_build_info", "node_cpu_seconds_total"]
+        )
         self.assertEqual(result["registry_version"], technology_registry.REGISTRY.version)
 
     def test_empty_measured_inventory_is_zero_not_a_failure(self):
@@ -165,12 +173,16 @@ class TechnologyClassificationTest(unittest.TestCase):
         raw = {
             "version": "1",
             "technologies": [
-                {"key": "a", "name": "A", "match": {
-                    "pattern": {"prefix": "shared", "suffix": "metric"}
-                }},
-                {"key": "b", "name": "B", "match": {
-                    "pattern": {"prefix": "shared", "suffix": "metric"}
-                }},
+                {
+                    "key": "a",
+                    "name": "A",
+                    "match": {"pattern": {"prefix": "shared", "suffix": "metric"}},
+                },
+                {
+                    "key": "b",
+                    "name": "B",
+                    "match": {"pattern": {"prefix": "shared", "suffix": "metric"}},
+                },
             ],
         }
         with tempfile.TemporaryDirectory() as directory:
@@ -192,32 +204,69 @@ class TechnologyClassificationTest(unittest.TestCase):
     def test_label_pairs_cannot_be_claimed_by_two_technologies(self):
         """Aggregated label values lose series identity, so duplicate metric-label claims are unsafe."""
         technologies = [
-            {"key": "a", "name": "A", "match": {"label": {
-                "metric": "target_info", "key": "telemetry_sdk_name", "values": ["a"],
-            }}},
-            {"key": "b", "name": "B", "match": {"label": {
-                "metric": "target_info", "key": "telemetry_sdk_name", "values": ["b"],
-            }}},
+            {
+                "key": "a",
+                "name": "A",
+                "match": {
+                    "label": {
+                        "metric": "target_info",
+                        "key": "telemetry_sdk_name",
+                        "values": ["a"],
+                    }
+                },
+            },
+            {
+                "key": "b",
+                "name": "B",
+                "match": {
+                    "label": {
+                        "metric": "target_info",
+                        "key": "telemetry_sdk_name",
+                        "values": ["b"],
+                    }
+                },
+            },
         ]
         with self.assertRaises(technology_registry.RegistryError):
             self._load(technologies)
 
     def test_label_evidence_classifies_only_the_bounded_match_key(self):
-        registry = self._load([{"key": "sdk", "name": "SDK", "match": {"label": {
-            "metric": "target_info", "key": "telemetry_sdk_name", "values": ["opentelemetry"],
-        }}}])
-        absent = technology_registry.classify(["target_info"], registry)
-        present = technology_registry.classify(
-            ["target_info"], registry, label_matches=["sdk"]
+        registry = self._load(
+            [
+                {
+                    "key": "sdk",
+                    "name": "SDK",
+                    "match": {
+                        "label": {
+                            "metric": "target_info",
+                            "key": "telemetry_sdk_name",
+                            "values": ["opentelemetry"],
+                        }
+                    },
+                }
+            ]
         )
+        absent = technology_registry.classify(["target_info"], registry)
+        present = technology_registry.classify(["target_info"], registry, label_matches=["sdk"])
         self.assertEqual(absent["technologies"], [])
         self.assertEqual([row["key"] for row in present["technologies"]], ["sdk"])
         self.assertEqual(present["matched_metric_name_count"], 1)
 
     def test_label_matcher_without_values_means_any_nonempty_value(self):
-        registry = self._load([{"key": "sdk", "name": "SDK", "match": {"label": {
-            "metric": "target_info", "key": "telemetry_sdk_name",
-        }}}])
+        registry = self._load(
+            [
+                {
+                    "key": "sdk",
+                    "name": "SDK",
+                    "match": {
+                        "label": {
+                            "metric": "target_info",
+                            "key": "telemetry_sdk_name",
+                        }
+                    },
+                }
+            ]
+        )
         self.assertEqual(
             technology_registry.match_label_values(
                 "target_info", "telemetry_sdk_name", ["implementation"], registry
@@ -233,34 +282,61 @@ class TechnologyClassificationTest(unittest.TestCase):
 
     def test_label_and_name_match_for_one_metric_is_ambiguous(self):
         """Label evidence must not silently override a technology already claiming the metric name."""
-        registry = self._load([
-            {"key": "name", "name": "Name", "match": {"exact": "target_info"}},
-            {"key": "label", "name": "Label", "match": {"label": {
-                "metric": "target_info", "key": "telemetry_sdk_name", "values": ["opentelemetry"],
-            }}},
-        ])
+        registry = self._load(
+            [
+                {"key": "name", "name": "Name", "match": {"exact": "target_info"}},
+                {
+                    "key": "label",
+                    "name": "Label",
+                    "match": {
+                        "label": {
+                            "metric": "target_info",
+                            "key": "telemetry_sdk_name",
+                            "values": ["opentelemetry"],
+                        }
+                    },
+                },
+            ]
+        )
         with self.assertRaises(technology_registry.AmbiguousMatch):
-            technology_registry.classify(
-                ["target_info"], registry, label_matches=["label"]
-            )
+            technology_registry.classify(["target_info"], registry, label_matches=["label"])
 
     def test_any_of_and_pattern_match_for_one_metric_is_ambiguous(self):
-        registry = self._load([
-            {"key": "names", "name": "Names", "match": {"any_of": ["shared_metric"]}},
-            {"key": "pattern", "name": "Pattern", "match": {
-                "pattern": {"prefix": "shared", "suffix": "metric"},
-            }},
-        ])
+        registry = self._load(
+            [
+                {"key": "names", "name": "Names", "match": {"any_of": ["shared_metric"]}},
+                {
+                    "key": "pattern",
+                    "name": "Pattern",
+                    "match": {
+                        "pattern": {"prefix": "shared", "suffix": "metric"},
+                    },
+                },
+            ]
+        )
         with self.assertRaises(technology_registry.AmbiguousMatch):
             technology_registry.classify(["shared_metric"], registry)
 
     def test_unknown_or_inconsistent_label_evidence_is_refused(self):
-        registry = self._load([{"key": "sdk", "name": "SDK", "match": {"label": {
-            "metric": "target_info", "key": "telemetry_sdk_name", "values": ["opentelemetry"],
-        }}}])
+        registry = self._load(
+            [
+                {
+                    "key": "sdk",
+                    "name": "SDK",
+                    "match": {
+                        "label": {
+                            "metric": "target_info",
+                            "key": "telemetry_sdk_name",
+                            "values": ["opentelemetry"],
+                        }
+                    },
+                }
+            ]
+        )
         for names, matches in ((["target_info"], ["unknown"]), ([], ["sdk"])):
-            with self.subTest(names=names, matches=matches), self.assertRaises(
-                technology_registry.RegistryError
+            with (
+                self.subTest(names=names, matches=matches),
+                self.assertRaises(technology_registry.RegistryError),
             ):
                 technology_registry.classify(names, registry, label_matches=matches)
 

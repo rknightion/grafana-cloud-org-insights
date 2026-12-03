@@ -10,8 +10,7 @@ from collector.dashboards.retention_panels import retention_panels
 
 def _expressions(panel: dict) -> list[str]:
     return [
-        query["spec"]["query"]["spec"]["expr"]
-        for query in panel["spec"]["data"]["spec"]["queries"]
+        query["spec"]["query"]["spec"]["expr"] for query in panel["spec"]["data"]["spec"]["queries"]
     ]
 
 
@@ -43,9 +42,7 @@ class RetentionPanelsTest(unittest.TestCase):
 
     def test_duration_values_are_converted_from_nanoseconds_to_days(self):
         expressions = "\n".join(
-            expression
-            for panel in self.panels.values()
-            for expression in _expressions(panel)
+            expression for panel in self.panels.values() for expression in _expressions(panel)
         )
         self.assertIn("/ 1e9 / 86400", expressions)
 
@@ -76,10 +73,15 @@ class RetentionPanelsTest(unittest.TestCase):
         )
 
     def test_day_columns_do_not_use_the_rescaling_day_unit(self):
-        overrides = self.panels["_ret_candidate_table"]["spec"]["vizConfig"]["spec"][
-            "fieldConfig"]["overrides"]
-        units = [prop["value"] for override in overrides for prop in override["properties"]
-                 if prop["id"] == "unit"]
+        overrides = self.panels["_ret_candidate_table"]["spec"]["vizConfig"]["spec"]["fieldConfig"][
+            "overrides"
+        ]
+        units = [
+            prop["value"]
+            for override in overrides
+            for prop in override["properties"]
+            if prop["id"] == "unit"
+        ]
         self.assertEqual(units, ["suffix: d", "suffix: d"])
 
     def test_global_stat_selects_the_modal_retention_value_and_counts_distinct_values(
@@ -88,18 +90,14 @@ class RetentionPanelsTest(unittest.TestCase):
         expressions = _expressions(self.panels["_ret_global"])
         self.assertIn("topk(1, count_values", expressions[0])
         self.assertIn("count(count_values", expressions[1])
-        transformations = self.panels["_ret_global"]["spec"]["data"]["spec"][
-            "transformations"
-        ]
+        transformations = self.panels["_ret_global"]["spec"]["data"]["spec"]["transformations"]
         self.assertEqual(
             [transform["spec"]["id"] for transform in transformations],
             ["labelsToFields", "merge", "organize"],
         )
         organize = transformations[-1]["spec"]["options"]
         self.assertTrue(organize["excludeByName"]["Value #A"])
-        self.assertEqual(
-            organize["renameByName"]["retention_days"], "Modal retention days"
-        )
+        self.assertEqual(organize["renameByName"]["retention_days"], "Modal retention days")
 
     def test_every_description_states_estate_wide_scope_and_individual_confirmation(
         self,
@@ -108,9 +106,7 @@ class RetentionPanelsTest(unittest.TestCase):
             with self.subTest(panel=key):
                 description = panel["spec"]["description"].lower()
                 self.assertIn("estate-wide", description)
-                self.assertIn(
-                    "collector tier confirms an individual stack", description
-                )
+                self.assertIn("collector tier confirms an individual stack", description)
 
     def test_override_wording_is_qualified_as_candidate_or_likely(self):
         for key, panel in self.panels.items():

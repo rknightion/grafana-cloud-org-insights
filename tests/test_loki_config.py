@@ -41,32 +41,44 @@ STACK = {
 
 class LokiConfigSourceTest(unittest.TestCase):
     def test_reads_the_live_plain_text_yaml_limits_contract(self):
-        client = Client([
-            Response(200, b'''discover_service_name: []
+        client = Client(
+            [
+                Response(
+                    200,
+                    b"""discover_service_name: []
 retention_period: 744h
 retention_stream:
   - period: 31d
     priority: 4
     selector: '{service="api"}'
-'''),
-            Response(200, {"items": []}),
-        ])
+""",
+                ),
+                Response(200, {"items": []}),
+            ]
+        )
 
-        limits = loki_config.probe_stack(
-            client, STACK, "cap-token", "reader-token"
-        )["limits"]
+        limits = loki_config.probe_stack(client, STACK, "cap-token", "reader-token")["limits"]
 
         self.assertTrue(limits["available"])
-        self.assertEqual(limits["retention_stream"], [{
-            "period": "31d", "priority": 4, "selector": '{service="api"}',
-        }])
+        self.assertEqual(
+            limits["retention_stream"],
+            [
+                {
+                    "period": "31d",
+                    "priority": 4,
+                    "selector": '{service="api"}',
+                }
+            ],
+        )
         self.assertEqual(limits["retention_period"], "744h")
 
     def test_live_yaml_without_stream_overrides_is_still_a_readable_limit(self):
-        client = Client([
-            Response(200, b"discover_service_name: []\nretention_period: 744h\n"),
-            Response(200, {"items": []}),
-        ])
+        client = Client(
+            [
+                Response(200, b"discover_service_name: []\nretention_period: 744h\n"),
+                Response(200, {"items": []}),
+            ]
+        )
 
         limits = loki_config.probe_stack(client, STACK, "cap", "reader")["limits"]
 
@@ -77,18 +89,25 @@ retention_stream:
     def test_witnessed_staff_body_shape_yields_the_tenant_default_and_no_stream_list(self):
         # Reduced from the 2026-11-05 staff witness: lookback `0s`, default `31d`, no
         # retention_stream key at all when a tenant has no stream rules.
-        client = Client([
-            Response(200, b"max_query_lookback: 0s\nmax_query_series: 500\n"
-                          b"retention_period: 31d\nvolume_enabled: true\n"),
-            Response(200, {"items": []}),
-        ])
+        client = Client(
+            [
+                Response(
+                    200,
+                    b"max_query_lookback: 0s\nmax_query_series: 500\n"
+                    b"retention_period: 31d\nvolume_enabled: true\n",
+                ),
+                Response(200, {"items": []}),
+            ]
+        )
         limits = loki_config.probe_stack(client, STACK, "cap", "reader")["limits"]
         self.assertEqual(limits["retention_period"], "31d")
         self.assertNotIn("retention_stream", limits)
 
     def test_duplicate_tenant_default_is_an_invalid_response(self):
-        for body in (b"retention_period: 31d\nretention_period: 90d\n",
-                     b"retention_period:\nretention_period: 31d\n"):
+        for body in (
+            b"retention_period: 31d\nretention_period: 90d\n",
+            b"retention_period:\nretention_period: 31d\n",
+        ):
             with self.subTest(body=body):
                 client = Client([Response(200, body), Response(200, {"items": []})])
                 limits = loki_config.probe_stack(client, STACK, "cap", "reader")["limits"]
@@ -96,10 +115,12 @@ retention_stream:
                 self.assertEqual(limits["state"], loki_config.INVALID_RESPONSE)
 
     def test_malformed_limits_text_is_not_promoted_to_an_empty_read(self):
-        client = Client([
-            Response(200, b"this is neither JSON nor a YAML mapping\n"),
-            Response(200, {"items": []}),
-        ])
+        client = Client(
+            [
+                Response(200, b"this is neither JSON nor a YAML mapping\n"),
+                Response(200, {"items": []}),
+            ]
+        )
 
         limits = loki_config.probe_stack(client, STACK, "cap", "reader")["limits"]
 
@@ -107,69 +128,102 @@ retention_stream:
         self.assertEqual(limits["state"], loki_config.INVALID_RESPONSE)
         self.assertNotIn("retention_stream", limits)
 
-        client = Client([
-            Response(200, b"discover_service_name: [\nretention_period: 744h\n"),
-            Response(200, {"items": []}),
-        ])
+        client = Client(
+            [
+                Response(200, b"discover_service_name: [\nretention_period: 744h\n"),
+                Response(200, {"items": []}),
+            ]
+        )
         limits = loki_config.probe_stack(client, STACK, "cap", "reader")["limits"]
         self.assertFalse(limits["available"])
         self.assertEqual(limits["state"], loki_config.INVALID_RESPONSE)
 
     def test_reads_effective_limits_with_loki_basic_auth_and_change_requests_with_reader(self):
-        client = Client([
-            Response(200, {"retention_stream": [
-                {"period": "31d", "priority": 4, "selector": "{service=\"api\"}"},
-            ]}),
-            Response(200, {"items": []}),
-        ])
+        client = Client(
+            [
+                Response(
+                    200,
+                    {
+                        "retention_stream": [
+                            {"period": "31d", "priority": 4, "selector": '{service="api"}'},
+                        ]
+                    },
+                ),
+                Response(200, {"items": []}),
+            ]
+        )
 
         out = loki_config.probe_stack(client, STACK, "cap-token", "reader-token")
 
         self.assertTrue(out["limits"]["available"])
-        self.assertEqual(out["limits"]["retention_stream"], [{
-            "period": "31d", "priority": 4, "selector": "{service=\"api\"}",
-        }])
+        self.assertEqual(
+            out["limits"]["retention_stream"],
+            [
+                {
+                    "period": "31d",
+                    "priority": 4,
+                    "selector": '{service="api"}',
+                }
+            ],
+        )
         self.assertTrue(out["change_requests"]["available"])
         self.assertEqual(out["change_requests"]["items"], [])
         limits_url, limits_kwargs = client.calls[0]
         self.assertEqual(limits_url, "https://logs.example/config/tenant/v1/limits")
         self.assertEqual(limits_kwargs["basic"], ("101", "cap-token"))
         requests_url, requests_kwargs = client.calls[1]
-        self.assertEqual(requests_url, (
-            "https://alpha.example/api/plugins/grafana-dbcfg-app/resources/v1/"
-            "lokiconfigretentions"
-        ))
+        self.assertEqual(
+            requests_url,
+            (
+                "https://alpha.example/api/plugins/grafana-dbcfg-app/resources/v1/"
+                "lokiconfigretentions"
+            ),
+        )
         self.assertEqual(requests_kwargs["bearer"], "reader-token")
 
     def test_change_request_parser_preserves_every_non_shared_spec_field(self):
-        client = Client([
-            Response(200, {}),
-            Response(200, {"items": [{
-                "spec": {
-                    "author": "operator",
-                    "message": "retain longer",
-                    "request_timestamp": "2026-01-01T00:00:00Z",
-                    "limit": {"period": "31d"},
-                    "future_extension": ["keep", "verbatim"],
-                },
-                "status": {
-                    "status": "pending",
-                    "processed_timestamp": None,
-                    "pr_info": {"number": 42},
-                },
-            }]}),
-        ])
+        client = Client(
+            [
+                Response(200, {}),
+                Response(
+                    200,
+                    {
+                        "items": [
+                            {
+                                "spec": {
+                                    "author": "operator",
+                                    "message": "retain longer",
+                                    "request_timestamp": "2026-01-01T00:00:00Z",
+                                    "limit": {"period": "31d"},
+                                    "future_extension": ["keep", "verbatim"],
+                                },
+                                "status": {
+                                    "status": "pending",
+                                    "processed_timestamp": None,
+                                    "pr_info": {"number": 42},
+                                },
+                            }
+                        ]
+                    },
+                ),
+            ]
+        )
 
-        request = loki_config.probe_stack(client, STACK, "cap", "reader")["change_requests"]["items"][0]
+        request = loki_config.probe_stack(client, STACK, "cap", "reader")["change_requests"][
+            "items"
+        ][0]
 
         self.assertEqual(request["author"], "operator")
         self.assertEqual(request["message"], "retain longer")
         self.assertEqual(request["request_timestamp"], "2026-01-01T00:00:00Z")
         self.assertEqual(request["limit"], {"period": "31d"})
-        self.assertEqual(request["opaque"], {
-            "limit": {"period": "31d"},
-            "future_extension": ["keep", "verbatim"],
-        })
+        self.assertEqual(
+            request["opaque"],
+            {
+                "limit": {"period": "31d"},
+                "future_extension": ["keep", "verbatim"],
+            },
+        )
         self.assertEqual(request["status"], "pending")
         self.assertEqual(request["pr_number"], 42)
 
@@ -210,27 +264,53 @@ class StreamPresenceProbeTest(unittest.TestCase):
     SELECTOR = '{kind="auditing"}'
 
     def probe(self, response, selectors=(SELECTOR,)):
-        client = Client([Response(200, "retention_period: 744h\n".encode()),
-                         Response(200, {"items": []}), response])
-        record = loki_config.probe_stack(client, STACK, "cap-token", "reader-token", selectors,
-                                         now=1_800_000_000)
+        client = Client(
+            [
+                Response(200, "retention_period: 744h\n".encode()),
+                Response(200, {"items": []}),
+                response,
+            ]
+        )
+        record = loki_config.probe_stack(
+            client, STACK, "cap-token", "reader-token", selectors, now=1_800_000_000
+        )
         return client, record
 
     def test_counts_distinct_streams_with_loki_basic_auth_over_the_window(self):
-        client, record = self.probe(Response(200, {"status": "success", "data": [
-            {"kind": "auditing", "service_name": "grafana-audit-log"},
-            {"kind": "auditing", "service_name": "grafana-audit-log", "host": "a"},
-            {"service_name": "grafana-audit-log", "kind": "auditing"},
-        ]}))
-        self.assertEqual(record["stream_presence"][self.SELECTOR],
-                         {"available": True, "slug": "alpha", "state": "ok", "streams": 2,
-                          "window_seconds": 7 * 86400})
+        client, record = self.probe(
+            Response(
+                200,
+                {
+                    "status": "success",
+                    "data": [
+                        {"kind": "auditing", "service_name": "grafana-audit-log"},
+                        {"kind": "auditing", "service_name": "grafana-audit-log", "host": "a"},
+                        {"service_name": "grafana-audit-log", "kind": "auditing"},
+                    ],
+                },
+            )
+        )
+        self.assertEqual(
+            record["stream_presence"][self.SELECTOR],
+            {
+                "available": True,
+                "slug": "alpha",
+                "state": "ok",
+                "streams": 2,
+                "window_seconds": 7 * 86400,
+            },
+        )
         url, kwargs = client.calls[2]
         self.assertEqual(url, "https://logs.example/loki/api/v1/series")
         self.assertEqual(kwargs["basic"], ("101", "cap-token"))
-        self.assertEqual(kwargs["params"], {
-            "match[]": self.SELECTOR, "start": (1_800_000_000 - 7 * 86400) * 1_000_000_000,
-            "end": 1_800_000_000 * 1_000_000_000})
+        self.assertEqual(
+            kwargs["params"],
+            {
+                "match[]": self.SELECTOR,
+                "start": (1_800_000_000 - 7 * 86400) * 1_000_000_000,
+                "end": 1_800_000_000 * 1_000_000_000,
+            },
+        )
         self.assertEqual(kwargs["headers"]["X-Loki-Disable-Pipeline-Wrappers"], "true")
         self.assertNotIn("grafana-audit-log", json.dumps(record))
 
@@ -256,8 +336,9 @@ class StreamPresenceProbeTest(unittest.TestCase):
                 self.assertNotIn("streams", probe)
 
     def test_no_configured_selector_makes_no_series_call(self):
-        client = Client([Response(200, "retention_period: 744h\n".encode()),
-                         Response(200, {"items": []})])
+        client = Client(
+            [Response(200, "retention_period: 744h\n".encode()), Response(200, {"items": []})]
+        )
         record = loki_config.probe_stack(client, STACK, "cap-token", "reader-token")
         self.assertNotIn("stream_presence", record)
         self.assertEqual(len(client.calls), 2)
@@ -266,8 +347,9 @@ class StreamPresenceProbeTest(unittest.TestCase):
         for stack, cap in (({**STACK, "hlInstanceUrl": ""}, "cap-token"), (STACK, "")):
             with self.subTest(cap=cap):
                 client = Client([Response(200, {"items": []})] * 3)
-                record = loki_config.probe_stack(client, stack, cap, "reader-token",
-                                                 (self.SELECTOR,), now=1_800_000_000)
+                record = loki_config.probe_stack(
+                    client, stack, cap, "reader-token", (self.SELECTOR,), now=1_800_000_000
+                )
                 self.assertFalse(record["stream_presence"][self.SELECTOR]["available"])
                 self.assertFalse(any("/series" in url for url, _ in client.calls))
 

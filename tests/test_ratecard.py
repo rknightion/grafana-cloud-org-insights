@@ -22,10 +22,14 @@ ai_tokens,2,1000000,tokens,0,USD,month,quantity,
 
 class DimensionSourceNameTest(unittest.TestCase):
     def test_assistant_source_uses_the_customer_observed_name(self):
-        self.assertEqual(ratecard.DIMENSIONS["assistant_users"].source,
-                         "grafanacloud-usage grafanacloud_assistant_active_users")
-        self.assertNotIn("grafanacloud_instance_assistant_active_users",
-                         ratecard.DIMENSIONS["assistant_users"].source)
+        self.assertEqual(
+            ratecard.DIMENSIONS["assistant_users"].source,
+            "grafanacloud-usage grafanacloud_assistant_active_users",
+        )
+        self.assertNotIn(
+            "grafanacloud_instance_assistant_active_users",
+            ratecard.DIMENSIONS["assistant_users"].source,
+        )
 
 
 class LoadingTest(unittest.TestCase):
@@ -39,8 +43,9 @@ class LoadingTest(unittest.TestCase):
     def test_a_good_card_loads_every_row(self):
         card = ratecard.loads(GOOD)
         self.assertEqual(card.currency, "USD")
-        self.assertEqual(set(card.rates), {"metrics_series", "logs_ingest_gb",
-                                          "grafana_users", "ai_tokens"})
+        self.assertEqual(
+            set(card.rates), {"metrics_series", "logs_ingest_gb", "grafana_users", "ai_tokens"}
+        )
 
     def test_pricing_divides_by_the_per_column(self):
         card = ratecard.loads(GOOD)
@@ -128,9 +133,7 @@ class LoadingTest(unittest.TestCase):
 
     def test_a_card_with_no_rows_is_not_a_card(self):
         with self.assertRaises(ratecard.InvalidRateCard):
-            ratecard.loads(
-                "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
-            )
+            ratecard.loads("dimension,rate,per,unit,included,currency,period,billing_basis,notes\n")
 
 
 class RefusalTest(unittest.TestCase):
@@ -161,14 +164,18 @@ class RefusalTest(unittest.TestCase):
 
     def test_a_blank_unit_is_an_error(self):
         with self.assertRaises(ratecard.InvalidRateCard) as error:
-            ratecard.loads("dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
-                           "metrics_series,3.37,1000,,0,USD,month,base_rate_only,\n")
+            ratecard.loads(
+                "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
+                "metrics_series,3.37,1000,,0,USD,month,base_rate_only,\n"
+            )
         self.assertIn("unit", str(error.exception).lower())
 
     def test_a_blank_currency_is_an_error(self):
         with self.assertRaises(ratecard.InvalidRateCard) as error:
-            ratecard.loads("dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
-                           "metrics_series,3.37,1000,series,0,,month,base_rate_only,\n")
+            ratecard.loads(
+                "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
+                "metrics_series,3.37,1000,series,0,,month,base_rate_only,\n"
+            )
         self.assertIn("currency", str(error.exception).lower())
 
     def test_currency_must_be_a_three_letter_code(self):
@@ -189,45 +196,58 @@ class RefusalTest(unittest.TestCase):
                 with self.assertRaises(ratecard.InvalidRateCard) as error:
                     ratecard.loads(
                         "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
-                        + row + "\n"
+                        + row
+                        + "\n"
                     )
                 self.assertIn("finite", str(error.exception).lower())
 
     def test_an_unknown_dimension_is_an_error(self):
         with self.assertRaises(ratecard.InvalidRateCard) as e:
-            ratecard.loads("dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
-                           "metrics_serieses,3.37,1000,series,0,USD,month,base_rate_only,\n")
+            ratecard.loads(
+                "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
+                "metrics_serieses,3.37,1000,series,0,USD,month,base_rate_only,\n"
+            )
         self.assertIn("metrics_serieses", str(e.exception))
         self.assertIn("metrics_series", str(e.exception), "the error should suggest the real name")
 
     def test_a_zero_divisor_is_an_error(self):
         with self.assertRaises(ratecard.InvalidRateCard):
-            ratecard.loads("dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
-                           "metrics_series,3.37,0,series,0,USD,month,base_rate_only,\n")
+            ratecard.loads(
+                "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
+                "metrics_series,3.37,0,series,0,USD,month,base_rate_only,\n"
+            )
 
     def test_a_non_numeric_rate_is_an_error(self):
         with self.assertRaises(ratecard.InvalidRateCard):
-            ratecard.loads("dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
-                           "metrics_series,three,1000,series,0,USD,month,base_rate_only,\n")
+            ratecard.loads(
+                "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
+                "metrics_series,three,1000,series,0,USD,month,base_rate_only,\n"
+            )
 
     def test_a_negative_rate_is_an_error(self):
         with self.assertRaises(ratecard.InvalidRateCard):
-            ratecard.loads("dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
-                           "metrics_series,-3.37,1000,series,0,USD,month,base_rate_only,\n")
+            ratecard.loads(
+                "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
+                "metrics_series,-3.37,1000,series,0,USD,month,base_rate_only,\n"
+            )
 
     def test_mixed_currencies_are_an_error(self):
         """Summing USD and EUR into one total is the kind of wrong that looks right."""
         with self.assertRaises(ratecard.InvalidRateCard) as e:
-            ratecard.loads("dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
-                           "metrics_series,3.37,1000,series,0,USD,month,base_rate_only,\n"
-                           "logs_ingest_gb,0.28,1,GB,0,EUR,month,quantity,\n")
+            ratecard.loads(
+                "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
+                "metrics_series,3.37,1000,series,0,USD,month,base_rate_only,\n"
+                "logs_ingest_gb,0.28,1,GB,0,EUR,month,quantity,\n"
+            )
         self.assertIn("currency", str(e.exception).lower())
 
     def test_a_duplicate_dimension_is_an_error(self):
         with self.assertRaises(ratecard.InvalidRateCard):
-            ratecard.loads("dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
-                           "metrics_series,3.37,1000,series,0,USD,month,base_rate_only,\n"
-                           "metrics_series,4.00,1000,series,0,USD,month,base_rate_only,\n")
+            ratecard.loads(
+                "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
+                "metrics_series,3.37,1000,series,0,USD,month,base_rate_only,\n"
+                "metrics_series,4.00,1000,series,0,USD,month,base_rate_only,\n"
+            )
 
     def test_a_duplicate_column_is_an_error(self):
         with self.assertRaises(ratecard.InvalidRateCard) as e:
@@ -330,6 +350,7 @@ class RefusalTest(unittest.TestCase):
         message = str(e.exception)
         self.assertIn("1000", message)
         self.assertIn("per", message)
+
 
 class DimensionContractTest(unittest.TestCase):
     def test_dpm_usage_model_is_a_public_contract(self):
@@ -440,6 +461,7 @@ class DimensionContractTest(unittest.TestCase):
 
     def test_the_unedited_example_card_is_refused_as_unpriced(self):
         import pathlib
+
         p = pathlib.Path(__file__).resolve().parent.parent / "docs" / "ratecard.example.csv"
         self.assertTrue(p.exists(), "the documented example must exist")
         with self.assertRaisesRegex(ratecard.InvalidRateCard, "rate.*above zero"):
@@ -450,9 +472,11 @@ class DimensionContractTest(unittest.TestCase):
         import csv
         import io
         import pathlib
+
         p = pathlib.Path(__file__).resolve().parent.parent / "docs" / "ratecard.example.csv"
         body = "\n".join(
-            line for line in p.read_text().splitlines()
+            line
+            for line in p.read_text().splitlines()
             if line.strip() and not line.lstrip().startswith("#")
         )
         dimensions = {row["dimension"] for row in csv.DictReader(io.StringIO(body))}
@@ -487,8 +511,8 @@ class CommentsTest(unittest.TestCase):
         text = (
             "dimension,rate,per,unit,included,currency,period,billing_basis,notes\n"
             "# explanatory comment\n"
-            "unknown_dimension,1,1,GB,0,USD,month,quantity,\"first line\n"
-            "second line\"\n"
+            'unknown_dimension,1,1,GB,0,USD,month,quantity,"first line\n'
+            'second line"\n'
         )
         with self.assertRaisesRegex(ratecard.InvalidRateCard, r"line 3"):
             ratecard.loads(text)

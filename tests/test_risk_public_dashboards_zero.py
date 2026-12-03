@@ -24,25 +24,29 @@ def build(public_record):
 
 class SuccessfulZeroTest(unittest.TestCase):
     def test_successful_zero_publishes_an_empty_view_to_clear_stale_findings(self):
-        _metrics, views = build({
-            "available": True,
-            "slug": "alpha",
-            "state": public_dashboards.OK,
-            "total": 0,
-            "listed": 0,
-            "enabled": 0,
-            "dashboards": [],
-        })
+        _metrics, views = build(
+            {
+                "available": True,
+                "slug": "alpha",
+                "state": public_dashboards.OK,
+                "total": 0,
+                "listed": 0,
+                "enabled": 0,
+                "dashboards": [],
+            }
+        )
         self.assertIn("risk_public_dashboards", views)
         self.assertEqual(views["risk_public_dashboards"], [])
 
     def test_unavailable_input_withholds_the_view_instead_of_clearing_it(self):
-        _metrics, views = build({
-            "available": False,
-            "slug": "alpha",
-            "state": public_dashboards.FORBIDDEN,
-            "detail": "HTTP 403",
-        })
+        _metrics, views = build(
+            {
+                "available": False,
+                "slug": "alpha",
+                "state": public_dashboards.FORBIDDEN,
+                "detail": "HTTP 403",
+            }
+        )
         self.assertNotIn("risk_public_dashboards", views)
 
 

@@ -18,18 +18,23 @@ def _inputs():
         "billingActiveUsers": 10,
         "currentActiveUsers": 10,
     }
-    dataplane = {"example": {"adaptive_metrics": {
-        "available": True, "segment_coverage_state": "unsegmented",
-        "adopted": False,
-        "rules_applied": 0,
-        "recommendations_pending": 1,
-        "recommendation_records_total": 1,
-        "recommendation_records_with_series_counts": 1,
-        "recommendation_records_missing_series_counts": 0,
-        "series_counts_complete": True,
-        "remediable_series": 50_000,
-        "remediable_series_unused": 40_000,
-    }}}
+    dataplane = {
+        "example": {
+            "adaptive_metrics": {
+                "available": True,
+                "segment_coverage_state": "unsegmented",
+                "adopted": False,
+                "rules_applied": 0,
+                "recommendations_pending": 1,
+                "recommendation_records_total": 1,
+                "recommendation_records_with_series_counts": 1,
+                "recommendation_records_missing_series_counts": 0,
+                "series_counts_complete": True,
+                "remediable_series": 50_000,
+                "remediable_series_unused": 40_000,
+            }
+        }
+    }
     coverage = Coverage(tier="t3", total=1)
     coverage.record_ok("example")
     return [stack], coverage, dataplane

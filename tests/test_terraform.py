@@ -62,7 +62,7 @@ def _list_items(block: str, attribute: str) -> set[str]:
 class ProvisionerProductReadsValidationTest(unittest.TestCase):
     def test_irm_alert_groups_is_an_explicit_optional_product_read_token(self):
         block = _block(VARIABLES, 'variable "provisioner_product_reads"')
-        self.assertIn('default     = []', block)
+        self.assertIn("default     = []", block)
         self.assertIn('"irm-alert-groups"', block)
 
 
@@ -73,12 +73,8 @@ class StackTokenPathPolicyTest(unittest.TestCase):
     }
 
     def test_collector_can_list_the_stack_token_path_and_read_its_children(self):
-        policy = _block(
-            IAM, 'data "aws_iam_policy_document" "stack_tokens_read"'
-        )
-        attachment = _block(
-            IAM, 'resource "aws_iam_role_policy" "task_stack_tokens"'
-        )
+        policy = _block(IAM, 'data "aws_iam_policy_document" "stack_tokens_read"')
+        attachment = _block(IAM, 'resource "aws_iam_role_policy" "task_stack_tokens"')
 
         self._assert_get_parameters_by_path_resources(policy)
         self.assertIn("role   = aws_iam_role.task.id", attachment)
@@ -167,9 +163,7 @@ class FirehoseLogPathTest(unittest.TestCase):
             self.assertIn("type        = bool", block)
             self.assertIn("default     = false", block)
 
-        stream = _block(
-            FIREHOSE, 'resource "aws_kinesis_firehose_delivery_stream" "ecs_logs"'
-        )
+        stream = _block(FIREHOSE, 'resource "aws_kinesis_firehose_delivery_stream" "ecs_logs"')
         subscription = _block(
             FIREHOSE, 'resource "aws_cloudwatch_log_subscription_filter" "ecs_logs"'
         )
@@ -184,13 +178,11 @@ class FirehoseLogPathTest(unittest.TestCase):
         self.assertNotIn('variable "firehose_endpoint', VARIABLES)
         self.assertIn("loki_hostname", MAIN)
         self.assertIn(
-            'https://aws-${local.loki_hostname}/aws-logs/api/v1/push',
+            "https://aws-${local.loki_hostname}/aws-logs/api/v1/push",
             MAIN,
         )
 
-        destination = _block(
-            FIREHOSE, 'resource "aws_kinesis_firehose_delivery_stream" "ecs_logs"'
-        )
+        destination = _block(FIREHOSE, 'resource "aws_kinesis_firehose_delivery_stream" "ecs_logs"')
         self.assertRegex(destination, r"\burl\s*=\s*local\.firehose_loki_endpoint")
 
     def test_firehose_uses_only_an_adopted_http_endpoint_secret(self):
@@ -199,9 +191,7 @@ class FirehoseLogPathTest(unittest.TestCase):
         self.assertIn("api_key", secret)
         self.assertNotRegex(FIREHOSE, r'(resource|data)\s+"aws_secretsmanager_secret"')
 
-        stream = _block(
-            FIREHOSE, 'resource "aws_kinesis_firehose_delivery_stream" "ecs_logs"'
-        )
+        stream = _block(FIREHOSE, 'resource "aws_kinesis_firehose_delivery_stream" "ecs_logs"')
         self.assertNotRegex(stream, r"\baccess_key\s*=")
         secrets = _block(stream, "secrets_manager_configuration")
         self.assertIn("enabled    = true", secrets)
@@ -209,9 +199,7 @@ class FirehoseLogPathTest(unittest.TestCase):
         self.assertIn("role_arn   = aws_iam_role.firehose[0].arn", secrets)
 
     def test_delivery_contract_is_gzip_one_megabyte_sixty_seconds_failed_only(self):
-        stream = _block(
-            FIREHOSE, 'resource "aws_kinesis_firehose_delivery_stream" "ecs_logs"'
-        )
+        stream = _block(FIREHOSE, 'resource "aws_kinesis_firehose_delivery_stream" "ecs_logs"')
         self.assertIn('destination = "http_endpoint"', stream)
         self.assertIn("buffering_size     = 1", stream)
         self.assertIn("buffering_interval = 60", stream)
@@ -223,9 +211,7 @@ class FirehoseLogPathTest(unittest.TestCase):
         self.assertIn('compression_format = "GZIP"', backup)
 
     def test_common_attributes_are_the_only_bounded_stream_labels(self):
-        stream = _block(
-            FIREHOSE, 'resource "aws_kinesis_firehose_delivery_stream" "ecs_logs"'
-        )
+        stream = _block(FIREHOSE, 'resource "aws_kinesis_firehose_delivery_stream" "ecs_logs"')
         names = set(re.findall(r'name\s*=\s*"(lbl_[A-Za-z0-9_]+)"', stream))
         self.assertEqual(self.COMMON_ATTRIBUTES, names)
         for unbounded in ("task_arn", "task_id", "container_id", "image_digest"):
@@ -235,9 +221,7 @@ class FirehoseLogPathTest(unittest.TestCase):
         kms_key = _block(VARIABLES, 'variable "firehose_access_key_secret_kms_key_arn"')
         self.assertIn('default     = ""', kms_key)
 
-        firehose_policy = _block(
-            FIREHOSE, 'data "aws_iam_policy_document" "firehose"'
-        )
+        firehose_policy = _block(FIREHOSE, 'data "aws_iam_policy_document" "firehose"')
         self.assertIn('"secretsmanager:GetSecretValue"', firehose_policy)
         self.assertIn("var.firehose_access_key_secret_arn", firehose_policy)
         self.assertIn('"kms:Decrypt"', firehose_policy)
@@ -252,14 +236,12 @@ class FirehoseLogPathTest(unittest.TestCase):
         self.assertIn("aws_kinesis_firehose_delivery_stream.ecs_logs[0].arn", subscription_policy)
 
     def test_subscription_trust_matches_the_creation_time_log_group_source_arn(self):
-        assume = _block(
-            FIREHOSE, 'data "aws_iam_policy_document" "firehose_subscription_assume"'
-        )
+        assume = _block(FIREHOSE, 'data "aws_iam_policy_document" "firehose_subscription_assume"')
         self.assertIn('test     = "ArnLike"', assume)
         self.assertIn('values = ["${aws_cloudwatch_log_group.tasks.arn}"]', assume)
         self.assertNotIn('"${aws_cloudwatch_log_group.tasks.arn}:*"', assume)
         self.assertIn('variable = "aws:SourceAccount"', assume)
-        self.assertIn('values   = [data.aws_caller_identity.current.account_id]', assume)
+        self.assertIn("values   = [data.aws_caller_identity.current.account_id]", assume)
 
     def test_every_new_named_resource_is_in_the_live_tag_gate(self):
         for label in (
@@ -292,25 +274,40 @@ class LabelRiskRetentionTest(unittest.TestCase):
         while match := re.search(r"\brule\s*\{", lifecycle[offset:]):
             start = offset + match.start()
             rule = _block(lifecycle[start:], "rule")
-            rules.append(re.sub(
-                r"\b(filter|expiration|noncurrent_version_expiration|abort_incomplete_multipart_upload)\s*\{",
-                r"\1 = {", rule,
-            ))
+            rules.append(
+                re.sub(
+                    r"\b(filter|expiration|noncurrent_version_expiration|abort_incomplete_multipart_upload)\s*\{",
+                    r"\1 = {",
+                    rule,
+                )
+            )
             offset = start + len("rule") + len(rule)
         with tempfile.TemporaryDirectory() as temp:
             Path(temp, "variables.tf").write_text(VARIABLES)
-            Path(temp, "terraform.tfvars.json").write_text(json.dumps({
-                "name_prefix": "synthetic-retention", "grafana_org_id": "synthetic",
-                "write_stack_slug": "synthetic", "mimir_write_url": "https://example.invalid",
-                "mimir_tenant": "synthetic", "loki_write_url": "https://example.invalid",
-                "loki_tenant": "synthetic", "subnet_ids": ["subnet-synthetic"],
-                "scan_retention_days": days,
-            }))
+            Path(temp, "terraform.tfvars.json").write_text(
+                json.dumps(
+                    {
+                        "name_prefix": "synthetic-retention",
+                        "grafana_org_id": "synthetic",
+                        "write_stack_slug": "synthetic",
+                        "mimir_write_url": "https://example.invalid",
+                        "mimir_tenant": "synthetic",
+                        "loki_write_url": "https://example.invalid",
+                        "loki_tenant": "synthetic",
+                        "subnet_ids": ["subnet-synthetic"],
+                        "scan_retention_days": days,
+                    }
+                )
+            )
             env = {k: v for k, v in os.environ.items() if not k.startswith("TF_VAR_")}
             rendered = subprocess.run(
-                ["tofu", "console", "-no-color"], cwd=temp, env=env,
+                ["tofu", "console", "-no-color"],
+                cwd=temp,
+                env=env,
                 input="jsonencode([" + ",\n".join(rules) + "])\n",
-                text=True, capture_output=True, timeout=30,
+                text=True,
+                capture_output=True,
+                timeout=30,
             )
         return rendered
 
@@ -322,22 +319,28 @@ class LabelRiskRetentionTest(unittest.TestCase):
                 rules = json.loads(json.loads(rendered.stdout))
                 expirations = {
                     rule["filter"].get("prefix", ""): rule["expiration"]["days"]
-                    for rule in rules if "expiration" in rule and rule["status"] == "Enabled"
+                    for rule in rules
+                    if "expiration" in rule and rule["status"] == "Enabled"
                 }
                 self.assertEqual(
-                    {"scans/": days, "views/risk_label_hygiene.json": days}, expirations,
+                    {"scans/": days, "views/risk_label_hygiene.json": days},
+                    expirations,
                     "raw matches must not survive indefinitely in the current view; other views stay last-good",
                 )
                 noncurrent = [r for r in rules if "noncurrent_version_expiration" in r]
                 self.assertEqual(1, len(noncurrent))
                 self.assertEqual({}, noncurrent[0]["filter"])
-                self.assertEqual(7, noncurrent[0]["noncurrent_version_expiration"]["noncurrent_days"])
+                self.assertEqual(
+                    7, noncurrent[0]["noncurrent_version_expiration"]["noncurrent_days"]
+                )
 
     def test_retention_rejects_nonpositive_and_fractional_days(self):
         for days in (0, -1, 1.5):
             with self.subTest(days=days):
                 rendered = self.render(days)
-                self.assertIn("scan_retention_days must be a positive whole number of days", rendered.stderr)
+                self.assertIn(
+                    "scan_retention_days must be a positive whole number of days", rendered.stderr
+                )
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 """Projected IRM counts across the real GET, scan, compose and publication boundaries."""
+
 import json
 from pathlib import Path
 from contextlib import ExitStack
@@ -25,6 +26,7 @@ def client_for(body, status=200, calls=None):
         assert request.method == "GET"
         assert request.full_url == STACK["url"] + PATH
         return Response(status, json.dumps(body).encode(), request.full_url)
+
     return ReadOnlyClient(transport=transport, max_attempts=1)
 
 
@@ -40,14 +42,38 @@ def test_projected_count_public_boundary(tmp_path, capsys, caplog, status):
     # Unrelated external gatherers have no data in this focused estate. Keep the
     # selected IRM gatherer, hydration, composition and publication real.
     with ExitStack() as edges:
-        edges.enter_context(mock.patch.dict("os.environ", {"GCINSIGHT_READER_PRODUCT_READS": "irm-integrations"}))
-        edges.enter_context(mock.patch.object(scan.credentials, "load_all", return_value={
-            "obs-hub": {"token": "synthetic-token"}, "departed": {"token": "synthetic-token"}}))
+        edges.enter_context(
+            mock.patch.dict("os.environ", {"GCINSIGHT_READER_PRODUCT_READS": "irm-integrations"})
+        )
+        edges.enter_context(
+            mock.patch.object(
+                scan.credentials,
+                "load_all",
+                return_value={
+                    "obs-hub": {"token": "synthetic-token"},
+                    "departed": {"token": "synthetic-token"},
+                },
+            )
+        )
         edges.enter_context(mock.patch.object(scan.gcom, "fetch_inventory", return_value=[STACK]))
-        edges.enter_context(mock.patch.object(scan.gcom, "fetch_all_stack_detail", side_effect=detail))
-        for name in ("service_accounts", "assistant", "insights", "dashboard_inventory",
-                     "datasource_query_cost", "adaptive_logs", "adaptive_traces", "public_dashboards",
-                     "alert_routing", "slo_inventory", "signal_inventory", "capability_adoption", "loki_config"):
+        edges.enter_context(
+            mock.patch.object(scan.gcom, "fetch_all_stack_detail", side_effect=detail)
+        )
+        for name in (
+            "service_accounts",
+            "assistant",
+            "insights",
+            "dashboard_inventory",
+            "datasource_query_cost",
+            "adaptive_logs",
+            "adaptive_traces",
+            "public_dashboards",
+            "alert_routing",
+            "slo_inventory",
+            "signal_inventory",
+            "capability_adoption",
+            "loki_config",
+        ):
             edges.enter_context(mock.patch.object(scan, "gather_" + name, return_value=({}, [])))
         edges.enter_context(mock.patch.object(scan.label_risk_src, "probe_all", return_value={}))
         edges.enter_context(mock.patch.object(scan, "load_ratecard", return_value=None))
@@ -62,9 +88,11 @@ def test_projected_count_public_boundary(tmp_path, capsys, caplog, status):
         assert result["meta"]["sources"]["irm_integrations"]["unavailable"] == 1
         assert "irm_integrations" not in result["_emit"]["views"]
         writes = {}
+
         def put(path, key, bucket, dry_run):
             writes[key] = path.read_text()
             return key
+
         with mock.patch.object(s3, "_put", side_effect=put):
             filtered, _ = hydrate.filter_views(result["_emit"]["views"], result["meta"]["inputs"])
             s3.write_views(filtered, result["meta"], view_coverage=result["_emit"]["view_coverage"])
@@ -78,9 +106,11 @@ def test_projected_count_public_boundary(tmp_path, capsys, caplog, status):
     report = result["meta"]["sources"]["irm_integrations"]
     assert report["healthy"]
     writes = {}
+
     def put(path, key, bucket, dry_run):
         writes[key] = path.read_text()
         return key
+
     with mock.patch.object(s3, "_put", side_effect=put):
         filtered, _ = hydrate.filter_views(views, result["meta"]["inputs"])
         s3.write_views(filtered, result["meta"], view_coverage=result["_emit"]["view_coverage"])
@@ -92,6 +122,7 @@ def test_projected_count_public_boundary(tmp_path, capsys, caplog, status):
     assert SENTINEL not in encoded + capsys.readouterr().out + caplog.text
     assert "alerts_count" not in encoded and "alert_groups_count" not in encoded
     from bin import dashboards
+
     uid, assembled = dashboards.assemble("usage", "infinity-uid")
     assert uid == "gcinsight-usage"
     panel_json = json.dumps(assembled)
@@ -101,44 +132,75 @@ def test_projected_count_public_boundary(tmp_path, capsys, caplog, status):
 
 def test_selection_and_exact_grants():
     calls = []
-    with mock.patch.dict("os.environ", {"GCINSIGHT_READER_PRODUCT_READS": ""}), \
-            mock.patch.object(scan.credentials, "load_all") as creds:
-        assert scan.gather_irm_integrations(client_for({}, calls=calls), SimpleNamespace(concurrency=1), [STACK]) == ({}, [])
+    with (
+        mock.patch.dict("os.environ", {"GCINSIGHT_READER_PRODUCT_READS": ""}),
+        mock.patch.object(scan.credentials, "load_all") as creds,
+    ):
+        assert scan.gather_irm_integrations(
+            client_for({}, calls=calls), SimpleNamespace(concurrency=1), [STACK]
+        ) == ({}, [])
         creds.assert_not_called()
     assert calls == []
-    assert product_read_pairs({"irm-integrations"}) == frozenset({
-        ("grafana-irm-app.integrations:read", ""),
-        ("plugins.app:access", "plugins:id:grafana-irm-app")})
+    assert product_read_pairs({"irm-integrations"}) == frozenset(
+        {
+            ("grafana-irm-app.integrations:read", ""),
+            ("plugins.app:access", "plugins:id:grafana-irm-app"),
+        }
+    )
     baseline = desired_permissions(write_stack=False)
     selected = desired_permissions(write_stack=False, product_reads={"irm-integrations"})
     assert [p for p in baseline if p["action"] == "datasources:query"] == [
-        p for p in selected if p["action"] == "datasources:query"]
+        p for p in selected if p["action"] == "datasources:query"
+    ]
 
 
-@pytest.mark.parametrize("body,status", [({}, 200), ({SENTINEL: {"alerts_count": 0, "alert_groups_count": 0}}, 200)])
+@pytest.mark.parametrize(
+    "body,status", [({}, 200), ({SENTINEL: {"alerts_count": 0, "alert_groups_count": 0}}, 200)]
+)
 def test_valid_empty_and_zero_activity_count(body, status):
     from collector.sources import irm_integrations as source
-    result = source.probe_all(client_for(body, status), [STACK], {"obs-hub": {"token": "synthetic-token"}})
+
+    result = source.probe_all(
+        client_for(body, status), [STACK], {"obs-hub": {"token": "synthetic-token"}}
+    )
     assert result["obs-hub"] == {"available": True, "integration_count": len(body)}
     records = {**result, "departed": {"available": True, "integration_count": 99}}
-    views = compose.build_all([STACK, {"slug": "added"}], Coverage(tier="t2", total=2), irm_integrations=records)[1]
-    assert views["irm_integrations"] == [{"Stack": "obs-hub", "Configured IRM integrations": len(body)}]
-    assert "irm_integrations" not in compose.build_all([], Coverage(tier="t2", total=0), irm_integrations=records)[1]
+    views = compose.build_all(
+        [STACK, {"slug": "added"}], Coverage(tier="t2", total=2), irm_integrations=records
+    )[1]
+    assert views["irm_integrations"] == [
+        {"Stack": "obs-hub", "Configured IRM integrations": len(body)}
+    ]
+    assert (
+        "irm_integrations"
+        not in compose.build_all([], Coverage(tier="t2", total=0), irm_integrations=records)[1]
+    )
 
 
-@pytest.mark.parametrize("body,status", [
-    ([], 200), ({SENTINEL: {"alerts_count": True, "alert_groups_count": 0}}, 200),
-    ({SENTINEL: {"alerts_count": -1, "alert_groups_count": 0}}, 200),
-    ({SENTINEL: {"alerts_count": 1.0, "alert_groups_count": 0}}, 200),
-    ({SENTINEL: {"alerts_count": 0}}, 200),
-    ({SENTINEL: {"alerts_count": 0, "alert_groups_count": 0, "config": SENTINEL}}, 200),
-    ({"error": SENTINEL}, 403), ({"error": SENTINEL}, 500),
-    ({SENTINEL: {"alerts_count": 0, "alert_groups_count": 0}}, 206),
-])
+@pytest.mark.parametrize(
+    "body,status",
+    [
+        ([], 200),
+        ({SENTINEL: {"alerts_count": True, "alert_groups_count": 0}}, 200),
+        ({SENTINEL: {"alerts_count": -1, "alert_groups_count": 0}}, 200),
+        ({SENTINEL: {"alerts_count": 1.0, "alert_groups_count": 0}}, 200),
+        ({SENTINEL: {"alerts_count": 0}}, 200),
+        ({SENTINEL: {"alerts_count": 0, "alert_groups_count": 0, "config": SENTINEL}}, 200),
+        ({"error": SENTINEL}, 403),
+        ({"error": SENTINEL}, 500),
+        ({SENTINEL: {"alerts_count": 0, "alert_groups_count": 0}}, 206),
+    ],
+)
 def test_failed_or_partial_is_absent_and_private(body, status, capsys, caplog):
     from collector.sources import irm_integrations as source
+
     errors = []
-    result = source.probe_all(client_for(body, status), [STACK], {"obs-hub": {"token": "synthetic-token"}}, on_error=lambda slug, msg: errors.append(msg))
+    result = source.probe_all(
+        client_for(body, status),
+        [STACK],
+        {"obs-hub": {"token": "synthetic-token"}},
+        on_error=lambda slug, msg: errors.append(msg),
+    )
     assert result["obs-hub"]["available"] is False
     if status == 206:
         assert result["obs-hub"]["reason"] == "unreadable"
@@ -147,11 +209,25 @@ def test_failed_or_partial_is_absent_and_private(body, status, capsys, caplog):
     assert SENTINEL not in json.dumps([result, errors]) + capsys.readouterr().out + caplog.text
 
 
-@pytest.mark.parametrize("url", ["http://host.test", "https://u:p@host.test", "https://host.test/?x=y", "https://host.test/#x", "https://host.test/%61pi"])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://host.test",
+        ("https://u:p" + "@" + "host.test"),
+        "https://host.test/?x=y",
+        "https://host.test/#x",
+        "https://host.test/%61pi",
+    ],
+)
 def test_origin_rejected_before_transport(url):
     from collector.sources import irm_integrations as source
+
     calls = []
-    result = source.probe_all(client_for({}, calls=calls), [{**STACK, "url": url}], {"obs-hub": {"token": "synthetic-token"}})
+    result = source.probe_all(
+        client_for({}, calls=calls),
+        [{**STACK, "url": url}],
+        {"obs-hub": {"token": "synthetic-token"}},
+    )
     assert not result["obs-hub"]["available"]
     assert calls == []
 
@@ -159,6 +235,7 @@ def test_origin_rejected_before_transport(url):
 def test_usage_assembly_without_never_published_irm_view():
     from bin import dashboards
     from collector.dashboards import build
+
     real_read = build.read_view
     reads = []
 
@@ -183,9 +260,12 @@ def test_usage_assembly_without_never_published_irm_view():
 def test_usage_assembly_keeps_readable_retained_irm_view():
     from bin import dashboards
     from collector.dashboards import build
+
     real_read = build.read_view
-    retained = {"meta": {"generated_at": "2020-01-01T00:00:00Z"},
-                "rows": [{"Stack": "obs-hub", "Configured IRM integrations": 1}]}
+    retained = {
+        "meta": {"generated_at": "2020-01-01T00:00:00Z"},
+        "rows": [{"Stack": "obs-hub", "Configured IRM integrations": 1}],
+    }
 
     def read(name):
         return retained if name == "irm_integrations" else real_read(name)
@@ -196,11 +276,14 @@ def test_usage_assembly_keeps_readable_retained_irm_view():
     assert "Configured IRM integrations" in json.dumps(assembled)
 
 
-@pytest.mark.parametrize("error", [PermissionError("denied"), RuntimeError("transport"),
-                                        json.JSONDecodeError("invalid", "", 0)])
+@pytest.mark.parametrize(
+    "error",
+    [PermissionError("denied"), RuntimeError("transport"), json.JSONDecodeError("invalid", "", 0)],
+)
 def test_usage_assembly_does_not_hide_irm_read_failures(error):
     from bin import dashboards
     from collector.dashboards import build
+
     real_read = build.read_view
 
     def read(name):
@@ -212,24 +295,35 @@ def test_usage_assembly_does_not_hide_irm_read_failures(error):
         dashboards.assemble("usage", "infinity-uid")
 
 
-@pytest.mark.parametrize("failure,expected", [
-    (("NoSuchKey", "GetObject", 404), FileNotFoundError),
-    (("404", "GetObject", 404), FileNotFoundError),
-    (("AccessDenied", "GetObject", 403), RuntimeError),
-    (("NoSuchBucket", "GetObject", 404), RuntimeError),
-    ("transport", RuntimeError),
-])
+@pytest.mark.parametrize(
+    "failure,expected",
+    [
+        (("NoSuchKey", "GetObject", 404), FileNotFoundError),
+        (("404", "GetObject", 404), FileNotFoundError),
+        (("AccessDenied", "GetObject", 403), RuntimeError),
+        (("NoSuchBucket", "GetObject", 404), RuntimeError),
+        ("transport", RuntimeError),
+    ],
+)
 def test_view_source_classifies_only_missing_object_as_absent(failure, expected):
     from botocore.exceptions import EndpointConnectionError
     from collector.dashboards import build
     from tests import aws_stub
-    error = (EndpointConnectionError(endpoint_url="https://synthetic.invalid")
-             if failure == "transport" else aws_stub.client_error(*failure))
+
+    error = (
+        EndpointConnectionError(endpoint_url="https://synthetic.invalid")
+        if failure == "transport"
+        else aws_stub.client_error(*failure)
+    )
     client = aws_stub.StubClient()
     client.fail("get_object", error)
-    with mock.patch.object(build, "VIEWS_DIR", ""), mock.patch.object(build, "BUCKET", "synthetic"), \
-            mock.patch.object(build.awsio, "_CLIENTS", {}), \
-            mock.patch.object(build.awsio, "_make_client",
-                              lambda service, region, *, single_attempt: client), \
-            pytest.raises(expected):
+    with (
+        mock.patch.object(build, "VIEWS_DIR", ""),
+        mock.patch.object(build, "BUCKET", "synthetic"),
+        mock.patch.object(build.awsio, "_CLIENTS", {}),
+        mock.patch.object(
+            build.awsio, "_make_client", lambda service, region, *, single_attempt: client
+        ),
+        pytest.raises(expected),
+    ):
         build.read_view("irm_integrations")

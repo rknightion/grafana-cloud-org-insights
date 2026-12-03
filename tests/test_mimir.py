@@ -17,6 +17,7 @@ from collector.emit.guard import DuplicateSeries, UnboundedLabel
 
 # --- an independent, generic protobuf reader ------------------------------------------------------
 
+
 def read_varint(data: bytes, pos: int) -> tuple[int, int]:
     value = shift = 0
     while True:
@@ -39,11 +40,11 @@ def parse_fields(data: bytes) -> list[tuple[int, int, bytes | int]]:
             value, pos = read_varint(data, pos)
             out.append((field, wire, value))
         elif wire == 1:
-            out.append((field, wire, data[pos:pos + 8]))
+            out.append((field, wire, data[pos : pos + 8]))
             pos += 8
         elif wire == 2:
             length, pos = read_varint(data, pos)
-            out.append((field, wire, data[pos:pos + length]))
+            out.append((field, wire, data[pos : pos + length]))
             pos += length
         else:
             raise AssertionError(f"unexpected wire type {wire}")
@@ -74,7 +75,9 @@ class SnappyTest(unittest.TestCase):
     def test_round_trip_across_sizes_that_change_the_tag_width(self):
         for size in (0, 1, 59, 60, 61, 255, 256, 65_535, 65_536, 200_000):
             data = bytes((i * 7 + 3) & 0xFF for i in range(size))
-            self.assertEqual(mimir.snappy_decompress(mimir.snappy_compress(data)), data, f"size {size}")
+            self.assertEqual(
+                mimir.snappy_decompress(mimir.snappy_compress(data)), data, f"size {size}"
+            )
 
     def test_preamble_is_the_uncompressed_length_as_a_varint(self):
         block = mimir.snappy_compress(b"x" * 300)
@@ -107,8 +110,9 @@ class ProtobufTest(unittest.TestCase):
         )
         series = decode_write_request(body)
         self.assertEqual(len(series), 1)
-        self.assertEqual(series[0]["labels"],
-                         {"__name__": "gcinsight_estate_stacks", "status": "total"})
+        self.assertEqual(
+            series[0]["labels"], {"__name__": "gcinsight_estate_stacks", "status": "total"}
+        )
         value, timestamp = series[0]["samples"][0]
         self.assertEqual(value, 271.0)
         self.assertEqual(timestamp, 1_755_460_000_000)
@@ -183,12 +187,15 @@ class ValidationTest(unittest.TestCase):
 
 class WriterTest(unittest.TestCase):
     def test_the_write_path_is_appended_once(self):
-        for base in ("https://prometheus-prod-65-prod-eu-west-2.grafana.net",
-                     "https://prometheus-prod-65-prod-eu-west-2.grafana.net/",
-                     "https://prometheus-prod-65-prod-eu-west-2.grafana.net/api/prom/push"):
+        for base in (
+            "https://prometheus-prod-65-prod-eu-west-2.grafana.net",
+            "https://prometheus-prod-65-prod-eu-west-2.grafana.net/",
+            "https://prometheus-prod-65-prod-eu-west-2.grafana.net/api/prom/push",
+        ):
             writer = mimir.RemoteWriter(base, "000000", "tok", dry_run=True)
-            self.assertEqual(writer.url,
-                             "https://prometheus-prod-65-prod-eu-west-2.grafana.net/api/prom/push")
+            self.assertEqual(
+                writer.url, "https://prometheus-prod-65-prod-eu-west-2.grafana.net/api/prom/push"
+            )
 
     def test_plain_http_is_refused(self):
         with self.assertRaises(mimir.RemoteWriteRefused):
@@ -205,6 +212,7 @@ class WriterTest(unittest.TestCase):
 
     def test_tenant_and_token_form_the_basic_auth_pair(self):
         import base64
+
         writer = mimir.RemoteWriter("https://example.grafana.net", "000000", "secret", dry_run=True)
         raw = base64.b64decode(writer._headers(1)["Authorization"].split()[1]).decode()
         self.assertEqual(raw, "000000:secret")

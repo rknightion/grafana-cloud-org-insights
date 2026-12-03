@@ -1,4 +1,5 @@
 """Exercise actual outgoing request objects, including mixed-signal collectors."""
+
 import json
 from unittest import mock
 from urllib.parse import urlsplit
@@ -7,8 +8,13 @@ import pytest
 
 from collector.httpclient import ReadOnlyClient, Response
 from collector.sources import (
-    label_inventory, label_risk, loki_config, loki_volume, rule_inventory,
-    signal_inventory, usage_insights,
+    label_inventory,
+    label_risk,
+    loki_config,
+    loki_volume,
+    rule_inventory,
+    signal_inventory,
+    usage_insights,
 )
 
 STACK = {"slug": "synthetic", "status": "active"}
@@ -37,7 +43,9 @@ def test_label_reads_protect_only_logs(source):
     assert len(requests) == 8
     for req in requests:
         headers = dict((k.lower(), v) for k, v in req.header_items())
-        assert headers.get(HEADER) == ("true" if urlsplit(req.full_url).hostname == "logs.example" else None)
+        assert headers.get(HEADER) == (
+            "true" if urlsplit(req.full_url).hostname == "logs.example" else None
+        )
         assert "authorization" in headers
 
 
@@ -60,7 +68,9 @@ def test_other_native_loki_routes_and_non_loki_rules():
     assert len(requests) == 7
     for req in requests:
         headers = {k.lower(): v for k, v in req.header_items()}
-        assert headers.get(HEADER) == ("true" if urlsplit(req.full_url).hostname == "logs.example" else None)
+        assert headers.get(HEADER) == (
+            "true" if urlsplit(req.full_url).hostname == "logs.example" else None
+        )
         assert req.get_method() == "GET"
         assert "authorization" in headers
 
@@ -76,13 +86,16 @@ def test_signal_inventory_scopes_header_to_logs():
         return Response(200, json.dumps(body).encode(), req.full_url)
 
     client = ReadOnlyClient(transport=send, max_attempts=1, deadline=60)
-    with mock.patch.object(signal_inventory.dataplane, "_connect_rpc", return_value=Response(200, b'{"names":[]}', "")):
+    with mock.patch.object(
+        signal_inventory.dataplane, "_connect_rpc", return_value=Response(200, b'{"names":[]}', "")
+    ):
         signal_inventory.probe_stack(client, STACK, "cap")
     assert any(urlsplit(req.full_url).hostname == "logs.example" for req in requests)
     assert any(urlsplit(req.full_url).hostname == "metrics.example" for req in requests)
     for req in requests:
         assert dict((k.lower(), v) for k, v in req.header_items()).get(HEADER) == (
-            "true" if urlsplit(req.full_url).hostname == "logs.example" else None)
+            "true" if urlsplit(req.full_url).hostname == "logs.example" else None
+        )
 
 
 @pytest.mark.parametrize("shared_client", [True, False])
@@ -104,11 +117,20 @@ def test_usage_insights_real_request_and_instance_guard(shared_client):
 
     with mock.patch.object(usage_insights.urllib.request, "urlopen", side_effect=urlopen):
         expr = usage_insights.SCALARS["views"] % {"sel": usage_insights.selector(instance_id="123")}
-        assert usage_insights._query("https://grafana.example", "token", expr,
-                                    expected_instance_id="123", client=client) == body
+        assert (
+            usage_insights._query(
+                "https://grafana.example", "token", expr, expected_instance_id="123", client=client
+            )
+            == body
+        )
         with pytest.raises(usage_insights.RegionalQueryRefused):
-            usage_insights._query("https://grafana.example", "token", '{job="unscoped"}',
-                                  expected_instance_id="123", client=client)
+            usage_insights._query(
+                "https://grafana.example",
+                "token",
+                '{job="unscoped"}',
+                expected_instance_id="123",
+                client=client,
+            )
     assert len(requests) == 1
     headers = {k.lower(): v for k, v in requests[0].header_items()}
     assert headers[HEADER] == "true"

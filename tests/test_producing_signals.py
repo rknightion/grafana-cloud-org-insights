@@ -14,7 +14,11 @@ class ProducingSignalsTest(unittest.TestCase):
             self.assertEqual(signal.window, "24h")
             self.assertTrue(signal.unit)
             self.assertTrue(signal.meaning)
-            self.assertTrue(signal.source_url.startswith(("https://grafana.com/", "https://github.com/grafana/")))
+            self.assertTrue(
+                signal.source_url.startswith(
+                    ("https://grafana.com/", "https://github.com/grafana/")
+                )
+            )
         for key in producing_signals.SIGNALS:
             self.assertIn(f"[{producing_signals.WINDOW}:", capability_adoption.QUERIES[key])
 
@@ -24,10 +28,15 @@ class ProducingSignalsTest(unittest.TestCase):
             {"slug": "two", "id": 2, "status": "active"},
             {"slug": "three", "id": 3, "status": "active"},
         ]
-        usage = {"available": True, "window_start": "start", "window_end": "end", "values": {
-            "metrics": {"1": 0.0, "2": 10.0, "999": 99.0},
-            "traces": {"1": 5.0, "2": 0.0},
-        }}
+        usage = {
+            "available": True,
+            "window_start": "start",
+            "window_end": "end",
+            "values": {
+                "metrics": {"1": 0.0, "2": 10.0, "999": 99.0},
+                "traces": {"1": 5.0, "2": 0.0},
+            },
+        }
         metrics, views = producing_signals.build(stacks, usage)
         self.assertEqual(metrics, [])
         rows = views[producing_signals.VIEW]
@@ -41,10 +50,10 @@ class ProducingSignalsTest(unittest.TestCase):
         self.assertIsNone(by_key["three", "Metrics"]["Value"])
 
     def test_failed_source_withholds_whole_view(self):
-        self.assertEqual(producing_signals.build([{"slug": "one", "id": 1}],
-                                                 {"available": False}), ([], {}))
-        self.assertEqual(producing_signals.build([], {"available": True, "values": {}}),
-                         ([], {}))
+        self.assertEqual(
+            producing_signals.build([{"slug": "one", "id": 1}], {"available": False}), ([], {})
+        )
+        self.assertEqual(producing_signals.build([], {"available": True, "values": {}}), ([], {}))
 
 
 if __name__ == "__main__":

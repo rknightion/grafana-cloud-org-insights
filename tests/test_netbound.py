@@ -1,4 +1,5 @@
 """Network-edge probes use child processes so a broken bound cannot hang pytest."""
+
 import subprocess
 import sys
 import textwrap
@@ -8,8 +9,12 @@ import pytest
 
 def run_probe(script, *, timeout=3):
     try:
-        result = subprocess.run([sys.executable, "-c", textwrap.dedent(script)],
-                                capture_output=True, text=True, timeout=timeout)
+        result = subprocess.run(
+            [sys.executable, "-c", textwrap.dedent(script)],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
     except subprocess.TimeoutExpired:
         pytest.fail("blocked network edge exceeded the caller/process wall-time bound")
     assert result.returncode == 0, result.stderr
@@ -173,7 +178,8 @@ def test_legacy_rpc_opener_setup_has_wall_time_bound():
 
 
 def test_surviving_dns_work_is_bounded_and_admission_fails_closed():
-    run_probe("""
+    run_probe(
+        """
         import socket
         import threading
         import time
@@ -201,7 +207,9 @@ def test_surviving_dns_work_is_bounded_and_admission_fails_closed():
         assert len(calls) == MAX_WORKERS, (len(calls), MAX_WORKERS)
         assert threading.active_count() <= MAX_WORKERS + 1, 'unbounded survivor threads'
         assert time.monotonic() - started < 2, 'saturated pool did not bound admission'
-    """, timeout=5)
+    """,
+        timeout=5,
+    )
 
 
 def test_survivor_keeps_host_slot_then_releases_it_for_recovery():

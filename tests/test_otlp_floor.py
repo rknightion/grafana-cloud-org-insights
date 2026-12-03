@@ -70,8 +70,11 @@ class TheFloorIsRealTest(unittest.TestCase):
     def test_a_large_majority_sit_on_exactly_two_series(self):
         at_floor = Counter(self.values)[2.0]
         self.assertEqual(at_floor, self.ev["summary"]["at_the_synthetic_floor_of_2"])
-        self.assertGreater(at_floor / len(self.values), 0.5,
-                           "the synthetic floor is no longer the dominant value - re-verify the threshold")
+        self.assertGreater(
+            at_floor / len(self.values),
+            0.5,
+            "the synthetic floor is no longer the dominant value - re-verify the threshold",
+        )
 
     def test_nothing_reports_zero_which_is_what_makes_a_zero_threshold_useless(self):
         """The crux. If some stacks reported 0, `> 0` would at least discriminate. None do."""
@@ -81,14 +84,20 @@ class TheFloorIsRealTest(unittest.TestCase):
     def test_the_zero_threshold_would_overstate_adoption_several_fold(self):
         naive = len([v for v in self.values if v > 0])
         real = len([v for v in self.values if v > FLOOR])
-        self.assertGreater(naive, real * 5,
-                           "the two thresholds no longer differ materially - recheck before relaxing")
+        self.assertGreater(
+            naive,
+            real * 5,
+            "the two thresholds no longer differ materially - recheck before relaxing",
+        )
 
     def test_the_thousand_threshold_selects_a_credible_minority(self):
         real = len([v for v in self.values if v > FLOOR])
         self.assertEqual(real, self.ev["summary"]["above_1000"])
-        self.assertLess(real / self.ev["summary"]["estate_total"], 0.25,
-                        "OTLP adoption above 25% would be a genuine change worth reporting, not a bug")
+        self.assertLess(
+            real / self.ev["summary"]["estate_total"],
+            0.25,
+            "OTLP adoption above 25% would be a genuine change worth reporting, not a bug",
+        )
 
     def test_the_floor_of_2_is_a_distinct_cluster_but_everything_above_it_is_a_CONTINUUM(self):
         """An honest statement of what the threshold is and is not.
@@ -118,9 +127,12 @@ class TheFloorIsRealTest(unittest.TestCase):
         band = {t: len([v for v in self.values if v > t]) for t in (500, 1000, 2500)}
         spread = max(band.values()) - min(band.values())
         naive_error = len([v for v in self.values if v > 0]) - band[1000]
-        self.assertGreater(naive_error, spread * 10,
-                           f"threshold choice (spread {spread}) is no longer dwarfed by the >0 error "
-                           f"({naive_error}) - the reasoning here needs revisiting: {band}")
+        self.assertGreater(
+            naive_error,
+            spread * 10,
+            f"threshold choice (spread {spread}) is no longer dwarfed by the >0 error "
+            f"({naive_error}) - the reasoning here needs revisiting: {band}",
+        )
 
     def test_the_real_adopters_are_orders_of_magnitude_above_the_floor(self):
         """Confirms the two populations are genuinely distinct rather than a continuum."""
@@ -132,19 +144,22 @@ class ItMatchesThePillarTest(unittest.TestCase):
     def test_the_pillar_uses_the_shared_floor_constant(self):
         """One definition, imported - not a number restated in two modules."""
         from collector.pillars import usage
+
         self.assertEqual(usage.USAGE_FLOOR, FLOOR)
 
     def test_the_pillar_cites_the_committed_evidence(self):
         """The trap was 'live-verified, not reproducible'. The fix is only real if the code points at
         the file that now reproduces it."""
-        text = (pathlib.Path(__file__).resolve().parent.parent
-                / "collector" / "pillars" / "usage.py").read_text()
+        text = (
+            pathlib.Path(__file__).resolve().parent.parent / "collector" / "pillars" / "usage.py"
+        ).read_text()
         self.assertIn("otlp-floor.json", text)
 
     def test_the_pillar_does_not_copy_the_mutable_measurement_into_permanent_prose(self):
         """The evidence owns the dated count; always-on source text owns only the rule and pointer."""
-        text = (pathlib.Path(__file__).resolve().parent.parent
-                / "collector" / "pillars" / "usage.py").read_text()
+        text = (
+            pathlib.Path(__file__).resolve().parent.parent / "collector" / "pillars" / "usage.py"
+        ).read_text()
         self.assertNotIn(str(_evidence()["summary"]["at_the_synthetic_floor_of_2"]), text)
 
 

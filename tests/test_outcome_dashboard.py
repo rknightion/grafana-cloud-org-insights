@@ -1,4 +1,5 @@
 """The opt-in Operations slice reads only reserved observer projections."""
+
 import importlib.util
 import json
 import os
@@ -19,14 +20,21 @@ spec.loader.exec_module(dash)
 
 class OutcomeDashboardTest(unittest.TestCase):
     def setUp(self):
-        self.views = mock.patch.object(build, "read_view", side_effect=lambda name: json.loads(
-            (ROOT / "testdata/views" / f"{name}.json").read_text()))
+        self.views = mock.patch.object(
+            build,
+            "read_view",
+            side_effect=lambda name: json.loads(
+                (ROOT / "testdata/views" / f"{name}.json").read_text()
+            ),
+        )
         self.views.start()
         self.addCleanup(self.views.stop)
 
     def test_default_off_preserves_assembled_operations(self):
-        self.assertEqual(dash.assemble("operations", "synthetic"),
-                         dash.assemble("operations", "synthetic", outcome_observer=False))
+        self.assertEqual(
+            dash.assemble("operations", "synthetic"),
+            dash.assemble("operations", "synthetic", outcome_observer=False),
+        )
 
     def test_opt_in_reads_four_tier_objects_without_stack_filter(self):
         _, artifact = dash.assemble("operations", "synthetic", outcome_observer=True)
@@ -41,17 +49,32 @@ class OutcomeDashboardTest(unittest.TestCase):
             self.assertNotIn("attempt_id", rendered)
             self.assertNotIn("sha256", rendered)
             self.assertNotIn("_state", rendered)
-        build.assert_layout_complete(artifact["spec"]["elements"],
-                                    _placed(artifact["spec"]["layout"]))
+        build.assert_layout_complete(
+            artifact["spec"]["elements"], _placed(artifact["spec"]["layout"])
+        )
 
     def test_public_offline_build_forwards_opt_in(self):
         with tempfile.TemporaryDirectory() as directory:
-            env = {**os.environ, "GCINSIGHT_VIEWS_DIR": str(ROOT / "testdata/views"),
-                   "GCINSIGHT_S3_BUCKET": "synthetic-outcomes"}
+            env = {
+                **os.environ,
+                "GCINSIGHT_VIEWS_DIR": str(ROOT / "testdata/views"),
+                "GCINSIGHT_S3_BUCKET": "synthetic-outcomes",
+            }
             result = subprocess.run(
-                [sys.executable, str(ROOT / "bin/dashboards.py"), "--out", directory,
-                 "--ds-uid", "synthetic", "--outcome-observer"],
-                cwd=ROOT, env=env, capture_output=True, text=True, timeout=60,
+                [
+                    sys.executable,
+                    str(ROOT / "bin/dashboards.py"),
+                    "--out",
+                    directory,
+                    "--ds-uid",
+                    "synthetic",
+                    "--outcome-observer",
+                ],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=60,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             prefix = env.get("GCINSIGHT_DASHBOARD_UID_PREFIX", "gcinsight")
@@ -59,8 +82,10 @@ class OutcomeDashboardTest(unittest.TestCase):
             self.assertIn("_outcome_t4", artifact["spec"]["elements"])
 
     def test_other_dashboards_are_unchanged_with_opt_in(self):
-        self.assertEqual(dash.assemble("ai", "synthetic"),
-                         dash.assemble("ai", "synthetic", outcome_observer=True))
+        self.assertEqual(
+            dash.assemble("ai", "synthetic"),
+            dash.assemble("ai", "synthetic", outcome_observer=True),
+        )
 
 
 def _placed(layout):

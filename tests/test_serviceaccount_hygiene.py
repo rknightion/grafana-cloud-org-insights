@@ -9,15 +9,17 @@ from collector.pillars import risk
 from collector.sources import serviceaccounts as sa
 
 
-STACKS = [{
-    "slug": "alpha",
-    "regionSlug": "prod-eu-west-2",
-    "currentActiveUsers": 2,
-    "currentActiveAdminUsers": 1,
-    "deleteProtection": True,
-    "alertCnt": 0,
-    "hmInstancePromCurrentActiveSeries": 1,
-}]
+STACKS = [
+    {
+        "slug": "alpha",
+        "regionSlug": "prod-eu-west-2",
+        "currentActiveUsers": 2,
+        "currentActiveAdminUsers": 1,
+        "deleteProtection": True,
+        "alertCnt": 0,
+        "hmInstancePromCurrentActiveSeries": 1,
+    }
+]
 COVERAGE = Coverage(tier="t2", total=1, scanned=1)
 
 
@@ -58,13 +60,15 @@ def rows(*accounts: dict) -> list[dict]:
 
 class ServiceAccountHygieneViewTest(unittest.TestCase):
     def test_inventory_exposes_the_bounded_token_hygiene_contract(self):
-        row = rows(account(
-            "automation",
-            non_expiring=2,
-            never_used=1,
-            stale=1,
-            nearest="2026-09-01T00:00:00Z",
-        ))[0]
+        row = rows(
+            account(
+                "automation",
+                non_expiring=2,
+                never_used=1,
+                stale=1,
+                nearest="2026-09-01T00:00:00Z",
+            )
+        )[0]
 
         self.assertEqual(row["Non-expiring tokens"], 2)
         self.assertEqual(row["Never-used tokens"], 1)
@@ -73,13 +77,15 @@ class ServiceAccountHygieneViewTest(unittest.TestCase):
         self.assertEqual(row["Token hygiene"], sa.OK)
 
     def test_unknown_hygiene_never_becomes_zero(self):
-        row = rows(account(
-            "unknown",
-            hygiene_state=sa.PARTIAL_METADATA,
-            non_expiring=None,
-            never_used=None,
-            stale=None,
-        ))[0]
+        row = rows(
+            account(
+                "unknown",
+                hygiene_state=sa.PARTIAL_METADATA,
+                non_expiring=None,
+                never_used=None,
+                stale=None,
+            )
+        )[0]
 
         for column in (
             "Non-expiring tokens",
@@ -106,15 +112,17 @@ class ServiceAccountHygieneViewTest(unittest.TestCase):
         self.assertIsNone(row["Flag"])
 
     def test_grafana_managed_accounts_are_not_flagged_from_unread_hygiene(self):
-        row = rows(account(
-            "extsvc-plugin",
-            kind="extsvc",
-            role="Admin",
-            hygiene_state=sa.SKIPPED_EXTSVC,
-            non_expiring=None,
-            never_used=None,
-            stale=None,
-        ))[0]
+        row = rows(
+            account(
+                "extsvc-plugin",
+                kind="extsvc",
+                role="Admin",
+                hygiene_state=sa.SKIPPED_EXTSVC,
+                non_expiring=None,
+                never_used=None,
+                stale=None,
+            )
+        )[0]
 
         self.assertIsNone(row["Flag"])
 

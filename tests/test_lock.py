@@ -55,8 +55,15 @@ class FakeS3:
         return True
 
 
-def make_lock(backend: FakeS3, *, tier: str = "t1", holder: str = "task-a", now: float = 1_000.0,
-              ttl: float = 900.0, dry_run: bool = False) -> lock.ScanLock:
+def make_lock(
+    backend: FakeS3,
+    *,
+    tier: str = "t1",
+    holder: str = "task-a",
+    now: float = 1_000.0,
+    ttl: float = 900.0,
+    dry_run: bool = False,
+) -> lock.ScanLock:
     return lock.ScanLock(
         tier=tier,
         ttl_seconds=ttl,
@@ -240,9 +247,11 @@ class S3BackendTest(unittest.TestCase):
     def install(self, client):
         stack = contextlib.ExitStack()
         stack.enter_context(mock.patch.object(lock.awsio, "_CLIENTS", {}))
-        stack.enter_context(mock.patch.object(
-            lock.awsio, "_make_client",
-            lambda service, region, *, single_attempt: client))
+        stack.enter_context(
+            mock.patch.object(
+                lock.awsio, "_make_client", lambda service, region, *, single_attempt: client
+            )
+        )
         return stack
 
     def test_conditional_create_loses_its_race_with_precondition_failed(self):

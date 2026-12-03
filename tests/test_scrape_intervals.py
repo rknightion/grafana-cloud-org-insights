@@ -15,7 +15,7 @@ from collector.pillars import risk
 from collector.sources import fleet
 from collector.sources import scrape_intervals as SI
 
-ALLOY = '''
+ALLOY = """
 // scrape_interval = "1s" in a comment is not configuration
 prometheus.scrape "fast" {
   targets    = prometheus.exporter.unix.default.targets
@@ -52,9 +52,9 @@ prometheus.scrape "from_argument" {
   forward_to      = argument.forward_to.value
   scrape_interval = argument.interval.value
 }
-'''
+"""
 
-OTEL = '''
+OTEL = """
 receivers:
   otlp:
     protocols:
@@ -87,7 +87,7 @@ service:
     metrics:
       receivers: [otlp, prometheus, prometheus/bare]
       exporters: [otlphttp]
-'''
+"""
 
 
 class DurationTest(unittest.TestCase):
@@ -118,11 +118,12 @@ class AlloyTest(unittest.TestCase):
         self.assertEqual(SI.alloy_intervals(body), ([], 1))
 
     def test_a_literal_manual_scrape_interval_is_read_wherever_it_appears(self):
-        self.assertEqual(SI.alloy_intervals('argument "x" {\n  manual_scrape_interval = "10s"\n}\n'),
-                         ([10.0], 0))
+        self.assertEqual(
+            SI.alloy_intervals('argument "x" {\n  manual_scrape_interval = "10s"\n}\n'), ([10.0], 0)
+        )
 
 
-IMPORTED = '''
+IMPORTED = """
 import.git "k8s" {
   repository     = "https://example.invalid/modules.git"
   path           = "metrics.alloy"
@@ -142,9 +143,9 @@ k8s.nodes "templated" {
 k8s.logs "unscraped" {
   forward_to = [loki.write.default.receiver]
 }
-'''
+"""
 
-DECLARED = '''
+DECLARED = """
 declare "scraper" {
   argument "interval" {
     optional = true
@@ -167,7 +168,7 @@ scraper "fast" {
 scraper "defaulted" {
   targets = discovery.kubernetes.pods.targets
 }
-'''
+"""
 
 
 class WrappedComponentTest(unittest.TestCase):
@@ -244,14 +245,20 @@ service:
         self.assertEqual(rec["interval_attributes"], ["collection_interval", "scrape_interval"])
 
     def test_an_alloy_body_names_only_scrape_interval(self):
-        self.assertEqual(SI.summarise(ALLOY, "CONFIG_TYPE_ALLOY")["interval_attributes"],
-                         ["scrape_interval"])
+        self.assertEqual(
+            SI.summarise(ALLOY, "CONFIG_TYPE_ALLOY")["interval_attributes"], ["scrape_interval"]
+        )
 
 
 class PipelineRecordTest(unittest.TestCase):
     def test_intervals_are_kept_and_the_body_is_not(self):
-        pipe = {"name": "p", "enabled": True, "matchers": [], "configType": "CONFIG_TYPE_ALLOY",
-                "contents": ALLOY + '\n// token = "glc_secret"\n'}
+        pipe = {
+            "name": "p",
+            "enabled": True,
+            "matchers": [],
+            "configType": "CONFIG_TYPE_ALLOY",
+            "contents": ALLOY + '\n// token = "glc_secret"\n',
+        }
         rec = fleet.pipeline_record(pipe, 1, 1)
         self.assertEqual(rec["scrape_intervals"], [15.0, 30.0, 60.0])
         self.assertEqual(rec["scrape_interval_min_seconds"], 15.0)
@@ -260,41 +267,72 @@ class PipelineRecordTest(unittest.TestCase):
 
 
 def _pipe(name, intervals, *, enabled=True, reach=3, unparsed=0):
-    return {"name": name, "enabled": enabled, "source_type": "user", "config_type": "CONFIG_TYPE_ALLOY",
-            "targeted": reach, "targeted_enabled": reach if enabled else 0, "updated_at": None,
-            "scrape_intervals": intervals,
-            "scrape_interval_min_seconds": min(intervals) if intervals else None,
-            "scrape_intervals_unparsed": unparsed}
+    return {
+        "name": name,
+        "enabled": enabled,
+        "source_type": "user",
+        "config_type": "CONFIG_TYPE_ALLOY",
+        "targeted": reach,
+        "targeted_enabled": reach if enabled else 0,
+        "updated_at": None,
+        "scrape_intervals": intervals,
+        "scrape_interval_min_seconds": min(intervals) if intervals else None,
+        "scrape_intervals_unparsed": unparsed,
+    }
 
 
 def _fm(pipes, *, parsed=True):
-    fm = {"available": True, "collectors": 3, "collectors_active": 3, "collectors_inactive": 0,
-          "pipelines": len(pipes), "pipelines_enabled": sum(p["enabled"] for p in pipes),
-          "pipeline_detail": pipes}
+    fm = {
+        "available": True,
+        "collectors": 3,
+        "collectors_active": 3,
+        "collectors_inactive": 0,
+        "pipelines": len(pipes),
+        "pipelines_enabled": sum(p["enabled"] for p in pipes),
+        "pipeline_detail": pipes,
+    }
     if parsed:
         fm["scrape_intervals_parsed"] = True
     return fm
 
 
 class PillarTest(unittest.TestCase):
-    STACKS = [{"slug": "a", "regionSlug": "r"}, {"slug": "b", "regionSlug": "r"},
-              {"slug": "c", "regionSlug": "r"}]
+    STACKS = [
+        {"slug": "a", "regionSlug": "r"},
+        {"slug": "b", "regionSlug": "r"},
+        {"slug": "c", "regionSlug": "r"},
+    ]
 
     def _build(self, fleet_data, default=60.0):
-        metrics, views = risk.build(self.STACKS, Coverage(tier="t1", total=3), fleet=fleet_data,
-                                    fleet_default_scrape_interval_seconds=default)
-        per_stack = {labels["stack"]: v for name, labels, v in metrics
-                     if name == "gcinsight_stack_fleet_fast_scrape_pipelines"}
+        metrics, views = risk.build(
+            self.STACKS,
+            Coverage(tier="t1", total=3),
+            fleet=fleet_data,
+            fleet_default_scrape_interval_seconds=default,
+        )
+        per_stack = {
+            labels["stack"]: v
+            for name, labels, v in metrics
+            if name == "gcinsight_stack_fleet_fast_scrape_pipelines"
+        }
         estate = {name: v for name, labels, v in metrics if not labels}
         return per_stack, estate, views
 
     def test_only_enabled_reaching_faster_pipelines_count(self):
-        per_stack, estate, views = self._build({
-            "a": _fm([_pipe("fast", [15.0, 60.0]), _pipe("off", [5.0], enabled=False),
-                      _pipe("nowhere", [5.0], reach=0), _pipe("slow", [300.0]),
-                      _pipe("default", [60.0])]),
-            "b": _fm([_pipe("fine", [60.0])]),
-        })
+        per_stack, estate, views = self._build(
+            {
+                "a": _fm(
+                    [
+                        _pipe("fast", [15.0, 60.0]),
+                        _pipe("off", [5.0], enabled=False),
+                        _pipe("nowhere", [5.0], reach=0),
+                        _pipe("slow", [300.0]),
+                        _pipe("default", [60.0]),
+                    ]
+                ),
+                "b": _fm([_pipe("fine", [60.0])]),
+            }
+        )
         self.assertEqual(per_stack, {"a": 1.0, "b": 0.0})
         self.assertEqual(estate["gcinsight_risk_fleet_fast_scrape_stacks"], 1.0)
         rows = {r["Pipeline"]: r for r in views["risk_fleet_scrape_intervals"]}
@@ -330,8 +368,9 @@ class PillarTest(unittest.TestCase):
 
     def test_estate_totals_are_withheld_when_one_stack_predates_the_parser(self):
         """Summed over the parsed subset, the stack count would read as the whole estate."""
-        per_stack, estate, _ = self._build({
-            "a": _fm([_pipe("fast", [15.0])]), "b": _fm([_pipe("x", [])], parsed=False)})
+        per_stack, estate, _ = self._build(
+            {"a": _fm([_pipe("fast", [15.0])]), "b": _fm([_pipe("x", [])], parsed=False)}
+        )
         self.assertEqual(per_stack, {"a": 1.0})
         self.assertNotIn("gcinsight_risk_fleet_fast_scrape_stacks", estate)
         self.assertNotIn("gcinsight_risk_fleet_scrape_intervals_unparsed", estate)

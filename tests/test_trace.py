@@ -28,9 +28,14 @@ def _scan() -> dict:
     paused = {str(s["slug"]): "paused" for s in stacks if s.get("status") != "active"}
     return {
         "meta": {
-            "generated_at": "2026-08-17T20:00:00+00:00", "tier": "t1", "org_id": "900001",
-            "stacks_total": len(stacks), "stacks_scanned": len(stacks) - len(paused),
-            "coverage_ratio": 1.0, "skipped_stacks": paused, "failed_stacks": {},
+            "generated_at": "2026-08-17T20:00:00+00:00",
+            "tier": "t1",
+            "org_id": "900001",
+            "stacks_total": len(stacks),
+            "stacks_scanned": len(stacks) - len(paused),
+            "coverage_ratio": 1.0,
+            "skipped_stacks": paused,
+            "failed_stacks": {},
         },
         "data": {"stacks": stacks, "access_policies": []},
     }
@@ -84,8 +89,9 @@ class TheGateCatchesABrokenTraceTest(unittest.TestCase):
 
     def test_a_wrong_aggregation_is_a_mismatch(self):
         trace.TRACES[:] = [
-            trace.Trace("gcinsight_estate_dashboards", {}, "sum(dashboardCnt)",
-                        lambda st: 1.0)  # deliberately wrong
+            trace.Trace(
+                "gcinsight_estate_dashboards", {}, "sum(dashboardCnt)", lambda st: 1.0
+            )  # deliberately wrong
         ]
         rows, failures = trace.run(self.scan, check_live=False)
         self.assertEqual(failures, 1)
@@ -94,18 +100,20 @@ class TheGateCatchesABrokenTraceTest(unittest.TestCase):
     def test_a_money_row_not_sourced_from_the_billed_field_fails(self):
         """The single most consequential error this platform can make on a leadership panel."""
         trace.TRACES[:] = [
-            trace.Trace("gcinsight_estate_active_users", {}, "sum(currentActiveUsers)",
-                        lambda st: sum(trace._n(s, "currentActiveUsers") for s in st),
-                        money=True)
+            trace.Trace(
+                "gcinsight_estate_active_users",
+                {},
+                "sum(currentActiveUsers)",
+                lambda st: sum(trace._n(s, "currentActiveUsers") for s in st),
+                money=True,
+            )
         ]
         rows, failures = trace.run(self.scan, check_live=False)
         self.assertEqual(failures, 1)
         self.assertIn(trace.MONEY_SOURCE, rows[0]["status"])
 
     def test_a_trace_for_an_unemitted_metric_fails(self):
-        trace.TRACES[:] = [
-            trace.Trace("gcinsight_does_not_exist", {}, "nothing", lambda st: 0.0)
-        ]
+        trace.TRACES[:] = [trace.Trace("gcinsight_does_not_exist", {}, "nothing", lambda st: 0.0)]
         rows, failures = trace.run(self.scan, check_live=False)
         self.assertEqual(failures, 1)
         self.assertEqual(rows[0]["status"], "NOT EMITTED")
@@ -113,8 +121,12 @@ class TheGateCatchesABrokenTraceTest(unittest.TestCase):
     def test_a_trace_with_the_wrong_labels_fails(self):
         """Right metric, wrong label set - reads as NOT EMITTED, which is the honest answer."""
         trace.TRACES[:] = [
-            trace.Trace("gcinsight_estate_stacks", {"status": "nonsense"},
-                        "count", lambda st: float(len(st)))
+            trace.Trace(
+                "gcinsight_estate_stacks",
+                {"status": "nonsense"},
+                "count",
+                lambda st: float(len(st)),
+            )
         ]
         _, failures = trace.run(self.scan, check_live=False)
         self.assertEqual(failures, 1)
@@ -124,15 +136,20 @@ class MoneyRulesTest(unittest.TestCase):
     def test_the_money_rows_are_the_cost_ones_and_nothing_else(self):
         """If a new leadership metric becomes money-bearing it must be marked, not silently added."""
         money = {t.metric for t in trace.TRACES if t.money}
-        self.assertEqual(money, {
-            "gcinsight_cost_billed_users",
-            "gcinsight_cost_series_per_billed_user",
-        })
+        self.assertEqual(
+            money,
+            {
+                "gcinsight_cost_billed_users",
+                "gcinsight_cost_series_per_billed_user",
+            },
+        )
 
     def test_every_money_row_names_the_billed_field(self):
         for t in trace.TRACES:
             if t.money:
-                self.assertIn(trace.MONEY_SOURCE, t.source, f"{t.metric} money source is not the billed field")
+                self.assertIn(
+                    trace.MONEY_SOURCE, t.source, f"{t.metric} money source is not the billed field"
+                )
 
     def test_the_money_spread_is_computed_not_quoted(self):
         """A remembered percentage rots - the estate moved from 811/973 to 842/994 in one day."""

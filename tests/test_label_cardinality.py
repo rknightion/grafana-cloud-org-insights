@@ -29,14 +29,37 @@ class PatternArtifactTest(unittest.TestCase):
 
     def test_shipped_pattern_set_is_exact_and_possible_is_separate(self):
         expected_high = {
-            "uuid", "guid", "id", "trace_id", "traceid", "span_id", "spanid",
-            "request_id", "requestid", "correlation_id", "run_id", "job_id", "build_id",
-            "task_id", "container_id", "pod_template_hash", "pid", "timestamp", "epoch",
-            "time", "datetime", "url", "full_path", "query", "querystring", "uri",
+            "uuid",
+            "guid",
+            "id",
+            "trace_id",
+            "traceid",
+            "span_id",
+            "spanid",
+            "request_id",
+            "requestid",
+            "correlation_id",
+            "run_id",
+            "job_id",
+            "build_id",
+            "task_id",
+            "container_id",
+            "pod_template_hash",
+            "pid",
+            "timestamp",
+            "epoch",
+            "time",
+            "datetime",
+            "url",
+            "full_path",
+            "query",
+            "querystring",
+            "uri",
         }
         self.assertEqual(label_cardinality.PATTERNS.high, frozenset(expected_high))
-        self.assertEqual(label_cardinality.PATTERNS.possible,
-                         frozenset({"path", "endpoint", "route"}))
+        self.assertEqual(
+            label_cardinality.PATTERNS.possible, frozenset({"path", "endpoint", "route"})
+        )
 
 
 class ClassifierTest(unittest.TestCase):
@@ -54,15 +77,20 @@ class ClassifierTest(unittest.TestCase):
                     raise AssertionError(f"raw label value must not be read: {key}")
                 return super().get(key, default)
 
-        rows = label_cardinality.classify_rows([
-            NameOnlyRow({"label": "trace_id", "values": 120}),
-            NameOnlyRow({"label": "endpoint", "values": 80}),
-            NameOnlyRow({"label": "trace_id_extra", "values": 999}),
-        ])
-        self.assertEqual(rows, [
-            {"label": "trace_id", "values": 120, "class": "unbounded", "confidence": "high"},
-            {"label": "endpoint", "values": 80, "class": "unbounded", "confidence": "possible"},
-        ])
+        rows = label_cardinality.classify_rows(
+            [
+                NameOnlyRow({"label": "trace_id", "values": 120}),
+                NameOnlyRow({"label": "endpoint", "values": 80}),
+                NameOnlyRow({"label": "trace_id_extra", "values": 999}),
+            ]
+        )
+        self.assertEqual(
+            rows,
+            [
+                {"label": "trace_id", "values": 120, "class": "unbounded", "confidence": "high"},
+                {"label": "endpoint", "values": 80, "class": "unbounded", "confidence": "possible"},
+            ],
+        )
 
     def test_malformed_matched_row_is_refused(self):
         with self.assertRaises(label_cardinality.PatternError):
@@ -88,29 +116,53 @@ class RiskPillarTest(unittest.TestCase):
             self.STACKS,
             _coverage(self.STACKS),
             dataplane={
-                "alpha": {"cardinality": {"available": True, "top_labels": [
-                    {"label": "trace_id", "values": 120},
-                    {"label": "endpoint", "values": 80},
-                    {"label": "service_name", "values": 999},
-                ]}},
-                "beta": {"cardinality": {"available": True, "top_labels": [
-                    {"label": "uuid", "values": 60},
-                    {"label": "route", "values": 40},
-                ]}},
-                "gamma": {"cardinality": {"available": False, "top_labels": [
-                    {"label": "trace_id", "values": 1000},
-                ]}},
-                "departed": {"cardinality": {"available": True, "top_labels": [
-                    {"label": "trace_id", "values": 5000},
-                ]}},
+                "alpha": {
+                    "cardinality": {
+                        "available": True,
+                        "top_labels": [
+                            {"label": "trace_id", "values": 120},
+                            {"label": "endpoint", "values": 80},
+                            {"label": "service_name", "values": 999},
+                        ],
+                    }
+                },
+                "beta": {
+                    "cardinality": {
+                        "available": True,
+                        "top_labels": [
+                            {"label": "uuid", "values": 60},
+                            {"label": "route", "values": 40},
+                        ],
+                    }
+                },
+                "gamma": {
+                    "cardinality": {
+                        "available": False,
+                        "top_labels": [
+                            {"label": "trace_id", "values": 1000},
+                        ],
+                    }
+                },
+                "departed": {
+                    "cardinality": {
+                        "available": True,
+                        "top_labels": [
+                            {"label": "trace_id", "values": 5000},
+                        ],
+                    }
+                },
             },
         )
 
         self.assertEqual(
             risk.VIEW_SCHEMAS["risk_label_cardinality"],
             (
-                (" Stack", "string"), ("Label name", "string"), ("Label values", "number"),
-                ("Class", "string"), ("Confidence", "string"), ("Signal", "string"),
+                (" Stack", "string"),
+                ("Label name", "string"),
+                ("Label values", "number"),
+                ("Class", "string"),
+                ("Confidence", "string"),
+                ("Signal", "string"),
                 ("Top-N window", "number"),
             ),
         )
@@ -130,30 +182,50 @@ class RiskPillarTest(unittest.TestCase):
             self.assertEqual(row["Top-N window"], label_cardinality.TOP_N)
         self.assertFalse(any(row["Label name"] == "service_name" for row in rows))
         self.assertNotIn("departed", repr(rows))
-        by_metric = {(name, tuple(sorted(labels.items()))): value
-                     for name, labels, value in metrics}
+        by_metric = {
+            (name, tuple(sorted(labels.items()))): value for name, labels, value in metrics
+        }
+        self.assertEqual(by_metric[("gcinsight_risk_label_cardinality_stacks_measured", ())], 2.0)
         self.assertEqual(
-            by_metric[("gcinsight_risk_label_cardinality_stacks_measured", ())], 2.0
+            by_metric[
+                (
+                    "gcinsight_stack_label_cardinality_findings",
+                    (("kind", "high_confidence"), ("stack", "alpha")),
+                )
+            ],
+            1.0,
         )
         self.assertEqual(
-            by_metric[("gcinsight_stack_label_cardinality_findings",
-                       (("kind", "high_confidence"), ("stack", "alpha")))], 1.0
+            by_metric[
+                (
+                    "gcinsight_stack_label_cardinality_findings",
+                    (("kind", "possible"), ("stack", "alpha")),
+                )
+            ],
+            1.0,
         )
         self.assertEqual(
-            by_metric[("gcinsight_stack_label_cardinality_findings",
-                       (("kind", "possible"), ("stack", "alpha")))], 1.0
+            by_metric[
+                (
+                    "gcinsight_stack_label_cardinality_findings",
+                    (("kind", "high_confidence"), ("stack", "beta")),
+                )
+            ],
+            1.0,
         )
         self.assertEqual(
-            by_metric[("gcinsight_stack_label_cardinality_findings",
-                       (("kind", "high_confidence"), ("stack", "beta")))], 1.0
-        )
-        self.assertEqual(
-            by_metric[("gcinsight_stack_label_cardinality_findings",
-                       (("kind", "possible"), ("stack", "beta")))], 1.0
+            by_metric[
+                (
+                    "gcinsight_stack_label_cardinality_findings",
+                    (("kind", "possible"), ("stack", "beta")),
+                )
+            ],
+            1.0,
         )
 
         summary = next(
-            row for row in views["risk_summary"]
+            row
+            for row in views["risk_summary"]
             if row[" Metric"] == "Stacks measured for unbounded label cardinality"
         )
         self.assertIn("2 of 3 scannable", summary["Value"])
@@ -171,31 +243,40 @@ class RiskPillarTest(unittest.TestCase):
         )
         self.assertEqual(views["risk_label_cardinality"], [])
         self.assertEqual(
-            {(name, tuple(sorted(labels.items()))): value for name, labels, value in metrics}
-            [("gcinsight_stack_label_cardinality_findings",
-              (("kind", "high_confidence"), ("stack", "beta")))],
+            {(name, tuple(sorted(labels.items()))): value for name, labels, value in metrics}[
+                (
+                    "gcinsight_stack_label_cardinality_findings",
+                    (("kind", "high_confidence"), ("stack", "beta")),
+                )
+            ],
             0.0,
         )
         self.assertEqual(
-            {(name, tuple(sorted(labels.items()))): value for name, labels, value in metrics}
-            [("gcinsight_stack_label_cardinality_findings",
-              (("kind", "possible"), ("stack", "beta")))],
+            {(name, tuple(sorted(labels.items()))): value for name, labels, value in metrics}[
+                (
+                    "gcinsight_stack_label_cardinality_findings",
+                    (("kind", "possible"), ("stack", "beta")),
+                )
+            ],
             0.0,
         )
         summary = next(
-            row for row in views["risk_summary"]
+            row
+            for row in views["risk_summary"]
             if row[" Metric"] == "Stacks measured for unbounded label cardinality"
         )
         self.assertIn("1 of 2 scannable", summary["Value"])
 
     def test_no_successful_cardinality_read_withholds_the_view(self):
         _metrics, views = risk.build(
-            self.STACKS[:2], _coverage(self.STACKS[:2]),
+            self.STACKS[:2],
+            _coverage(self.STACKS[:2]),
             dataplane={"alpha": {"cardinality": {"available": False}}},
         )
         self.assertNotIn("risk_label_cardinality", views)
         summary = next(
-            row for row in views["risk_summary"]
+            row
+            for row in views["risk_summary"]
             if row[" Metric"] == "Stacks measured for unbounded label cardinality"
         )
         self.assertEqual(summary["Value"], "not measured - needs a T3 cardinality scan")

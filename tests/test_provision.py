@@ -16,49 +16,72 @@ NOW = dt.datetime(2026, 8, 20, 12, 0, tzinfo=dt.timezone.utc)
 
 
 def _p(**kw):
-    base = dict(sa_exists=True, secret_exists=True, token_status=200, basic_role="None",
-                role_exists=True, role_actions=pr.DESIRED_ACTIONS, assigned=True)
+    base = dict(
+        sa_exists=True,
+        secret_exists=True,
+        token_status=200,
+        basic_role="None",
+        role_exists=True,
+        role_actions=pr.DESIRED_ACTIONS,
+        assigned=True,
+    )
     base.update(kw)
     return pr.Presence(**base)
 
 
 class ProductReadScopeTest(unittest.TestCase):
-    SLO_PAIRS = frozenset({
-        ("grafana-slo-app.orgpreferences:read", ""),
-        ("grafana-slo-app.slo:read", ""),
-        ("plugins.app:access", "plugins:id:grafana-slo-app"),
-    })
-    SYNTHETIC_MONITORING_PAIRS = frozenset({
-        ("grafana-synthetic-monitoring-app:read", ""),
-        ("grafana-synthetic-monitoring-app.checks:read", ""),
-        ("plugins.app:access", "plugins:id:grafana-synthetic-monitoring-app"),
-    })
-    IRM_PAIRS = frozenset({
-        ("grafana-irm-app.integrations:read", ""),
-        ("plugins.app:access", "plugins:id:grafana-irm-app"),
-    })
-    IRM_ALERT_GROUPS_PAIRS = frozenset({
-        ("grafana-irm-app.alert-groups:read", ""),
-        ("plugins.app:access", "plugins:id:grafana-irm-app"),
-    })
-    FARO_PAIRS = frozenset({
-        ("grafana-kowalski-app.apps:read", ""),
-        ("plugins.app:access", "plugins:id:grafana-kowalski-app"),
-    })
-    ML_PAIRS = frozenset({
-        ("grafana-ml-app.forecasting:read", ""),
-        ("plugins.app:access", "plugins:id:grafana-ml-app"),
-    })
-    CSP_PAIRS = frozenset({
-        ("grafana-csp-app:read", ""),
-        ("plugins.app:access", "plugins:id:grafana-csp-app"),
-    })
+    SLO_PAIRS = frozenset(
+        {
+            ("grafana-slo-app.orgpreferences:read", ""),
+            ("grafana-slo-app.slo:read", ""),
+            ("plugins.app:access", "plugins:id:grafana-slo-app"),
+        }
+    )
+    SYNTHETIC_MONITORING_PAIRS = frozenset(
+        {
+            ("grafana-synthetic-monitoring-app:read", ""),
+            ("grafana-synthetic-monitoring-app.checks:read", ""),
+            ("plugins.app:access", "plugins:id:grafana-synthetic-monitoring-app"),
+        }
+    )
+    IRM_PAIRS = frozenset(
+        {
+            ("grafana-irm-app.integrations:read", ""),
+            ("plugins.app:access", "plugins:id:grafana-irm-app"),
+        }
+    )
+    IRM_ALERT_GROUPS_PAIRS = frozenset(
+        {
+            ("grafana-irm-app.alert-groups:read", ""),
+            ("plugins.app:access", "plugins:id:grafana-irm-app"),
+        }
+    )
+    FARO_PAIRS = frozenset(
+        {
+            ("grafana-kowalski-app.apps:read", ""),
+            ("plugins.app:access", "plugins:id:grafana-kowalski-app"),
+        }
+    )
+    ML_PAIRS = frozenset(
+        {
+            ("grafana-ml-app.forecasting:read", ""),
+            ("plugins.app:access", "plugins:id:grafana-ml-app"),
+        }
+    )
+    CSP_PAIRS = frozenset(
+        {
+            ("grafana-csp-app:read", ""),
+            ("plugins.app:access", "plugins:id:grafana-csp-app"),
+        }
+    )
     REPORTS_PAIRS = frozenset({("reports:read", "reports:*")})
     PLAYLISTS_PAIRS = frozenset({("playlists:read", "")})
-    PDC_PAIRS = frozenset({
-        ("grafana-pdc-app.private-networks:read", ""),
-        ("plugins.app:access", "plugins:id:grafana-pdc-app"),
-    })
+    PDC_PAIRS = frozenset(
+        {
+            ("grafana-pdc-app.private-networks:read", ""),
+            ("plugins.app:access", "plugins:id:grafana-pdc-app"),
+        }
+    )
     ALL_PRODUCT_PAIRS = SLO_PAIRS | SYNTHETIC_MONITORING_PAIRS
 
     def test_product_reads_are_default_off_and_parse_the_fixed_enum(self):
@@ -73,37 +96,72 @@ class ProductReadScopeTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires synthetic-monitoring"):
             pr.parse_product_reads("synthetic-monitoring-query")
         selected = pr.parse_product_reads("synthetic-monitoring,synthetic-monitoring-query")
-        base = pr.permission_pairs(pr.desired_permissions(
-            write_stack=False, product_reads={"synthetic-monitoring"}))
-        for uid in (None, "*", "bad:scope", "a" * 41, "grafanacloud-usage", "grafanacloud-usage-insights"):
-            self.assertEqual(pr.permission_pairs(pr.desired_permissions(
-                write_stack=False, product_reads=selected, synthetic_uid=uid)), base)
-        wanted = pr.permission_pairs(pr.desired_permissions(
-            write_stack=False, product_reads=selected, synthetic_uid="synthetic-sm"))
+        base = pr.permission_pairs(
+            pr.desired_permissions(write_stack=False, product_reads={"synthetic-monitoring"})
+        )
+        for uid in (
+            None,
+            "*",
+            "bad:scope",
+            "a" * 41,
+            "grafanacloud-usage",
+            "grafanacloud-usage-insights",
+        ):
+            self.assertEqual(
+                pr.permission_pairs(
+                    pr.desired_permissions(
+                        write_stack=False, product_reads=selected, synthetic_uid=uid
+                    )
+                ),
+                base,
+            )
+        wanted = pr.permission_pairs(
+            pr.desired_permissions(
+                write_stack=False, product_reads=selected, synthetic_uid="synthetic-sm"
+            )
+        )
         self.assertEqual(wanted - base, pr.synthetic_pairs("synthetic-sm"))
-        self.assertEqual(pr.product_read_pairs({"synthetic-monitoring"}), self.SYNTHETIC_MONITORING_PAIRS)
-        current = {"datasources:query": ["datasources:*", "datasources:uid:other", "datasources:uid:synthetic-sm"],
-                   "grafana-synthetic-monitoring-app:write": [""]}
-        self.assertEqual(pr.dangerous_extra_pairs(current, wanted), frozenset({
-            ("datasources:query", "datasources:*"), ("datasources:query", "datasources:uid:other"),
-            ("grafana-synthetic-monitoring-app:write", "")}))
+        self.assertEqual(
+            pr.product_read_pairs({"synthetic-monitoring"}), self.SYNTHETIC_MONITORING_PAIRS
+        )
+        current = {
+            "datasources:query": [
+                "datasources:*",
+                "datasources:uid:other",
+                "datasources:uid:synthetic-sm",
+            ],
+            "grafana-synthetic-monitoring-app:write": [""],
+        }
+        self.assertEqual(
+            pr.dangerous_extra_pairs(current, wanted),
+            frozenset(
+                {
+                    ("datasources:query", "datasources:*"),
+                    ("datasources:query", "datasources:uid:other"),
+                    ("grafana-synthetic-monitoring-app:write", ""),
+                }
+            ),
+        )
 
     def test_irm_alert_groups_token_adds_only_its_exact_pairs_and_is_default_off(self):
         self.assertEqual(pr.parse_product_reads(None), frozenset())
         self.assertEqual(
-            pr.product_read_pairs({"irm-alert-groups"}), self.IRM_ALERT_GROUPS_PAIRS,
+            pr.product_read_pairs({"irm-alert-groups"}),
+            self.IRM_ALERT_GROUPS_PAIRS,
         )
-        selected = pr.permission_pairs(pr.desired_permissions(
-            write_stack=False, product_reads={"irm-alert-groups"},
-        ))
+        selected = pr.permission_pairs(
+            pr.desired_permissions(
+                write_stack=False,
+                product_reads={"irm-alert-groups"},
+            )
+        )
         baseline = pr.permission_pairs(pr.desired_permissions(write_stack=False))
         self.assertEqual(selected - baseline, self.IRM_ALERT_GROUPS_PAIRS)
         self.assertNotIn(("grafana-irm-app.integrations:read", ""), selected)
         self.assertNotIn(("grafana-irm-app.schedules:read", ""), selected)
 
     def test_library_panels_exact_folder_coverage_pairs_are_opt_in(self):
-        pairs = frozenset({("library.panels:read", "folders:*"),
-                           ("folders:read", "folders:*")})
+        pairs = frozenset({("library.panels:read", "folders:*"), ("folders:read", "folders:*")})
         self.assertEqual(pr.product_read_pairs({"library-panels"}), pairs)
         self.assertEqual(pr.parse_product_reads("library-panels"), frozenset({"library-panels"}))
         baseline = pr.permission_pairs(pr.desired_permissions(write_stack=False))
@@ -113,15 +171,20 @@ class ProductReadScopeTest(unittest.TestCase):
         self.assertEqual(len(manifest_pairs), len(set(manifest_pairs)))
         selected = pr.permission_pairs(manifest)
         self.assertEqual(selected, baseline | pairs)
-        self.assertTrue(selected.isdisjoint(pr.removable_pairs(
-            write_stack=False, product_reads={"library-panels"})))
+        self.assertTrue(
+            selected.isdisjoint(
+                pr.removable_pairs(write_stack=False, product_reads={"library-panels"})
+            )
+        )
         # Folder reads belong to the standing baseline: opting out must not remove them.
         removable = pr.removable_pairs(write_stack=False)
         self.assertIn(("library.panels:read", "folders:*"), removable)
         self.assertTrue(baseline.isdisjoint(removable))
         held = {action: [scope] for action, scope in pairs}
-        self.assertIn(("library.panels:read", "folders:*"),
-                      pr.missing_pairs({"library.panels:read": ["folders:uid:sharedwithme"]}, pairs))
+        self.assertIn(
+            ("library.panels:read", "folders:*"),
+            pr.missing_pairs({"library.panels:read": ["folders:uid:sharedwithme"]}, pairs),
+        )
         self.assertFalse(pr.missing_pairs(held, pairs))
 
     def test_unknown_product_read_is_rejected(self):
@@ -134,41 +197,78 @@ class ProductReadScopeTest(unittest.TestCase):
 
     def test_configured_family_adds_only_its_exact_pairs_and_unconfigured_pairs_are_removable(self):
         base = pr.permission_pairs(pr.desired_permissions(write_stack=False))
-        configured = pr.permission_pairs(pr.desired_permissions(
-            write_stack=False, product_reads={"slo"},
-        ))
+        configured = pr.permission_pairs(
+            pr.desired_permissions(
+                write_stack=False,
+                product_reads={"slo"},
+            )
+        )
         self.assertEqual(configured - base, self.SLO_PAIRS)
-        configured_both = pr.permission_pairs(pr.desired_permissions(
-            write_stack=False, product_reads={"slo", "synthetic-monitoring"},
-        ))
+        configured_both = pr.permission_pairs(
+            pr.desired_permissions(
+                write_stack=False,
+                product_reads={"slo", "synthetic-monitoring"},
+            )
+        )
         self.assertEqual(configured_both - base, self.ALL_PRODUCT_PAIRS)
         self.assertEqual(
             pr.removable_pairs(write_stack=False, product_reads={"slo"}),
-            pr.RETIRED_PAIRS | {pr.WRITE_STACK_PAIR} | self.SYNTHETIC_MONITORING_PAIRS | self.IRM_PAIRS | self.FARO_PAIRS | self.ML_PAIRS | self.CSP_PAIRS | self.PDC_PAIRS | self.REPORTS_PAIRS | self.PLAYLISTS_PAIRS | self.IRM_ALERT_GROUPS_PAIRS | {("library.panels:read", "folders:*")},
+            pr.RETIRED_PAIRS
+            | {pr.WRITE_STACK_PAIR}
+            | self.SYNTHETIC_MONITORING_PAIRS
+            | self.IRM_PAIRS
+            | self.FARO_PAIRS
+            | self.ML_PAIRS
+            | self.CSP_PAIRS
+            | self.PDC_PAIRS
+            | self.REPORTS_PAIRS
+            | self.PLAYLISTS_PAIRS
+            | self.IRM_ALERT_GROUPS_PAIRS
+            | {("library.panels:read", "folders:*")},
         )
         self.assertEqual(
             pr.removable_pairs(write_stack=False, product_reads={"slo", "synthetic-monitoring"}),
-            pr.RETIRED_PAIRS | {pr.WRITE_STACK_PAIR} | self.IRM_PAIRS | self.FARO_PAIRS | self.ML_PAIRS | self.CSP_PAIRS | self.PDC_PAIRS | self.REPORTS_PAIRS | self.PLAYLISTS_PAIRS | self.IRM_ALERT_GROUPS_PAIRS | {("library.panels:read", "folders:*")},
+            pr.RETIRED_PAIRS
+            | {pr.WRITE_STACK_PAIR}
+            | self.IRM_PAIRS
+            | self.FARO_PAIRS
+            | self.ML_PAIRS
+            | self.CSP_PAIRS
+            | self.PDC_PAIRS
+            | self.REPORTS_PAIRS
+            | self.PLAYLISTS_PAIRS
+            | self.IRM_ALERT_GROUPS_PAIRS
+            | {("library.panels:read", "folders:*")},
         )
 
     def test_runtime_desired_and_removable_sets_do_not_conflict(self):
         for write_stack in (False, True):
-            for selected in (frozenset(), frozenset({"slo"}),
-                             frozenset({"synthetic-monitoring"}),
-                             frozenset({"slo", "synthetic-monitoring"})):
-                desired = pr.permission_pairs(pr.desired_permissions(
-                    write_stack=write_stack, product_reads=selected,
-                ))
+            for selected in (
+                frozenset(),
+                frozenset({"slo"}),
+                frozenset({"synthetic-monitoring"}),
+                frozenset({"slo", "synthetic-monitoring"}),
+            ):
+                desired = pr.permission_pairs(
+                    pr.desired_permissions(
+                        write_stack=write_stack,
+                        product_reads=selected,
+                    )
+                )
                 removable = pr.removable_pairs(
-                    write_stack=write_stack, product_reads=selected,
+                    write_stack=write_stack,
+                    product_reads=selected,
                 )
                 self.assertFalse(desired & removable)
 
     def test_runtime_product_pairs_participate_in_drift_without_changing_basic_role(self):
         configured = pr.parse_product_reads("slo")
-        desired = pr.permission_pairs(pr.desired_permissions(
-            write_stack=False, product_reads=configured,
-        ))
+        desired = pr.permission_pairs(
+            pr.desired_permissions(
+                write_stack=False,
+                product_reads=configured,
+            )
+        )
         removable = pr.removable_pairs(write_stack=False, product_reads=configured)
         held = {}
         for action, scope in pr.DESIRED_PAIRS:
@@ -177,27 +277,35 @@ class ProductReadScopeTest(unittest.TestCase):
             held.setdefault(action, []).append(scope)
 
         self.assertFalse(pr.role_drift(held, desired, removable=removable))
-        self.assertTrue(pr.role_drift(
-            {**held, "grafana-synthetic-monitoring-app:read": [""]},
-            desired, removable=removable,
-        ))
+        self.assertTrue(
+            pr.role_drift(
+                {**held, "grafana-synthetic-monitoring-app:read": [""]},
+                desired,
+                removable=removable,
+            )
+        )
         healthy = _p(basic_role="None", role_actions=held)
         self.assertFalse(pr.needs_repair(healthy, desired, removable=removable))
         self.assertEqual(pr.plan_action(healthy, desired, removable=removable), pr.OK)
 
     def test_product_read_grants_do_not_broaden_datasource_queries_or_include_mutations(self):
-        desired = pr.permission_pairs(pr.desired_permissions(
-            write_stack=True, product_reads={"slo", "synthetic-monitoring"},
-        ))
+        desired = pr.permission_pairs(
+            pr.desired_permissions(
+                write_stack=True,
+                product_reads={"slo", "synthetic-monitoring"},
+            )
+        )
         queries = {scope for action, scope in desired if action == "datasources:query"}
-        self.assertEqual(queries, {
-            f"datasources:uid:{pr.USAGE_INSIGHTS_DS_UID}",
-            f"datasources:uid:{pr.USAGE_DS_UID}",
-        })
-        self.assertTrue(all(
-            action.rpartition(":")[2] in {"read", "access", "query"}
-            for action, _ in desired
-        ))
+        self.assertEqual(
+            queries,
+            {
+                f"datasources:uid:{pr.USAGE_INSIGHTS_DS_UID}",
+                f"datasources:uid:{pr.USAGE_DS_UID}",
+            },
+        )
+        self.assertTrue(
+            all(action.rpartition(":")[2] in {"read", "access", "query"} for action, _ in desired)
+        )
 
 
 class TokenNamingTest(unittest.TestCase):
@@ -230,8 +338,9 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(state, pr.OPTED_OUT)
 
     def test_an_opted_out_active_stack_is_skipped(self):
-        self.assertEqual(pr.classify({"slug": "a", "status": "active"}, opted_out=["a"]),
-                         pr.OPTED_OUT)
+        self.assertEqual(
+            pr.classify({"slug": "a", "status": "active"}, opted_out=["a"]), pr.OPTED_OUT
+        )
 
 
 class RoleDriftTest(unittest.TestCase):
@@ -281,8 +390,11 @@ class PlanActionTest(unittest.TestCase):
 
     def test_an_unexplained_403_is_not_reported_as_provisioned(self):
         """It has a credential and reads nothing. Counting it healthy is the worst of both."""
-        outcomes = [pr.Outcome("x", pr.PROVISIONABLE, pr.UNEXPLAINED_403,
-                               first_seen_missing="2026-08-19T12:00:00Z")]
+        outcomes = [
+            pr.Outcome(
+                "x", pr.PROVISIONABLE, pr.UNEXPLAINED_403, first_seen_missing="2026-08-19T12:00:00Z"
+            )
+        ]
         m = dict((n, v) for n, _, v in pr.coverage_metrics(outcomes, now=NOW))
         self.assertEqual(m["gcinsight_stacks_missing_credential"], 1.0)
         self.assertEqual(m["gcinsight_stacks_provisioned"], 0.0)
@@ -311,7 +423,8 @@ class PlanActionTest(unittest.TestCase):
         """Minting first would store a token that 403s on everything."""
         self.assertEqual(
             pr.plan_action(_p(role_exists=False, secret_exists=False, token_status=None)),
-            pr.ENSURE_ROLE)
+            pr.ENSURE_ROLE,
+        )
 
 
 class PruneTest(unittest.TestCase):
@@ -333,10 +446,12 @@ class CoverageReportingTest(unittest.TestCase):
     def _outcomes(self):
         return [
             pr.Outcome("ok1", pr.PROVISIONABLE, pr.OK),
-            pr.Outcome("late", pr.PROVISIONABLE, pr.CREATE_SA,
-                       first_seen_missing="2026-08-17T12:00:00Z"),
-            pr.Outcome("recent", pr.PROVISIONABLE, pr.MINT_TOKEN,
-                       first_seen_missing="2026-08-20T06:00:00Z"),
+            pr.Outcome(
+                "late", pr.PROVISIONABLE, pr.CREATE_SA, first_seen_missing="2026-08-17T12:00:00Z"
+            ),
+            pr.Outcome(
+                "recent", pr.PROVISIONABLE, pr.MINT_TOKEN, first_seen_missing="2026-08-20T06:00:00Z"
+            ),
             pr.Outcome("teststack1", pr.PAUSED, pr.OK),
             pr.Outcome("skipme", pr.OPTED_OUT, pr.OK),
         ]
@@ -351,8 +466,10 @@ class CoverageReportingTest(unittest.TestCase):
 
     def test_no_age_is_emitted_when_nothing_is_missing(self):
         """A zero would be indistinguishable from a run that measured nothing."""
-        names = [n for n, _, _ in pr.coverage_metrics([pr.Outcome("a", pr.PROVISIONABLE, pr.OK)],
-                                                      now=NOW)]
+        names = [
+            n
+            for n, _, _ in pr.coverage_metrics([pr.Outcome("a", pr.PROVISIONABLE, pr.OK)], now=NOW)
+        ]
         self.assertNotIn("gcinsight_missing_credential_age_seconds", names)
 
     def test_the_metrics_are_estate_wide_and_carry_no_stack_label(self):
@@ -434,8 +551,9 @@ class FrozenSeamTest(unittest.TestCase):
         role is never assigned.
         """
         declared = set(pr.DESIRED_ACTIONS)
-        self.assertEqual(declared, set(self.REVIEWED),
-                         "the declared role no longer matches the reviewed surface")
+        self.assertEqual(
+            declared, set(self.REVIEWED), "the declared role no longer matches the reviewed surface"
+        )
         self.assertEqual(len(pr.DESIRED_ACTIONS), 32)
 
     def test_adaptive_traces_grants_reads_and_never_the_bundled_admin_role(self):
@@ -445,15 +563,19 @@ class FrozenSeamTest(unittest.TestCase):
         reaching the declared set would be that bundle leaking in.
         """
         traces = {
-            action for action, _ in pr.DESIRED_PAIRS
+            action
+            for action, _ in pr.DESIRED_PAIRS
             if action.startswith("grafana-adaptivetraces-app.")
         }
-        self.assertEqual(traces, {
-            "grafana-adaptivetraces-app.plugin:access",
-            "grafana-adaptivetraces-app.policies:read",
-            "grafana-adaptivetraces-app.recommendations:read",
-            "grafana-adaptivetraces-app.config:read",
-        })
+        self.assertEqual(
+            traces,
+            {
+                "grafana-adaptivetraces-app.plugin:access",
+                "grafana-adaptivetraces-app.policies:read",
+                "grafana-adaptivetraces-app.recommendations:read",
+                "grafana-adaptivetraces-app.config:read",
+            },
+        )
         for action in traces:
             self.assertTrue(action.endswith((":read", ":access")), action)
 
@@ -462,10 +584,11 @@ class FrozenSeamTest(unittest.TestCase):
             ("plugins.app:access", f"plugins:id:{pr.DATABASES_CONFIG_PLUGIN}"),
             pr.DESIRED_PAIRS,
         )
-        self.assertFalse(any(
-            action.startswith(f"{pr.DATABASES_CONFIG_PLUGIN}.")
-            for action in pr.DESIRED_ACTIONS
-        ))
+        self.assertFalse(
+            any(
+                action.startswith(f"{pr.DATABASES_CONFIG_PLUGIN}.") for action in pr.DESIRED_ACTIONS
+            )
+        )
 
     def test_adaptive_metrics_grants_only_exemptions_because_the_rest_is_org_reachable(self):
         """Rules, recommendations, segments and config answer to the ORG token on the Mimir host.
@@ -473,13 +596,17 @@ class FrozenSeamTest(unittest.TestCase):
         Only exemptions are served by the plugin backend, so only exemptions justify a stack grant.
         """
         metrics = {
-            action for action, _ in pr.DESIRED_PAIRS
+            action
+            for action, _ in pr.DESIRED_PAIRS
             if action.startswith("grafana-adaptive-metrics-app.")
         }
-        self.assertEqual(metrics, {
-            "grafana-adaptive-metrics-app.plugin:access",
-            "grafana-adaptive-metrics-app.exemptions:read",
-        })
+        self.assertEqual(
+            metrics,
+            {
+                "grafana-adaptive-metrics-app.plugin:access",
+                "grafana-adaptive-metrics-app.exemptions:read",
+            },
+        )
 
     def test_no_pair_is_both_desired_and_retired(self):
         """A pair in both sets makes the provisioner fight itself.
@@ -512,10 +639,8 @@ class FrozenSeamTest(unittest.TestCase):
         """
         ordinary = pr.desired_permissions(write_stack=False)
         write_stack = pr.desired_permissions(write_stack=True)
-        ordinary_query = {p.get("scope") for p in ordinary
-                          if p["action"] == "datasources:query"}
-        write_query = {p.get("scope") for p in write_stack
-                       if p["action"] == "datasources:query"}
+        ordinary_query = {p.get("scope") for p in ordinary if p["action"] == "datasources:query"}
+        write_query = {p.get("scope") for p in write_stack if p["action"] == "datasources:query"}
         self.assertEqual(ordinary_query, {f"datasources:uid:{pr.USAGE_INSIGHTS_DS_UID}"})
         self.assertEqual(write_query, ordinary_query | {f"datasources:uid:{pr.USAGE_DS_UID}"})
         self.assertTrue(all(scope != "datasources:*" for scope in write_query))
@@ -525,8 +650,9 @@ class FrozenSeamTest(unittest.TestCase):
     def test_dashboards_read_is_scoped_to_dashboards_not_folders(self):
         """A dashboard in the General location sits in no folder, so a folder-scoped grant misses it -
         and a dashboard missed by a compliance check reads as compliant."""
-        scope = [p.get("scope") for p in pr.DESIRED_PERMISSIONS
-                 if p["action"] == "dashboards:read"][0]
+        scope = [
+            p.get("scope") for p in pr.DESIRED_PERMISSIONS if p["action"] == "dashboards:read"
+        ][0]
         self.assertEqual(scope, "dashboards:*")
 
     def test_the_refusal_list_is_declared_and_none_of_it_is_granted(self):
@@ -567,13 +693,17 @@ class FrozenSeamTest(unittest.TestCase):
         one_plugin_missing = dict(complete)
         one_plugin_missing["plugins.app:access"] = ["plugins:id:grafana-assistant-app"]
         self.assertTrue(pr.role_drift(one_plugin_missing))
-        self.assertIn(("plugins.app:access", f"plugins:id:{pr.ADAPTIVE_LOGS_PLUGIN}"),
-                      pr.missing_pairs(one_plugin_missing))
+        self.assertIn(
+            ("plugins.app:access", f"plugins:id:{pr.ADAPTIVE_LOGS_PLUGIN}"),
+            pr.missing_pairs(one_plugin_missing),
+        )
 
         grafanas_own_folders_read = dict(complete)
         grafanas_own_folders_read["folders:read"] = ["folders:uid:sharedwithme"]
-        self.assertTrue(pr.role_drift(grafanas_own_folders_read),
-                       "a pseudo-folder grant must not satisfy a folders:* declaration")
+        self.assertTrue(
+            pr.role_drift(grafanas_own_folders_read),
+            "a pseudo-folder grant must not satisfy a folders:* declaration",
+        )
 
     def test_an_extra_permission_grafana_attached_is_not_drift(self):
         """Demanding equality would rewrite every role in the estate, daily, for ever."""
@@ -631,4 +761,6 @@ class NeedsRepairTest(unittest.TestCase):
 
     def test_the_extra_folders_read_does_not_trigger_pointless_repair(self):
         """273 needless Admin identities per run would be the cost of getting this wrong."""
-        self.assertFalse(pr.needs_repair(_p(role_actions=frozenset(pr.DESIRED_ACTIONS) | {"folders:read"})))
+        self.assertFalse(
+            pr.needs_repair(_p(role_actions=frozenset(pr.DESIRED_ACTIONS) | {"folders:read"}))
+        )

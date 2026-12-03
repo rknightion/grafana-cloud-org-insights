@@ -86,7 +86,8 @@ class TheEstateDoesNotShrinkTest(unittest.TestCase):
         for status in ("total", "active", "paused"):
             key = ("gcinsight_estate_stacks", (("status", status),))
             self.assertEqual(
-                self.ok_by[key], self.bad_by[key],
+                self.ok_by[key],
+                self.bad_by[key],
                 f"estate_stacks{{status={status}}} moved under failure - the estate appeared to shrink",
             )
 
@@ -108,7 +109,9 @@ class TheEstateDoesNotShrinkTest(unittest.TestCase):
     def test_no_metric_disappears_entirely_under_failure(self):
         """A vanishing series reads as "not measured" on a dashboard; the estate figures were measured."""
         lost = {k[0] for k in self.ok_by} - {k[0] for k in self.bad_by}
-        self.assertEqual(lost, set(), f"metrics present in a healthy scan vanished in a degraded one: {lost}")
+        self.assertEqual(
+            lost, set(), f"metrics present in a healthy scan vanished in a degraded one: {lost}"
+        )
 
 
 class TheFailureIsVisibleTest(unittest.TestCase):
@@ -129,10 +132,10 @@ class TheFailureIsVisibleTest(unittest.TestCase):
 
     def test_the_ratio_is_against_scannable_not_total(self):
         """Paused stacks must not count against coverage, or the estate's 4 cap it at 98.5% forever."""
-        self.assertEqual(self.cov_ok.ratio, 1.0, "paused stacks leaked into the coverage denominator")
         self.assertEqual(
-            self.cov_bad.ratio, self.cov_bad.scanned / self.cov_bad.scannable
+            self.cov_ok.ratio, 1.0, "paused stacks leaked into the coverage denominator"
         )
+        self.assertEqual(self.cov_bad.ratio, self.cov_bad.scanned / self.cov_bad.scannable)
 
     def test_the_scanned_count_drops_but_the_total_does_not(self):
         total = ("gcinsight_scan_stacks_total", (("tier", "t1"),))
@@ -161,7 +164,9 @@ class TheFailureIsVisibleTest(unittest.TestCase):
     def test_losing_more_than_a_tenth_of_the_estate_aborts_the_tier(self):
         """Past the abort ratio the tier exits non-zero rather than publishing a thin scan at all."""
         self.assertFalse(self.cov_ok.should_abort)
-        self.assertTrue(self.cov_bad.should_abort, f"{FAILED} of {self.cov_bad.scannable} did not abort")
+        self.assertTrue(
+            self.cov_bad.should_abort, f"{FAILED} of {self.cov_bad.scannable} did not abort"
+        )
 
     def test_a_small_failure_is_reported_without_aborting(self):
         """The abort guard must not be the only signal - most bad scans are under the threshold."""

@@ -1,4 +1,5 @@
 """Anonymous public catalogue contract, not signature or installed entitlement inference."""
+
 import copy
 import hashlib
 import json
@@ -37,13 +38,18 @@ def client_for(bodies, calls=None):
             raise body
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         return Response(status, data, request.full_url)
+
     return ReadOnlyClient(transport=transport, timeout=1, deadline=30, max_attempts=1)
 
 
 def record(body):
-    return {"available": True, "enterprise": body["status"] == "enterprise",
-            "status": body["status"], "version": body["version"],
-            "basis": "current_public_catalogue"}
+    return {
+        "available": True,
+        "enterprise": body["status"] == "enterprise",
+        "status": body["status"],
+        "version": body["version"],
+        "basis": "current_public_catalogue",
+    }
 
 
 def test_real_two_plugin_contract_and_fixture_integrity():
@@ -54,8 +60,9 @@ def test_real_two_plugin_contract_and_fixture_integrity():
         assert evidence["observedAt"]
         assert evidence["contractRevision"] == "6e5fb9d9729c94b2a0f51b66ee92949684af9824"
         assert len(bytes.fromhex(evidence["rawBodySha256"])) == 32
-        digest = hashlib.sha256(json.dumps(evidence["body"], sort_keys=True,
-                                          separators=(",", ":")).encode()).hexdigest()
+        digest = hashlib.sha256(
+            json.dumps(evidence["body"], sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
         assert digest == evidence["projectionSha256"]
         assert evidence["body"]["slug"] == slug
         assert evidence["body"]["typeCode"] == "datasource"
@@ -64,19 +71,27 @@ def test_real_two_plugin_contract_and_fixture_integrity():
     assert witnessed[SLUGS[1]]["body"]["status"] == "active"
     client = client_for({slug: (e["body"], 200) for slug, e in witnessed.items()})
     assert source.fetch_catalogue(client, inventory(*SLUGS)) == {
-        slug: record(e["body"]) for slug, e in witnessed.items()}
+        slug: record(e["body"]) for slug, e in witnessed.items()
+    }
 
 
 def test_discovery_uses_fresh_inventory_keys_and_deduplicates_not_configuration():
-    body = {"slug": "new-vendor-datasource", "typeCode": "datasource", "status": "enterprise",
-            "version": "1.2.3"}
+    body = {
+        "slug": "new-vendor-datasource",
+        "typeCode": "datasource",
+        "status": "enterprise",
+        "version": "1.2.3",
+    }
     other = {**body, "slug": "another", "status": "active"}
     calls = []
     client = client_for({body["slug"]: (body, 200), "another": (other, 200)}, calls)
     stacks = inventory(body["slug"], "another") + inventory(body["slug"])
     # Discovery is by keys, including configured zero-count keys, never a literal plugin list.
     stacks[0]["datasourceCnts"]["another"] = 0
-    assert source.fetch_catalogue(client, stacks) == {body["slug"]: record(body), "another": record(other)}
+    assert source.fetch_catalogue(client, stacks) == {
+        body["slug"]: record(body),
+        "another": record(other),
+    }
     assert calls == sorted({body["slug"], "another"})
     calls.clear()
     assert source.fetch_catalogue(client, inventory("another")) == {"another": record(other)}
@@ -87,8 +102,21 @@ def test_discovery_uses_fresh_inventory_keys_and_deduplicates_not_configuration(
     assert calls == []
 
 
-@pytest.mark.parametrize("slug", ["", "../escape", "https://evil.test", "a?token=x", "a#fragment",
-                                   "a%2fb", "a/b", "a b", "a\n", "a" * 129])
+@pytest.mark.parametrize(
+    "slug",
+    [
+        "",
+        "../escape",
+        "https://evil.test",
+        "a?token=x",
+        "a#fragment",
+        "a%2fb",
+        "a/b",
+        "a b",
+        "a\n",
+        "a" * 129,
+    ],
+)
 def test_invalid_ids_never_enter_public_requests(slug):
     calls = []
     assert source.fetch_catalogue(client_for({}, calls), inventory(slug)) == {}
@@ -98,12 +126,15 @@ def test_invalid_ids_never_enter_public_requests(slug):
 @pytest.mark.parametrize("status", [206, 201, 204, 301, 401, 403, 404, 429, 500])
 def test_only_exact_200_is_complete_metadata(status):
     slug = SLUGS[0]
-    result = source.fetch_catalogue(client_for({slug: (fixture(slug)["body"], status)}), inventory(slug))
+    result = source.fetch_catalogue(
+        client_for({slug: (fixture(slug)["body"], status)}), inventory(slug)
+    )
     assert result == {slug: {"available": False, "reason": "unreadable"}}
 
 
-@pytest.mark.parametrize("status", [None, "", "unknown", "deleted", "pending", "deprecated", "Enterprise",
-                                     False, [], {}])
+@pytest.mark.parametrize(
+    "status", [None, "", "unknown", "deleted", "pending", "deprecated", "Enterprise", False, [], {}]
+)
 def test_missing_unknown_other_status_never_means_not_enterprise(status):
     slug = SLUGS[0]
     body = {**fixture(slug)["body"], "status": status}
@@ -113,9 +144,18 @@ def test_missing_unknown_other_status_never_means_not_enterprise(status):
     assert source.fetch_catalogue(client_for({slug: (body, 200)}), inventory(slug)) == result
 
 
-@pytest.mark.parametrize("body", [None, [], {}, b"not-json", {"slug": "other", "typeCode": "datasource"},
-                                   {"slug": SLUGS[0], "typeCode": "panel"},
-                                   {"slug": SLUGS[0], "typeCode": None}])
+@pytest.mark.parametrize(
+    "body",
+    [
+        None,
+        [],
+        {},
+        b"not-json",
+        {"slug": "other", "typeCode": "datasource"},
+        {"slug": SLUGS[0], "typeCode": "panel"},
+        {"slug": SLUGS[0], "typeCode": None},
+    ],
+)
 def test_invalid_shape_or_identity_never_classifies(body):
     slug = SLUGS[0]
     result = source.fetch_catalogue(client_for({slug: (body, 200)}), inventory(slug))[slug]
@@ -126,8 +166,10 @@ def test_invalid_shape_or_identity_never_classifies(body):
 
 def test_transport_failure_is_closed_and_independent_of_other_plugin(capsys, caplog, tmp_path):
     good = fixture(SLUGS[1])["body"]
-    result = source.fetch_catalogue(client_for({SLUGS[0]: (RuntimeError(PRIVATE), 200),
-                                                SLUGS[1]: (good, 200)}), inventory(*SLUGS))
+    result = source.fetch_catalogue(
+        client_for({SLUGS[0]: (RuntimeError(PRIVATE), 200), SLUGS[1]: (good, 200)}),
+        inventory(*SLUGS),
+    )
     assert result[SLUGS[0]] == {"available": False, "reason": "transport_error"}
     assert result[SLUGS[1]] == record(good)
     output = tmp_path / "output.json"
@@ -138,9 +180,18 @@ def test_transport_failure_is_closed_and_independent_of_other_plugin(capsys, cap
 @pytest.mark.parametrize("status", ["enterprise", "active"])
 def test_only_minimized_metadata_crosses_boundary_and_signature_is_not_classification(status):
     slug = "novel-plugin"
-    body = {"slug": slug, "typeCode": "datasource", "status": status, "version": "2.3.4-beta.1",
-            "signatureType": "community", "orgName": PRIVATE, "author": {"email": PRIVATE},
-            "url": "https://" + PRIVATE, "readme": PRIVATE, "installedVersion": "0.0.1"}
+    body = {
+        "slug": slug,
+        "typeCode": "datasource",
+        "status": status,
+        "version": "2.3.4-beta.1",
+        "signatureType": "community",
+        "orgName": PRIVATE,
+        "author": {"email": PRIVATE},
+        "url": "https://" + PRIVATE,
+        "readme": PRIVATE,
+        "installedVersion": "0.0.1",
+    }
     original = copy.deepcopy(body)
     result = source.fetch_catalogue(client_for({slug: (body, 200)}), inventory(slug))
     assert result == {slug: record(body)}

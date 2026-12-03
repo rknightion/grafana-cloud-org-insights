@@ -57,7 +57,8 @@ class DashboardOpeningViewTest(unittest.TestCase):
 
     def test_full_inventory_is_joined_to_activity_without_top_n_truncation(self):
         _metrics, views = insights_inventory.build(
-            self.STACKS, dashboard_inventory=self.INPUT,
+            self.STACKS,
+            dashboard_inventory=self.INPUT,
         )
         rows = views["insights_dashboard_opening_31d"]
         by_uid = {row["Dashboard uid"]: row for row in rows}
@@ -69,10 +70,12 @@ class DashboardOpeningViewTest(unittest.TestCase):
 
     def test_unmeasured_activity_is_unknown_never_unopened_and_remains_visible(self):
         _metrics, views = insights_inventory.build(
-            self.STACKS, dashboard_inventory=self.INPUT,
+            self.STACKS,
+            dashboard_inventory=self.INPUT,
         )
         row = next(
-            row for row in views["insights_dashboard_opening_31d"]
+            row
+            for row in views["insights_dashboard_opening_31d"]
             if row["Dashboard uid"] == "unknown-one"
         )
         self.assertEqual(row["State"], "unknown")
@@ -81,7 +84,8 @@ class DashboardOpeningViewTest(unittest.TestCase):
 
     def test_view_emits_no_metric_series(self):
         metrics, _views = insights_inventory.build(
-            self.STACKS, dashboard_inventory=self.INPUT,
+            self.STACKS,
+            dashboard_inventory=self.INPUT,
         )
         self.assertEqual(metrics, [])
 
@@ -97,19 +101,27 @@ class DatasourceQueryCostViewTest(unittest.TestCase):
                     {"uid": "prom", "name": "Primary Prometheus", "type": "prometheus"},
                 ],
                 "costs": [
-                    {"datasourceUid": "prom", "datasourceType": "prometheus",
-                     "cost_ms": 1500, "cache_hit_ratio": 0.25},
-                    {"datasourceUid": "gone", "datasourceType": "loki",
-                     "cost_ms": 900, "cache_hit_ratio": None},
+                    {
+                        "datasourceUid": "prom",
+                        "datasourceType": "prometheus",
+                        "cost_ms": 1500,
+                        "cache_hit_ratio": 0.25,
+                    },
+                    {
+                        "datasourceUid": "gone",
+                        "datasourceType": "loki",
+                        "cost_ms": 900,
+                        "cache_hit_ratio": None,
+                    },
                 ],
             },
         }
         metrics, views = insights_inventory.build(
-            [{"slug": "alpha"}], datasource_query_cost=payload,
+            [{"slug": "alpha"}],
+            datasource_query_cost=payload,
         )
         self.assertEqual(metrics, [])
-        rows = {row["Datasource uid"]: row
-                for row in views["insights_datasource_query_cost"]}
+        rows = {row["Datasource uid"]: row for row in views["insights_datasource_query_cost"]}
         self.assertEqual(rows["prom"]["Datasource"], "Primary Prometheus")
         self.assertEqual(rows["prom"]["Datasource type"], "prometheus")
         self.assertEqual(rows["prom"]["Cumulative duration (ms)"], 1500)
@@ -127,7 +139,8 @@ class DatasourceQueryCostViewTest(unittest.TestCase):
             },
         }
         _metrics, views = insights_inventory.build(
-            [{"slug": "current"}], datasource_query_cost=payload,
+            [{"slug": "current"}],
+            datasource_query_cost=payload,
         )
         rows = views["insights_datasource_query_cost"]
         self.assertEqual([row[" Stack"] for row in rows], ["current"])
@@ -151,35 +164,54 @@ class DatasourceQueryCostViewTest(unittest.TestCase):
         }
 
         _metrics, views = insights_inventory.build(
-            stacks, datasource_query_cost=payload,
+            stacks,
+            datasource_query_cost=payload,
         )
 
-        self.assertEqual(views["insights_datasource_query_cost"], [{
-            " Stack": "stack-9",
-            "Datasource": "(query cost unavailable)",
-            "Datasource uid": "",
-            "Datasource type": "",
-            "State": "unknown",
-            "Cumulative duration (ms)": None,
-            "Cache hit %": None,
-            "Coverage detail": "forbidden_403: datasource_query_cost: HTTP 403",
-        }])
+        self.assertEqual(
+            views["insights_datasource_query_cost"],
+            [
+                {
+                    " Stack": "stack-9",
+                    "Datasource": "(query cost unavailable)",
+                    "Datasource uid": "",
+                    "Datasource type": "",
+                    "State": "unknown",
+                    "Cumulative duration (ms)": None,
+                    "Cache hit %": None,
+                    "Coverage detail": "forbidden_403: datasource_query_cost: HTTP 403",
+                }
+            ],
+        )
 
     def test_failed_name_resolution_makes_the_stack_unknown_not_a_bare_uid_finding(self):
         stacks = [{"slug": "alpha", "status": "active"}]
         with (
             mock.patch.object(scan.credentials, "load_all", return_value={"alpha": {"token": "x"}}),
-            mock.patch.object(scan.stack_catalog, "probe_datasources_all", return_value={
-                "alpha": {"available": False, "reason": "forbidden_403", "detail": "HTTP 403"},
-            }),
-            mock.patch.object(scan.usage_insights, "probe_datasource_cost_all", return_value={
-                "alpha": {"available": True, "costs": [
-                    {"datasourceUid": "opaque", "datasourceType": "loki", "cost_ms": 42},
-                ]},
-            }),
+            mock.patch.object(
+                scan.stack_catalog,
+                "probe_datasources_all",
+                return_value={
+                    "alpha": {"available": False, "reason": "forbidden_403", "detail": "HTTP 403"},
+                },
+            ),
+            mock.patch.object(
+                scan.usage_insights,
+                "probe_datasource_cost_all",
+                return_value={
+                    "alpha": {
+                        "available": True,
+                        "costs": [
+                            {"datasourceUid": "opaque", "datasourceType": "loki", "cost_ms": 42},
+                        ],
+                    },
+                },
+            ),
         ):
             payload, _errors = scan.gather_datasource_query_cost(
-                object(), SimpleNamespace(concurrency=1), stacks,
+                object(),
+                SimpleNamespace(concurrency=1),
+                stacks,
             )
 
         self.assertFalse(payload["alpha"]["available"])
@@ -192,23 +224,32 @@ class DatasourceQueryCostViewTest(unittest.TestCase):
 class QueryMixViewTest(unittest.TestCase):
     def test_nonfinite_hydrated_mix_is_withheld(self):
         base = {
-            "requests": 10, "query_mix_datasource_types_requests": 10,
+            "requests": 10,
+            "query_mix_datasource_types_requests": 10,
             "query_mix_datasource_types_distinct": 1,
             "query_mix_datasource_types": [{"datasourceType": "prometheus", "count": 10}],
         }
         for change in (
-            {"query_mix_datasource_types": [{"datasourceType": "prometheus", "count": float("nan")}]},
+            {
+                "query_mix_datasource_types": [
+                    {"datasourceType": "prometheus", "count": float("nan")}
+                ]
+            },
             {"query_mix_datasource_types_requests": float("inf")},
             {"requests": float("nan")},
         ):
             with self.subTest(change=change):
                 record = {**base, **change}
-                self.assertIsNone(insights._query_mix_rows(
-                    "alpha", record, dimension="datasourceType",
-                    breakdown="query_mix_datasource_types",
-                    requests_field="query_mix_datasource_types_requests",
-                    distinct_field="query_mix_datasource_types_distinct",
-                ))
+                self.assertIsNone(
+                    insights._query_mix_rows(
+                        "alpha",
+                        record,
+                        dimension="datasourceType",
+                        breakdown="query_mix_datasource_types",
+                        requests_field="query_mix_datasource_types_requests",
+                        distinct_field="query_mix_datasource_types_distinct",
+                    )
+                )
 
     def test_query_mix_view_is_scoped_to_the_insights_input_and_adds_no_metrics(self):
         stacks = [{"slug": "alpha"}]
@@ -238,9 +279,13 @@ class QueryMixViewTest(unittest.TestCase):
         _baseline_metrics, baseline_views, _ = compose.build_all(stacks, cov)
         legacy_record = dict(insight_input["alpha"])
         for field in (
-            "query_mix_complete", "query_mix_datasource_types", "query_mix_panel_plugins",
-            "query_mix_datasource_types_requests", "query_mix_datasource_types_distinct",
-            "query_mix_panel_plugins_requests", "query_mix_panel_plugins_distinct",
+            "query_mix_complete",
+            "query_mix_datasource_types",
+            "query_mix_panel_plugins",
+            "query_mix_datasource_types_requests",
+            "query_mix_datasource_types_distinct",
+            "query_mix_panel_plugins_requests",
+            "query_mix_panel_plugins_distinct",
         ):
             legacy_record.pop(field, None)
         legacy_metrics, _legacy_views = insights.build(stacks, cov, {"alpha": legacy_record})
@@ -249,8 +294,12 @@ class QueryMixViewTest(unittest.TestCase):
         self.assertIn("insights_query_mix", views)
         self.assertNotIn("insights_query_mix", baseline_views)
         self.assertEqual(direct_metrics, legacy_metrics)
-        self.assertTrue(all("prometheus" not in str(labels) and "timeseries" not in str(labels)
-                            for _name, labels, _value in metrics))
+        self.assertTrue(
+            all(
+                "prometheus" not in str(labels) and "timeseries" not in str(labels)
+                for _name, labels, _value in metrics
+            )
+        )
 
         old_input = {"alpha": {"available": True, "requests": 42}}
         _old_metrics, old_views, _ = compose.build_all(stacks, cov, insights=old_input)
@@ -266,6 +315,7 @@ class FakeClient:
         self.calls.append((url, kwargs))
         status, body = self.replies.pop(0)
         import json
+
         return Response(status=status, body=json.dumps(body).encode(), url=url)
 
 
@@ -274,8 +324,13 @@ class StackCatalogSourceTest(unittest.TestCase):
 
     def test_dashboard_search_pages_to_a_short_page_and_keeps_every_dashboard(self):
         first = [
-            {"uid": f"d-{index}", "title": f"Dashboard {index}", "type": "dash-db",
-             "folderTitle": "Ops", "tags": ["service:checkout", "private:discard-me"]}
+            {
+                "uid": f"d-{index}",
+                "title": f"Dashboard {index}",
+                "type": "dash-db",
+                "folderTitle": "Ops",
+                "tags": ["service:checkout", "private:discard-me"],
+            }
             for index in range(2)
         ]
         client = FakeClient([(200, first), (200, [])])
@@ -286,8 +341,9 @@ class StackCatalogSourceTest(unittest.TestCase):
         self.assertEqual(out["dashboards"][0]["service_tags"], ["service:checkout"])
         self.assertNotIn("private:discard-me", repr(out))
         self.assertEqual([call[1]["params"]["page"] for call in client.calls], [1, 2])
-        self.assertTrue(all(call[0].startswith("https://authoritative.example/")
-                            for call in client.calls))
+        self.assertTrue(
+            all(call[0].startswith("https://authoritative.example/") for call in client.calls)
+        )
 
     def test_dashboard_detail_keeps_only_allowlisted_literal_identity_selectors(self):
         """Query evidence is exact service_name equality; job and regex selectors are not bridges."""
@@ -295,18 +351,49 @@ class StackCatalogSourceTest(unittest.TestCase):
             {"uid": "d-0", "title": "Unrelated", "type": "dash-db", "tags": []},
             {"uid": "d-1", "title": "Also unrelated", "type": "dash-db", "tags": []},
         ]
-        client = FakeClient([
-            (200, search),
-            (200, {"dashboard": {"panels": [{"targets": [{
-                "expr": 'sum(rate(requests_total{service_name="checkout",job="checkout"}[5m]))',
-            }]}]}}),
-            (200, {"dashboard": {"panels": [{"targets": [{
-                "expr": 'requests_total{service_name=~"inventory.*"}',
-            }]}]}}),
-        ])
+        client = FakeClient(
+            [
+                (200, search),
+                (
+                    200,
+                    {
+                        "dashboard": {
+                            "panels": [
+                                {
+                                    "targets": [
+                                        {
+                                            "expr": 'sum(rate(requests_total{service_name="checkout",job="checkout"}[5m]))',
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    },
+                ),
+                (
+                    200,
+                    {
+                        "dashboard": {
+                            "panels": [
+                                {
+                                    "targets": [
+                                        {
+                                            "expr": 'requests_total{service_name=~"inventory.*"}',
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    },
+                ),
+            ]
+        )
 
         out = stack_catalog.probe_dashboards_stack(
-            client, self.STACK, "tok", include_detail=True,
+            client,
+            self.STACK,
+            "tok",
+            include_detail=True,
         )
 
         self.assertTrue(out["detail_available"])
@@ -320,22 +407,51 @@ class StackCatalogSourceTest(unittest.TestCase):
             {"uid": "d-0", "title": "Noise", "type": "dash-db", "tags": []},
             {"uid": "d-1", "title": "Literals", "type": "dash-db", "tags": []},
         ]
-        client = FakeClient([
-            (200, search),
-            (200, {"dashboard": {"panels": [{"targets": [{
-                "expr": '# up{service_name="commented"}\n'
-                        'label_replace(up, "dst", "service_name=\\"stringy\\"", "src", ".*")',
-                "query": r"where value = 'bad\qescape'",
-            }]}]}}),
-            (200, {"dashboard": {"panels": [{"targets": [
-                {"expr": r"up{service_name='check\x6fut'}"},
-                {"expr": "up{service_name=`inventory`}"},
-                {"expr": r'up{"service_name"="pay\155ents"}'},
-            ]}]}}),
-        ])
+        client = FakeClient(
+            [
+                (200, search),
+                (
+                    200,
+                    {
+                        "dashboard": {
+                            "panels": [
+                                {
+                                    "targets": [
+                                        {
+                                            "expr": '# up{service_name="commented"}\n'
+                                            'label_replace(up, "dst", "service_name=\\"stringy\\"", "src", ".*")',
+                                            "query": r"where value = 'bad\qescape'",
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    },
+                ),
+                (
+                    200,
+                    {
+                        "dashboard": {
+                            "panels": [
+                                {
+                                    "targets": [
+                                        {"expr": r"up{service_name='check\x6fut'}"},
+                                        {"expr": "up{service_name=`inventory`}"},
+                                        {"expr": r'up{"service_name"="pay\155ents"}'},
+                                    ]
+                                }
+                            ]
+                        }
+                    },
+                ),
+            ]
+        )
 
         out = stack_catalog.probe_dashboards_stack(
-            client, self.STACK, "tok", include_detail=True,
+            client,
+            self.STACK,
+            "tok",
+            include_detail=True,
         )
 
         self.assertTrue(out["detail_available"])
@@ -357,12 +473,27 @@ class StackCatalogSourceTest(unittest.TestCase):
         ):
             with self.subTest(expression=expression):
                 out = stack_catalog.probe_dashboards_stack(
-                    FakeClient([
-                        (200, search),
-                        (200, {"dashboard": {"panels": [{"targets": [{
-                            "expr": expression,
-                        }]}]}}),
-                    ]),
+                    FakeClient(
+                        [
+                            (200, search),
+                            (
+                                200,
+                                {
+                                    "dashboard": {
+                                        "panels": [
+                                            {
+                                                "targets": [
+                                                    {
+                                                        "expr": expression,
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                },
+                            ),
+                        ]
+                    ),
                     {**self.STACK, "dashboardCnt": 1},
                     "tok",
                     include_detail=True,
@@ -381,11 +512,13 @@ class StackCatalogSourceTest(unittest.TestCase):
             {"uid": "d-1", "title": "Two", "type": "dash-db", "tags": []},
         ]
         out = stack_catalog.probe_dashboards_stack(
-            FakeClient([
-                (200, search),
-                (200, {"dashboard": {"panels": []}}),
-                (500, {}),
-            ]),
+            FakeClient(
+                [
+                    (200, search),
+                    (200, {"dashboard": {"panels": []}}),
+                    (500, {}),
+                ]
+            ),
             self.STACK,
             "tok",
             include_detail=True,
@@ -401,7 +534,9 @@ class StackCatalogSourceTest(unittest.TestCase):
             {"uid": "same", "title": "Two", "type": "dash-db"},
         ]
         out = stack_catalog.probe_dashboards_stack(
-            FakeClient([(200, duplicate)]), self.STACK, "tok",
+            FakeClient([(200, duplicate)]),
+            self.STACK,
+            "tok",
         )
         self.assertFalse(out["available"])
         self.assertEqual(out["reason"], stack_catalog.INVALID_RESPONSE)
@@ -423,32 +558,57 @@ class StackCatalogSourceTest(unittest.TestCase):
                 self.assertEqual(client.calls, [])
 
     def test_datasource_list_keeps_only_the_join_fields_and_validates_them(self):
-        client = FakeClient([(200, [{
-            "uid": "prom", "name": "Primary", "type": "prometheus",
-            "url": "https://secret-backend.example", "secureJsonFields": {"password": True},
-        }])])
+        client = FakeClient(
+            [
+                (
+                    200,
+                    [
+                        {
+                            "uid": "prom",
+                            "name": "Primary",
+                            "type": "prometheus",
+                            "url": "https://secret-backend.example",
+                            "secureJsonFields": {"password": True},
+                        }
+                    ],
+                )
+            ]
+        )
         out = stack_catalog.probe_datasources_stack(client, self.STACK, "tok")
-        self.assertEqual(out["datasources"], [
-            {"uid": "prom", "name": "Primary", "type": "prometheus"},
-        ])
+        self.assertEqual(
+            out["datasources"],
+            [
+                {"uid": "prom", "name": "Primary", "type": "prometheus"},
+            ],
+        )
         self.assertNotIn("secret-backend", repr(out))
 
 
 class Stage19UsageInsightsSourceTest(unittest.TestCase):
     def test_usage_queries_use_the_shared_deadline_aware_read_only_client(self):
-        body = json.dumps({
-            "status": "success",
-            "data": {"resultType": "vector", "result": []},
-        }).encode()
+        body = json.dumps(
+            {
+                "status": "success",
+                "data": {"resultType": "vector", "result": []},
+            }
+        ).encode()
         client = mock.Mock()
         client.get.return_value = Response(status=200, body=body, url="https://alpha.example")
 
         with mock.patch.object(ui.urllib.request, "urlopen") as raw_urlopen:
             regular = ui.probe_stack(
-                "alpha", "https://alpha.example", "tok", instance_id="123", client=client,
+                "alpha",
+                "https://alpha.example",
+                "tok",
+                instance_id="123",
+                client=client,
             )
             activity = ui.probe_dashboard_activity_stack(
-                "alpha", "https://alpha.example", "tok", instance_id="123", client=client,
+                "alpha",
+                "https://alpha.example",
+                "tok",
+                instance_id="123",
+                client=client,
             )
 
         self.assertTrue(regular["available"])
@@ -496,13 +656,17 @@ class Stage19UsageInsightsSourceTest(unittest.TestCase):
             with self.subTest(metrics=metrics):
                 body = {
                     "status": "success",
-                    "data": {"resultType": "vector", "result": [
-                        {"metric": metric, "value": [0, "1"]} for metric in metrics
-                    ]},
+                    "data": {
+                        "resultType": "vector",
+                        "result": [{"metric": metric, "value": [0, "1"]} for metric in metrics],
+                    },
                 }
                 with mock.patch.object(ui, "_query", return_value=body):
                     out = ui.probe_dashboard_activity_stack(
-                        "alpha", "https://alpha.example", "tok", instance_id="123",
+                        "alpha",
+                        "https://alpha.example",
+                        "tok",
+                        instance_id="123",
                     )
 
                 self.assertFalse(out["available"])
@@ -511,18 +675,42 @@ class Stage19UsageInsightsSourceTest(unittest.TestCase):
     def test_query_cost_parser_merges_measures_and_keeps_missing_ratio_unknown(self):
         body = {
             "status": "success",
-            "data": {"resultType": "vector", "result": [
-                {"metric": {"datasourceUid": "a", "datasourceType": "prometheus",
-                            "measure": "cost_ms"}, "value": [0, "1000"]},
-                {"metric": {"datasourceUid": "a", "datasourceType": "prometheus",
-                            "measure": "cache_hit_ratio"}, "value": [0, "0.5"]},
-                {"metric": {"datasourceUid": "b", "datasourceType": "loki",
-                            "measure": "cost_ms"}, "value": [0, "500"]},
-            ]},
+            "data": {
+                "resultType": "vector",
+                "result": [
+                    {
+                        "metric": {
+                            "datasourceUid": "a",
+                            "datasourceType": "prometheus",
+                            "measure": "cost_ms",
+                        },
+                        "value": [0, "1000"],
+                    },
+                    {
+                        "metric": {
+                            "datasourceUid": "a",
+                            "datasourceType": "prometheus",
+                            "measure": "cache_hit_ratio",
+                        },
+                        "value": [0, "0.5"],
+                    },
+                    {
+                        "metric": {
+                            "datasourceUid": "b",
+                            "datasourceType": "loki",
+                            "measure": "cost_ms",
+                        },
+                        "value": [0, "500"],
+                    },
+                ],
+            },
         }
         with mock.patch.object(ui, "_query", return_value=body):
             out = ui.probe_datasource_cost_stack(
-                "alpha", "https://alpha.example", "tok", instance_id="123",
+                "alpha",
+                "https://alpha.example",
+                "tok",
+                instance_id="123",
             )
         self.assertTrue(out["available"])
         by_uid = {row["datasourceUid"]: row for row in out["costs"]}
@@ -544,7 +732,8 @@ class CompositionAndHydrationContractTest(unittest.TestCase):
             frozenset({"datasource_query_cost"}),
         )
         for view in (
-            "insights_surface_usage", "insights_surface_usage_estate",
+            "insights_surface_usage",
+            "insights_surface_usage_estate",
             "insights_surface_unmapped",
         ):
             with self.subTest(view=view):
@@ -555,15 +744,22 @@ class CompositionAndHydrationContractTest(unittest.TestCase):
         cov = Coverage(tier="t2", total=1)
         cov.record_ok("alpha")
         dashboard_input = {
-            "alpha": {"available": True, "activity_available": True, "window": "31d",
-                      "dashboards": [], "opened": []},
+            "alpha": {
+                "available": True,
+                "activity_available": True,
+                "window": "31d",
+                "dashboards": [],
+                "opened": [],
+            },
         }
         cost_input = {
             "alpha": {"available": True, "window": "24h", "datasources": [], "costs": []},
         }
         baseline, _baseline_views, _ = compose.build_all(stacks, cov)
         metrics, views, _ = compose.build_all(
-            stacks, cov, dashboard_inventory=dashboard_input,
+            stacks,
+            cov,
+            dashboard_inventory=dashboard_input,
             datasource_query_cost=cost_input,
         )
         self.assertEqual(metrics, baseline, "the two S3 views must add zero metric series")
@@ -598,11 +794,14 @@ class CompositionAndHydrationContractTest(unittest.TestCase):
             for name, labels, _value in metrics
             if name.startswith("gcinsight_dashboards_estate_surface_")
         }
-        self.assertEqual(series, {
-            (f"gcinsight_dashboards_estate_surface_{suffix}", surface)
-            for suffix in ("requests", "stacks")
-            for surface in ui.SURFACE_VALUES
-        })
+        self.assertEqual(
+            series,
+            {
+                (f"gcinsight_dashboards_estate_surface_{suffix}", surface)
+                for suffix in ("requests", "stacks")
+                for surface in ui.SURFACE_VALUES
+            },
+        )
 
 
 if __name__ == "__main__":

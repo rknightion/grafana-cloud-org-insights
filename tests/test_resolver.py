@@ -72,7 +72,8 @@ class ResolverTest(unittest.TestCase):
         stack = next(
             s
             for s in self.stacks
-            if s.get("hmInstanceGraphiteId") and s["hmInstanceGraphiteId"] != s.get("hmInstancePromId")
+            if s.get("hmInstanceGraphiteId")
+            and s["hmInstanceGraphiteId"] != s.get("hmInstancePromId")
         )
         got = self.resolver.resolve(stack["hmInstanceGraphiteId"], "metrics")
         self.assertIsNotNone(got)

@@ -37,8 +37,17 @@ class StreamLabelTest(unittest.TestCase):
             loki.check_stream({"job": "j", "stack": "stack084"})
 
     def test_other_tempting_stream_labels_are_refused(self):
-        for key in ("region", "cluster", "metric", "label", "user", "login", "dashboard_uid",
-                    "version", "severity"):
+        for key in (
+            "region",
+            "cluster",
+            "metric",
+            "label",
+            "user",
+            "login",
+            "dashboard_uid",
+            "version",
+            "severity",
+        ):
             with self.assertRaises(loki.UnboundedStream, msg=key):
                 loki.check_stream({"job": "j", key: "x"})
 
@@ -73,8 +82,9 @@ class PayloadTest(unittest.TestCase):
         self.assertEqual(json.loads(payload["streams"][0]["values"][0][1])["level"], "info")
 
     def test_a_caller_supplied_level_wins(self):
-        payload = loki.build_payload([({"tier": "t3"}, {"level": "warn", "stack": "x"})],
-                                      timestamp=NOW)
+        payload = loki.build_payload(
+            [({"tier": "t3"}, {"level": "warn", "stack": "x"})], timestamp=NOW
+        )
         self.assertEqual(json.loads(payload["streams"][0]["values"][0][1])["level"], "warn")
 
     def test_entries_sharing_labels_are_grouped_into_one_stream(self):
@@ -84,8 +94,10 @@ class PayloadTest(unittest.TestCase):
         self.assertEqual(len(payload["streams"][0]["values"]), 3)
 
     def test_entries_with_different_labels_get_separate_streams(self):
-        entries = [({"tier": "t1", "pillar": "A", "event": "finding"}, {"x": 1}),
-                   ({"tier": "t1", "pillar": "B", "event": "finding"}, {"x": 2})]
+        entries = [
+            ({"tier": "t1", "pillar": "A", "event": "finding"}, {"x": 1}),
+            ({"tier": "t1", "pillar": "B", "event": "finding"}, {"x": 2}),
+        ]
         self.assertEqual(len(loki.build_payload(entries, timestamp=NOW)["streams"]), 2)
 
     def test_stream_count_stays_small_for_the_whole_estate(self):
@@ -101,7 +113,9 @@ class StackDetailEventTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.entries = loki.stack_detail_events("t3", _stacks(), _dataplane())
-        cls.by_stack = {json.loads(json.dumps(line))["stack"]: line for _labels, line in cls.entries}
+        cls.by_stack = {
+            json.loads(json.dumps(line))["stack"]: line for _labels, line in cls.entries
+        }
 
     def test_stack_travels_in_the_body_not_the_labels(self):
         for labels, line in self.entries:
@@ -139,27 +153,55 @@ class IdentityEventTest(unittest.TestCase):
     """T2's identity payload: the densest concentration of label-banned fields in the platform."""
 
     def _detail(self):
-        return {"obs-hub-dev": {
-            "slug": "obs-hub-dev",
-            "users": [
-                {"login": "a.b@example.com", "name": "A B", "email_domain": "example.com",
-                 "role": "Admin", "lastSeenAt": "2026-08-01T00:00:00Z"},
-                {"login": "c.d@example.com", "name": "C D", "email_domain": "example.com",
-                 "role": "Viewer", "lastSeenAt": None},
-            ],
-            "service_accounts": [
-                {"name": "sa.operator", "kind": "custom", "role": "Admin", "tokens": 19,
-                 "isDisabled": False},
-                {"name": "extsvc-app", "kind": "extsvc", "role": "Viewer", "tokens": 1,
-                 "isDisabled": False},
-            ],
-            "plugins": [
-                {"pluginSlug": "yesoreyeram-infinity-datasource", "version": "3.0.0",
-                 "latestVersion": "3.2.1"},
-                {"pluginSlug": "grafana-gitlab-datasource", "version": "1.1.0",
-                 "latestVersion": "1.1.0"},
-            ],
-        }}
+        return {
+            "obs-hub-dev": {
+                "slug": "obs-hub-dev",
+                "users": [
+                    {
+                        "login": "a.b@example.com",
+                        "name": "A B",
+                        "email_domain": "example.com",
+                        "role": "Admin",
+                        "lastSeenAt": "2026-08-01T00:00:00Z",
+                    },
+                    {
+                        "login": "c.d@example.com",
+                        "name": "C D",
+                        "email_domain": "example.com",
+                        "role": "Viewer",
+                        "lastSeenAt": None,
+                    },
+                ],
+                "service_accounts": [
+                    {
+                        "name": "sa.operator",
+                        "kind": "custom",
+                        "role": "Admin",
+                        "tokens": 19,
+                        "isDisabled": False,
+                    },
+                    {
+                        "name": "extsvc-app",
+                        "kind": "extsvc",
+                        "role": "Viewer",
+                        "tokens": 1,
+                        "isDisabled": False,
+                    },
+                ],
+                "plugins": [
+                    {
+                        "pluginSlug": "yesoreyeram-infinity-datasource",
+                        "version": "3.0.0",
+                        "latestVersion": "3.2.1",
+                    },
+                    {
+                        "pluginSlug": "grafana-gitlab-datasource",
+                        "version": "1.1.0",
+                        "latestVersion": "1.1.0",
+                    },
+                ],
+            }
+        }
 
     def test_identities_travel_in_the_body_and_never_in_a_stream_label(self):
         entries = loki.stack_identity_events("t2", self._detail())
@@ -192,8 +234,9 @@ class IdentityEventTest(unittest.TestCase):
         self.assertEqual(loki.stack_identity_events("t2", {}), [])
 
     def test_identity_events_group_into_a_single_stream(self):
-        detail = {f"stack{i}": {"users": [], "service_accounts": [], "plugins": []}
-                  for i in range(271)}
+        detail = {
+            f"stack{i}": {"users": [], "service_accounts": [], "plugins": []} for i in range(271)
+        }
         entries = loki.stack_identity_events("t2", detail)
         payload = loki.build_payload(entries, timestamp=NOW)
         self.assertEqual(len(entries), 271)
@@ -202,9 +245,12 @@ class IdentityEventTest(unittest.TestCase):
 
 class FindingAndSummaryTest(unittest.TestCase):
     def test_pillar_becomes_the_stream_label_and_the_rest_the_body(self):
-        entries = loki.finding_events("t3", [
-            {"pillar": "E", "stack": "stack094", "kind": "admin_sprawl", "admin_share": 93.8},
-        ])
+        entries = loki.finding_events(
+            "t3",
+            [
+                {"pillar": "E", "stack": "stack094", "kind": "admin_sprawl", "admin_share": 93.8},
+            ],
+        )
         labels, line = entries[0]
         self.assertEqual(labels["pillar"], "E")
         self.assertEqual(labels["event"], "finding")
@@ -256,7 +302,7 @@ class FindingAndSummaryTest(unittest.TestCase):
                 "Message": "retain another synthetic stream",
                 "PR": 8,
                 "Limit": '{"period":"31d"}',
-                "Opaque keys": '{}',
+                "Opaque keys": "{}",
             },
         ]
 
@@ -274,17 +320,21 @@ class FindingAndSummaryTest(unittest.TestCase):
             self.assertNotIn(forbidden, labels)
 
     def test_the_event_vocabulary_is_closed(self):
-        used = {loki.summary_event("t1", {})[0]["event"],
-                loki.stack_detail_events("t1", _stacks()[:1])[0][0]["event"],
-                loki.finding_events("t1", [{"pillar": "A"}])[0][0]["event"]}
+        used = {
+            loki.summary_event("t1", {})[0]["event"],
+            loki.stack_detail_events("t1", _stacks()[:1])[0][0]["event"],
+            loki.finding_events("t1", [{"pillar": "A"}])[0][0]["event"],
+        }
         self.assertTrue(used <= set(loki.EVENTS), f"{used} outside {loki.EVENTS}")
 
 
 class WriterTest(unittest.TestCase):
     def test_the_push_path_is_appended_once(self):
-        for base in ("https://logs-prod-012.grafana.net",
-                     "https://logs-prod-012.grafana.net/",
-                     "https://logs-prod-012.grafana.net/loki/api/v1/push"):
+        for base in (
+            "https://logs-prod-012.grafana.net",
+            "https://logs-prod-012.grafana.net/",
+            "https://logs-prod-012.grafana.net/loki/api/v1/push",
+        ):
             self.assertEqual(
                 loki.LokiWriter(base, "000000", "tok", dry_run=True).url,
                 "https://logs-prod-012.grafana.net/loki/api/v1/push",
