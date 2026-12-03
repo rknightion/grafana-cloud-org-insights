@@ -27,14 +27,14 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from collector import awsio, identity
 
-# The carry-forward state is written and read in eu-west-1 explicitly, as it always has been. It is
-# not the bucket-region constant: changing it would point these two calls at another region.
-REGION = "eu-west-1"
+# The state lives in the deployment bucket, so it follows the bucket region like emit/s3.py.
+REGION = os.environ.get("GCINSIGHT_S3_REGION", "eu-west-1").strip() or "eu-west-1"
 
 # **Must be re-derived whenever T3's cadence changes.** It was 14 days when T3 was weekly (two missed
 # runs). T3 moved to every 6 hours on 2026-08-19, and leaving it at 14 days would have meant 56

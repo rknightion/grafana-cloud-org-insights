@@ -6,12 +6,36 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import json
+import os
+import subprocess
+import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from collector import identity
 from collector.emit import carry, guard
 from tests import aws_stub
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _region_in_fresh_process(module: str, region: str | None) -> str:
+    """REGION is read at import, so only a fresh interpreter sees a different environment."""
+    env = {k: v for k, v in os.environ.items() if k != "GCINSIGHT_S3_REGION"}
+    if region is not None:
+        env["GCINSIGHT_S3_REGION"] = region
+    script = f"from collector.emit import {module}; print({module}.REGION)"
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        env=env,
+        check=True,
+    )
+    return result.stdout.strip()
+
 
 NOW = dt.datetime(2026, 8, 17, 20, 0, tzinfo=dt.UTC)
 
@@ -283,6 +307,16 @@ class LoadStateBoundaryTest(unittest.TestCase):
             state = carry.load_state("t3", bucket="bucket")
         self.assertEqual(state["tier"], "t3")
         self.assertEqual(state["metrics"][0][0], identity.canonical_metric_name("Legacy.Name"))
+
+
+class BucketRegionTest(unittest.TestCase):
+    """Carry state is in the deployment bucket and follows its region, like emit/s3.py."""
+
+    def test_the_default_region_is_unchanged(self):
+        self.assertEqual(_region_in_fresh_process("carry", None), "eu-west-1")
+
+    def test_a_bucket_outside_eu_west_1_is_reached_in_its_own_region(self):
+        self.assertEqual(_region_in_fresh_process("carry", "eu-central-1"), "eu-central-1")
 
 
 if __name__ == "__main__":
