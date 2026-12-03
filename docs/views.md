@@ -136,5 +136,5 @@ Optional tables/tabs are omitted only when their objects are genuinely missing. 
 remain readable and visibly age; permission, transport and parse errors remain explicit. Product
 families are default-off and require separate approval. All product detail/identity is discarded
 from count outputs; transient receipt is not memory erasure. [Configuration](configuration.md#optional-product-readers)
-and [CAPABILITIES](../CAPABILITIES.md#optional-count-only-product-inputs) give tokens, routes, exact
+and [CAPABILITIES](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/CAPABILITIES.md#optional-count-only-product-inputs) give tokens, routes, exact
 pairs and risks. Library/playlist empty controls remain parked; k6 has no admitted collector route.

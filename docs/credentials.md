@@ -122,7 +122,7 @@ from count outputs; this is not memory erasure. PDC counts only exact stack-real
 policies after the full region/control-realm/page sweep and never calls tokens GET or connections
 POST. AWS is not an all-provider count, and backend write isolation remains unknown. Reports
 include disabled configured objects, not executions or delivery. See the
-[exact current route/pair map](../CAPABILITIES.md#optional-count-only-product-inputs).
+[exact current route/pair map](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/CAPABILITIES.md#optional-count-only-product-inputs).
 
 The declaration explicitly refuses decrypted alert secrets, secure values, user session tokens, Grafana auth settings, support bundles, provisioning writes and Adaptive Traces mutation actions. `chats:access` is not granted.
 

@@ -49,7 +49,7 @@ reject input. These owner-approved named risks do not admit lists, schedules, ex
 product routes. AWS credential backend write isolation remains unknown despite GET-only collection.
 PDC's read action also reaches tokens GET, which is never called; connections POST is not admitted.
 All identity/detail is discarded from count outputs, not guaranteed erased from transient memory.
-See [the exact route/pair map](../CAPABILITIES.md#optional-count-only-product-inputs).
+See [the exact route/pair map](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/CAPABILITIES.md#optional-count-only-product-inputs).
 
 ## No defaulted identifiers
 

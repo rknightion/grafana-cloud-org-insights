@@ -84,7 +84,7 @@ collections measure zero, partial or unsupported responses are unavailable. Gene
 is not this contract. All raw identities and details are discarded from these count outputs, not
 guaranteed erased from memory. ML transient-key receipt and IRM credential breadth are named owner
 risk decisions, not permission to call other routes. Staff reader/Admin controls do not establish
-universal visibility or strict minimum permissions. See the [exact route/pair map](../CAPABILITIES.md#optional-count-only-product-inputs)
+universal visibility or strict minimum permissions. See the [exact route/pair map](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/CAPABILITIES.md#optional-count-only-product-inputs)
 and [resource fences](source-resource-fences.md) for transport and schema limits.
 
 With `library-panels` absent, T2 makes no extra credential-store load, permissions GET or library

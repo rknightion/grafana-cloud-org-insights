@@ -8,7 +8,7 @@ for schedule times and the default UTC timezone.
 
 This page describes current-main assembly, not a deployed browser readback. Stable v0.5.0 includes
 Synthetic counts and qualified Adaptive totals, but later segmentation/product/dashboard changes are
-not retroactive stable-release content. See [version and evidence boundaries](../README.md#version-and-evidence-boundaries).
+not retroactive stable-release content. See [version and evidence boundaries](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/README.md#version-and-evidence-boundaries).
 The [view reference](views.md) describes every composed publication family.
 
 Scan-fed dashboards include coverage and input-age panels. A blank or missing series is not a
