@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.17.1](https://github.com/rknightion/grafana-cloud-org-insights/compare/v0.17.0...v0.17.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** update boto to v1.44.19 ([#503](https://github.com/rknightion/grafana-cloud-org-insights/issues/503)) ([54d1445](https://github.com/rknightion/grafana-cloud-org-insights/commit/54d14456c754bd748a6567e22d1aaec471d677e6))
+
+
+### Build and CI
+
+* drop ready_for_review workflow trigger ([#496](https://github.com/rknightion/grafana-cloud-org-insights/issues/496)) ([1d1ad08](https://github.com/rknightion/grafana-cloud-org-insights/commit/1d1ad082a191a759f79cf93a5ca14f4f71a01349))
+
+
+### Miscellaneous
+
+* **deps:** update cgr.dev/chainguard/python docker digest to 9e1ced6 ([#500](https://github.com/rknightion/grafana-cloud-org-insights/issues/500)) ([bf8f6c2](https://github.com/rknightion/grafana-cloud-org-insights/commit/bf8f6c232299c01f4f8b6063f37835339b8ddcef))
+* **deps:** update cgr.dev/chainguard/python docker digest to a60f60d ([#502](https://github.com/rknightion/grafana-cloud-org-insights/issues/502)) ([eb580bd](https://github.com/rknightion/grafana-cloud-org-insights/commit/eb580bd8d7608f3c0840339413b23b784f3028aa))
+* **deps:** update cgr.dev/chainguard/python docker digest to c6da663 ([#494](https://github.com/rknightion/grafana-cloud-org-insights/issues/494)) ([e6a9cbc](https://github.com/rknightion/grafana-cloud-org-insights/commit/e6a9cbc220b068d04b1fad916ede12b7de60c2f8))
+* **deps:** update dependency ty to v1.2.0 ([#504](https://github.com/rknightion/grafana-cloud-org-insights/issues/504)) ([d4eb69e](https://github.com/rknightion/grafana-cloud-org-insights/commit/d4eb69e00528cb14609c199832420481cfd58c49))
+* **deps:** update ghcr.io/astral-sh/uv docker tag to v0.13.13 ([#497](https://github.com/rknightion/grafana-cloud-org-insights/issues/497)) ([a611867](https://github.com/rknightion/grafana-cloud-org-insights/commit/a611867ce5b8bde926a755063e7a3eccb6b4e447))
+* **deps:** update rknightion/.github action to v1.42.4 ([#498](https://github.com/rknightion/grafana-cloud-org-insights/issues/498)) ([d324024](https://github.com/rknightion/grafana-cloud-org-insights/commit/d3240242f1c4c2cbdb09b40ac26f9794831f11f3))
+* **deps:** update rknightion/.github action to v1.42.4 ([#499](https://github.com/rknightion/grafana-cloud-org-insights/issues/499)) ([fd2c7d5](https://github.com/rknightion/grafana-cloud-org-insights/commit/fd2c7d5d53116079d7e7f4aa51ab4ba9a65dd723))
+
 ## [0.17.0](https://github.com/rknightion/grafana-cloud-org-insights/compare/v0.16.1...v0.17.0) (2026-12-03)
 
 
