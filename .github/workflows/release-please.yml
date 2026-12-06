@@ -34,7 +34,7 @@ jobs:
     steps:
       - name: Mint a repository-scoped release token
         id: bao
-        uses: rknightion/.github/.github/actions/broker-token@90bf1d6c99c35349ab32b14d115dddee2f04b021 # v1.45.0
+        uses: rknightion/.github/.github/actions/broker-token@8246dbad9f85d21485648e11f4ca691ff2def753 # v1.45.1
         with:
           permission-set: release-please-grafana-cloud-org-insights
           role: release-please-grafana-cloud-org-insights
