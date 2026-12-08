@@ -691,7 +691,7 @@ def coverage_metrics(
         try:
             # Keep the existing grammar: normalise every Z, not just the UTC suffix.
             iso_text = o.first_seen_missing.replace("Z", "+00:00")
-            seen = dt.datetime.fromisoformat(iso_text)
+            seen: dt.datetime = dt.datetime.fromisoformat(iso_text)
         except ValueError:
             continue
         ages.append((now - seen).total_seconds())
