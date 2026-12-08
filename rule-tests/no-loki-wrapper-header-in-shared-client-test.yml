@@ -1,0 +1,6 @@
+id: no-loki-wrapper-header-in-shared-client
+valid:
+  - 'headers = {"Content-Type": "application/json"}'
+invalid:
+  - 'headers = {**LOKI_READ_HEADERS}'
+  - 'headers = {"X-Loki-Disable-Pipeline-Wrappers": "true"}'

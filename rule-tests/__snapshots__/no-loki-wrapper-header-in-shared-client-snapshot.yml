@@ -1,0 +1,14 @@
+id: no-loki-wrapper-header-in-shared-client
+snapshots:
+  "headers = {\"X-Loki-Disable-Pipeline-Wrappers\": \"true\"}":
+    labels:
+    - source: "\"X-Loki-Disable-Pipeline-Wrappers\""
+      style: primary
+      start: 11
+      end: 45
+  "headers = {**LOKI_READ_HEADERS}":
+    labels:
+    - source: LOKI_READ_HEADERS
+      style: primary
+      start: 13
+      end: 30

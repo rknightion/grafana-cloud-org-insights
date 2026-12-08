@@ -1,0 +1,8 @@
+id: no-unapproved-urllib-request
+valid:
+  - 'client.get("https://example.test/api", guarded=True)'
+  - 'urllib.parse.urlsplit(url)'
+invalid:
+  - 'urllib.request.urlopen(req, timeout=5)'
+  - 'urllib.request.build_opener()'
+  - 'urllib.request.Request("https://example.test", method="POST")'

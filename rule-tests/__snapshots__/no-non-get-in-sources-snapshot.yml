@@ -1,0 +1,28 @@
+id: no-non-get-in-sources
+snapshots:
+  "client.request(\"POST\", \"https://example.test\")":
+    labels:
+    - source: client.request("POST", "https://example.test")
+      style: primary
+      start: 0
+      end: 46
+  "urllib.request.Request(\"https://example.test\", data=b\"{}\", method=\"PUT\")":
+    labels:
+    - source: urllib.request.Request("https://example.test", data=b"{}", method="PUT")
+      style: primary
+      start: 0
+      end: 72
+    - source: method="PUT"
+      style: secondary
+      start: 59
+      end: 71
+  "urllib.request.Request(\"https://example.test\", method=\"POST\")":
+    labels:
+    - source: urllib.request.Request("https://example.test", method="POST")
+      style: primary
+      start: 0
+      end: 61
+    - source: method="POST"
+      style: secondary
+      start: 47
+      end: 60

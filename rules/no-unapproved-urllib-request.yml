@@ -1,0 +1,20 @@
+id: no-unapproved-urllib-request
+language: Python
+severity: error
+message: Use collector.httpclient.ReadOnlyClient; direct urllib.request transport is restricted to approved boundary modules.
+files:
+  - collector/**/*.py
+ignores:
+  - collector/httpclient.py
+  - collector/runtime_identity.py
+  - collector/emit/loki.py
+  - collector/emit/mimir.py
+  - collector/sources/dataplane.py
+  - collector/sources/label_risk.py
+  - collector/sources/label_inventory.py
+  - collector/sources/usage_insights.py
+rule:
+  any:
+    - pattern: urllib.request.urlopen($$$ARGS)
+    - pattern: urllib.request.build_opener($$$ARGS)
+    - pattern: urllib.request.Request($$$ARGS)

@@ -1,0 +1,9 @@
+id: no-non-get-in-sources
+valid:
+  - 'client.get(base + "/api/search", bearer=token, guarded=True)'
+  - 'urllib.request.Request("https://example.test", headers={"Authorization": "Bearer x"})'
+  - 'urllib.request.Request("https://example.test", method="GET")'
+invalid:
+  - 'urllib.request.Request("https://example.test", method="POST")'
+  - 'urllib.request.Request("https://example.test", data=b"{}", method="PUT")'
+  - 'client.request("POST", "https://example.test")'

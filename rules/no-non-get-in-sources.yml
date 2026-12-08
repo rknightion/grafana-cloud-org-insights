@@ -1,0 +1,34 @@
+id: no-non-get-in-sources
+language: Python
+severity: error
+message: Collector sources must remain GET-only via ReadOnlyClient; POST RPCs belong only in dataplane.py and label_risk.py.
+files:
+  - collector/sources/**/*.py
+ignores:
+  - collector/sources/dataplane.py
+  - collector/sources/label_risk.py
+rule:
+  any:
+    - all:
+        - pattern: urllib.request.Request($$$ARGS)
+        - has:
+            stopBy: end
+            pattern:
+              context: "f(method=$METHOD)"
+              selector: keyword_argument
+        - not:
+            has:
+              stopBy: end
+              any:
+                - pattern:
+                    context: 'f(method="GET")'
+                    selector: keyword_argument
+                - pattern:
+                    context: "f(method='GET')"
+                    selector: keyword_argument
+    - all:
+        - pattern: $CLIENT.request($METHOD, $$$ARGS)
+        - not:
+            any:
+              - pattern: $CLIENT.request("GET", $$$ARGS)
+              - pattern: $CLIENT.request('GET', $$$ARGS)
