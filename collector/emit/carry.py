@@ -151,7 +151,7 @@ def carry_forward(
     try:
         # Keep the existing grammar: normalise every Z, not just the UTC suffix.
         iso_text = str(state["generated_at"]).replace("Z", "+00:00")
-        generated = dt.datetime.fromisoformat(iso_text)
+        generated: dt.datetime = dt.datetime.fromisoformat(iso_text)
     except KeyError, ValueError:
         report["too_old"] = True
         return [], report

@@ -179,9 +179,17 @@ def build(stacks: Sequence[Mapping[str, Any]], ai_billing: Mapping[str, Any] | N
             continue
         key = (row["Source"], row["Month"])
         previous = monthly.get(key)
-        if previous is None or dt.datetime.fromisoformat(
+        if previous is None:
+            monthly[key] = row
+            continue
+        # _observation admits only UTC-offset times, so both sides are aware.
+        observed: dt.datetime = dt.datetime.fromisoformat(
             row["Observed at"].replace("Z", "+00:00")  # noqa: FURB162 - Keep the prior parser behaviour for noncanonical Z separators.
-        ) > dt.datetime.fromisoformat(previous["Observed at"].replace("Z", "+00:00")):  # noqa: FURB162 - Keep the prior parser behaviour for noncanonical Z separators.
+        )
+        previous_observed: dt.datetime = dt.datetime.fromisoformat(
+            previous["Observed at"].replace("Z", "+00:00")  # noqa: FURB162 - Keep the prior parser behaviour for noncanonical Z separators.
+        )
+        if observed > previous_observed:
             monthly[key] = row
     return [], {
         "ai_cost_current": [current],
