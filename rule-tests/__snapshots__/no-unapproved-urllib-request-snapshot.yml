@@ -1,0 +1,20 @@
+id: no-unapproved-urllib-request
+snapshots:
+  "urllib.request.Request(\"https://example.test\", method=\"POST\")":
+    labels:
+    - source: urllib.request.Request("https://example.test", method="POST")
+      style: primary
+      start: 0
+      end: 61
+  urllib.request.build_opener():
+    labels:
+    - source: urllib.request.build_opener()
+      style: primary
+      start: 0
+      end: 29
+  "urllib.request.urlopen(req, timeout=5)":
+    labels:
+    - source: urllib.request.urlopen(req, timeout=5)
+      style: primary
+      start: 0
+      end: 38

@@ -27,11 +27,22 @@ extend-exclude = [".github/privacy/sweep"]
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "boto3" = { msg = "Use collector.awsio for AWS calls; keep SDK clients and error translation in that boundary." }
 "botocore" = { msg = "Use collector.awsio for AWS calls; keep SDK clients and error translation in that boundary." }
+"http.client" = { msg = "Use collector.httpclient.ReadOnlyClient; raw http.client belongs only in that boundary." }
+"requests" = { msg = "Use collector.httpclient.ReadOnlyClient for GETs or collector.emit for writes." }
+"httpx" = { msg = "Use collector.httpclient.ReadOnlyClient for GETs or collector.emit for writes." }
+"aiohttp" = { msg = "Use collector.httpclient.ReadOnlyClient for GETs or collector.emit for writes." }
+"urllib3" = { msg = "Use collector.httpclient.ReadOnlyClient for GETs or collector.emit for writes." }
+"anthropic" = { msg = "D-LBL2: Deterministic only; no LLM SDKs in the scanner or operator tooling." }
+"openai" = { msg = "D-LBL2: Deterministic only; no LLM SDKs in the scanner or operator tooling." }
+"google.genai" = { msg = "D-LBL2: Deterministic only; no LLM SDKs in the scanner or operator tooling." }
+"litellm" = { msg = "D-LBL2: Deterministic only; no LLM SDKs in the scanner or operator tooling." }
+"langchain" = { msg = "D-LBL2: Deterministic only; no LLM SDKs in the scanner or operator tooling." }
 
 [tool.ruff.lint.per-file-ignores]
 "collector/awsio.py" = ["TID251"]
-# Offline fakes construct actual SDK exceptions at these test edges only.
-"tests/{aws_stub,test_ai_history,test_awsio,test_dashboard_optional_state,test_irm_integrations,test_scan}.py" = ["TID251"]
+"collector/httpclient.py" = ["TID251"]
+# Offline fakes construct actual SDK exceptions and raw HTTP stubs at these test edges only.
+"tests/{aws_stub,test_ai_history,test_awsio,test_dashboard_optional_state,test_irm_integrations,test_label_inventory,test_scan,test_slo_inventory}.py" = ["TID251"]
 
 [tool.ty.analysis]
 respect-type-ignore-comments = false

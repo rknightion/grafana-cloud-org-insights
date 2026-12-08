@@ -1,0 +1,12 @@
+id: no-loki-wrapper-header-in-shared-client
+language: Python
+severity: error
+message: Shared ReadOnlyClient and publishers must not add X-Loki-Disable-Pipeline-Wrappers; only explicit Loki reads opt in.
+files:
+  - collector/httpclient.py
+  - collector/emit/**/*.py
+rule:
+  any:
+    - pattern: LOKI_READ_HEADERS
+    - pattern: '"X-Loki-Disable-Pipeline-Wrappers"'
+    - pattern: "'X-Loki-Disable-Pipeline-Wrappers'"
