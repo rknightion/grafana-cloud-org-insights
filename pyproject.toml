@@ -3,7 +3,7 @@ name = "grafana-cloud-org-insights"
 # This is an unpackaged application. Release-please versions the image, not this project.
 version = "0.0.0"
 requires-python = ">=3.15"
-dependencies = ["boto3==1.44.21"]
+dependencies = ["boto3==1.44.22"]
 
 [dependency-groups]
 dev = ["ast-grep-cli==0.51.3", "pytest==9.2.0", "ruff==0.17.6", "ty==1.3.0"]
@@ -12,7 +12,7 @@ dev = ["ast-grep-cli==0.51.3", "pytest==9.2.0", "ruff==0.17.6", "ty==1.3.0"]
 package = false
 # Preserve the reviewed runtime dependency versions during the lock migration.
 constraint-dependencies = [
-    "botocore==1.44.21",
+    "botocore==1.44.22",
     "jmespath==1.1.0",
     "python-dateutil==2.9.0.post0",
     "s3transfer==0.19.3",
