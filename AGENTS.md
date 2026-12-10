@@ -252,7 +252,7 @@ that work; nothing here depends on it.
   go in `ADDITIVE_AWS_DEFAULTS`. Regenerate `terraform/tests/fixtures/manifest-full.json` only on
   projection contract changes. Floor: OpenTofu 1.8 / Terraform 1.9.
 
-## Container runtime and task interface
+## Task interface
 
 - Digest-pinned Chainguard Python glibc runtime; `boto3` + transitive `uv.lock` pins only
   (`/app/vendor`, no shell/uv/pip/AWS CLI); Trivy gates fixable HIGH/CRITICAL (`trivy-ignore-unfixed`).
