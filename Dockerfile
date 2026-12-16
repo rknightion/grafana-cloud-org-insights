@@ -27,7 +27,7 @@
 #   docker run --rm --entrypoint /usr/bin/aws gcinsight:dev --version   # must fail: no such file
 
 # The wheel installer and runtime use the same pinned Python image on each architecture.
-FROM ghcr.io/astral-sh/uv:0.13.16@sha256:492bbd8e3e2c99944a4c1d7b27710e89394d969552b744997797029223094c09 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.17@sha256:8378047194bd6f361220fb1a9af9cebb3f348ae967f2c7d5997d47fc3dd64fe9 AS uv
 FROM cgr.dev/chainguard/python@sha256:e236d0b4397bb55a0daa127df8734bba2a13c38305a71d1ffce4a3d0ba31b5fe AS deps
 USER root
 COPY --from=uv /uv /usr/local/bin/uv
