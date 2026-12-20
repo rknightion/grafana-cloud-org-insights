@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
         with:
-          just-version: '1.59.0'
+          just-version: '1.60.0'
       - uses: rknightion/.github/.github/actions/setup-uv@328084f2c0f92919a1fb4216dd2423fe2cf05842 # v1.52.0
       - name: Set up managed Python and install locked dependencies
         run: just setup
@@ -54,7 +54,7 @@ jobs:
           persist-credentials: false
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
         with:
-          just-version: '1.59.0'
+          just-version: '1.60.0'
       - name: Scan
         # This repo was forked from a live customer engagement. Four real leaks got through the first
         # manual sweep, three of them defaults that would have made a fresh deployment act on somebody
@@ -85,7 +85,7 @@ jobs:
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
         with:
-          just-version: '1.59.0'
+          just-version: '1.60.0'
       - name: Validate and check formatting
         # `-backend=false`: this is a reusable module with no provider block and no state.
         run: just tf-validate
