@@ -1,10 +1,15 @@
-# grafana-cloud-org-insights
+# grafana-cloud-org-insights - Multi-stack Grafana Cloud estate insights
 
+[![Docs](https://img.shields.io/badge/docs-m7kni.io-003f40)](https://m7kni.io/grafana-cloud-org-insights/)
+[![Release](https://img.shields.io/github/v/release/rknightion/grafana-cloud-org-insights)](https://github.com/rknightion/grafana-cloud-org-insights/releases/latest)
+[![CI](https://github.com/rknightion/grafana-cloud-org-insights/actions/workflows/ci.yml/badge.svg)](https://github.com/rknightion/grafana-cloud-org-insights/actions/workflows/ci.yml)
+[![Container](https://img.shields.io/badge/ghcr.io-grafana--cloud--org--insights-003f40)](https://github.com/rknightion/grafana-cloud-org-insights/pkgs/container/grafana-cloud-org-insights)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/rknightion/grafana-cloud-org-insights/badge)](https://scorecard.dev/viewer/?uri=github.com/rknightion/grafana-cloud-org-insights)
+[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-003f40)](LICENSE)
 
-Estate-wide insight for a large Grafana Cloud organisation. A collector scans every stack in the org on
-a schedule, transforms what it finds, and publishes it as ordinary Grafana dashboards on one stack you
-nominate.
+Agentless, read-only estate-wide insight for large multi-stack Grafana Cloud organisations. A scheduled AWS ECS Fargate collector discovers every stack in the organisation, measures FinOps cost drivers, Mimir cardinality, Adaptive Metrics, Logs and Traces savings, dashboard usage, governance and security risk, and publishes results to Mimir, Loki, S3 and ordinary Grafana v2 dashboards on one nominated write stack. Deployed with a reusable Terraform module and signed multi-arch container images.
+
+Full documentation lives at [m7kni.io/grafana-cloud-org-insights](https://m7kni.io/grafana-cloud-org-insights/).
 
 It exists because past a couple of dozen stacks nobody can answer simple questions any more. Which
 stacks cost the most and why. Who has admin on what. What is provisioned but has no observed use in the measured window. Which stacks
@@ -43,6 +48,41 @@ grant, token replacement, feature activation or deployment follows from this doc
 
 ## How it works
 
+```mermaid
+flowchart LR
+    subgraph SOURCES["Grafana Cloud estate (discovered every run)"]
+        GCOM["grafana.com org API (read-only)"]
+        STACKS["Per-stack APIs and usage-insights (read-only)"]
+    end
+
+    subgraph AWS["AWS ECS Fargate (EventBridge schedules)"]
+        TIERS["Scan tiers: T1 hourly, T2 daily, T3 every 6h"]
+        T4["Diff tier: T4 daily (1-day and 7-day)"]
+        PROV["Provisioner (opt-in): per-stack reader SAs"]
+    end
+
+    subgraph LAND["Three landing zones"]
+        MIMIR["Mimir remote_write (bounded trends and alerts)"]
+        LOKI["Loki push (finding detail)"]
+        S3["S3 views/ and scans/ (tables, hydration, diffs)"]
+    end
+
+    USAGE["Live grafanacloud-usage datasource"]
+    DASH["Grafana v2 dashboards (nominated write stack)"]
+
+    GCOM --> TIERS
+    STACKS --> TIERS
+    PROV -.-> GCOM
+    TIERS --> MIMIR
+    TIERS --> LOKI
+    TIERS <--> S3
+    S3 <--> T4
+    MIMIR --> DASH
+    LOKI --> DASH
+    S3 --> DASH
+    USAGE --> DASH
+```
+
 Four scheduled scan tiers plus an opt-in provisioner, all ECS Fargate tasks on EventBridge schedules.
 The table gives module-default cadences; T1 runs at :05 and the schedule timezone defaults to UTC.
 Deployment overrides may differ. See the [operator timetable](RUNBOOK.md#scheduled-jobs) for the
@@ -76,89 +116,68 @@ explicit. See the [published view reference](docs/views.md) and
 
 ## What you can observe
 
-The eleven dashboards answer different questions. The source and window matter: configured inventory,
-telemetry production and human activity are different observations. Scan-fed dashboards include
-measured-population and input-age context; a missing value is not a measured zero. Each image below
-is a reviewed development-stack screenshot, rendered over a 24-hour range, not a current measurement.
-Cadences below describe module defaults; deployment schedule overrides may differ.
+The dashboards answer distinct platform and leadership questions across inventory, cost, usage,
+maturity, risk, value, operations, commercial consumption, AI usage, dashboard usage, observed
+coverage and label hygiene. The source and window matter: configured inventory, telemetry production
+and human activity are different observations. Scan-fed dashboards include measured-population and
+input-age context; a missing value is not a measured zero. Each image below is a reviewed
+development-stack screenshot, rendered over a 24-hour range, not a current measurement. Cadences
+below describe module defaults; deployment schedule overrides may differ.
+
+| Dashboard | Question it answers | Source | Cadence or window | Fidelity |
+|---|---|---|---|---|
+| [Estate](docs/dashboards.md#estate) | Which stacks exist and what changed? | Org inventory and scan history | Hourly inventory; daily 1-day and 7-day diff | Configured |
+| [Cost](docs/dashboards.md#cost) | Which stacks and signals drive cost, and where can rules reduce it? | Collector, Adaptive Metrics and Logs, billing datasource | 6-hour data plane; daily Logs; live billing period | Producing and configured |
+| [Usage](docs/dashboards.md#usage) | Which capabilities and datasources are configured or producing telemetry? | Stack inventory and signal measurements | Daily inventory; 24-hour signal windows where labelled | Configured and producing |
+| [Maturity](docs/dashboards.md#maturity) | How does each measured stack score, and why? | Collector inventory and data plane | Daily and 6-hour inputs | Configured and producing |
+| [Risk](docs/dashboards.md#risk) | Where are access, routing, retention and public-share risks? | Org, stack and signal inventories | Hourly, daily and 6-hour inputs | Configured; public opens are used |
+| [Value](docs/dashboards.md#value) | What savings and capability gaps can be evidenced? | Collector and optional rate card | Daily and 6-hour inputs | Configured and producing |
+| [Operations](docs/dashboards.md#operations) | Are OnCall alerts acknowledged and owned? | Live `grafanacloud-usage` | Billing datasource; 24-hour windows for rates | Producing and recorded response |
+| [Commercial](docs/dashboards.md#commercial) | How do current run rate and commitment compare? | Live `grafanacloud-usage` | Current billing period | Billed consumption |
+| [AI usage](docs/dashboards.md#ai-usage) | Where is Assistant enabled and reporting use? | Live billing datasource and daily Assistant read | Billing period and rolling 30-day plugin window | Configured and reported use |
+| [Dashboard usage](docs/dashboards.md#dashboard-usage) | Which dashboards were opened and what did panels query? | Per-stack `grafanacloud-usage-insights` | Daily sweep of a rolling 24-hour window | Used by people and panel requests |
+| [Coverage](docs/dashboards.md#coverage) | Which services, technologies and infrastructure are observed? | Signal labels, stack inventory, S3 registers and live billing datasource | Daily sweep; explicit signal windows; live 24-hour panels | Producing, with configured context |
 
 ### Estate
 
-| Question it answers | Source | Cadence or window | Fidelity |
-|---|---|---|---|
-| Which stacks exist and what changed? | Org inventory and scan history | Hourly inventory; daily 1-day and 7-day diff | Configured |
-
-[![Estate dashboard screenshot](docs/assets/screenshots/gcinsight-estate.png)](docs/dashboards.md#estate)
+[![Estate dashboard screenshot showing org-wide stack count, active stacks, dashboard count, billed users and estate growth over time](docs/assets/screenshots/gcinsight-estate.png)](docs/dashboards.md#estate)
 
 ### Cost
 
-| Question it answers | Source | Cadence or window | Fidelity |
-|---|---|---|---|
-| Which stacks and signals drive cost, and where can rules reduce it? | Collector, Adaptive Metrics and Logs, billing datasource | 6-hour data plane; daily Logs; live billing period | Producing and configured |
+[![Cost dashboard screenshot showing org active series, Adaptive Metrics pending recommendations, applied rules and series trends](docs/assets/screenshots/gcinsight-cost.png)](docs/dashboards.md#cost)
 
-[![Cost dashboard screenshot](docs/assets/screenshots/gcinsight-cost.png)](docs/dashboards.md#cost)
+<details>
+<summary>More reviewed dashboard screenshots (Usage, Maturity, Risk, Value, Operations, Commercial, AI usage, Dashboard usage, Coverage)</summary>
 
 ### Usage
-
-| Question it answers | Source | Cadence or window | Fidelity |
-|---|---|---|---|
-| Which capabilities and datasources are configured or producing telemetry? | Stack inventory and signal measurements | Daily inventory; 24-hour signal windows where labelled | Configured and producing |
 
 [![Usage dashboard screenshot](docs/assets/screenshots/gcinsight-usage.png)](docs/dashboards.md#usage)
 
 ### Maturity
 
-| Question it answers | Source | Cadence or window | Fidelity |
-|---|---|---|---|
-| How does each measured stack score, and why? | Collector inventory and data plane | Daily and 6-hour inputs | Configured and producing |
-
 [![Maturity dashboard screenshot](docs/assets/screenshots/gcinsight-maturity.png)](docs/dashboards.md#maturity)
 
 ### Risk
-
-| Question it answers | Source | Cadence or window | Fidelity |
-|---|---|---|---|
-| Where are access, routing, retention and public-share risks? | Org, stack and signal inventories | Hourly, daily and 6-hour inputs | Configured; public opens are used |
 
 [![Risk dashboard screenshot](docs/assets/screenshots/gcinsight-risk.png)](docs/dashboards.md#risk)
 
 ### Value
 
-| Question it answers | Source | Cadence or window | Fidelity |
-|---|---|---|---|
-| What savings and capability gaps can be evidenced? | Collector and optional rate card | Daily and 6-hour inputs | Configured and producing |
-
 [![Value dashboard screenshot](docs/assets/screenshots/gcinsight-value.png)](docs/dashboards.md#value)
 
 ### Operations
-
-| Question it answers | Source | Cadence or window | Fidelity |
-|---|---|---|---|
-| Are OnCall alerts acknowledged and owned? | Live `grafanacloud-usage` | Billing datasource; 24-hour windows for rates | Producing and recorded response |
 
 [![Operations dashboard screenshot](docs/assets/screenshots/gcinsight-operations.png)](docs/dashboards.md#operations)
 
 ### Commercial
 
-| Question it answers | Source | Cadence or window | Fidelity |
-|---|---|---|---|
-| How do current run rate and commitment compare? | Live `grafanacloud-usage` | Current billing period | Billed consumption |
-
 [![Commercial dashboard screenshot](docs/assets/screenshots/gcinsight-commercial.png)](docs/dashboards.md#commercial)
 
 ### AI usage
 
-| Question it answers | Source | Cadence or window | Fidelity |
-|---|---|---|---|
-| Where is Assistant enabled and reporting use? | Live billing datasource and daily Assistant read | Billing period and rolling 30-day plugin window | Configured and reported use |
-
 [![AI usage dashboard screenshot](docs/assets/screenshots/gcinsight-ai.png)](docs/dashboards.md#ai-usage)
 
 ### Dashboard usage
-
-| Question it answers | Source | Cadence or window | Fidelity |
-|---|---|---|---|
-| Which dashboards were opened and what did panels query? | Per-stack `grafanacloud-usage-insights` | Daily sweep of a rolling 24-hour window | Used by people and panel requests |
 
 [![Dashboard usage screenshot](docs/assets/screenshots/gcinsight-dashboards.png)](docs/dashboards.md#dashboard-usage)
 
@@ -168,15 +187,13 @@ are not page visits, and a datasource type is not an app identity.
 
 ### Coverage
 
-| Question it answers | Source | Cadence or window | Fidelity |
-|---|---|---|---|
-| Which services, technologies and infrastructure are observed? | Signal labels, stack inventory, S3 registers and live billing datasource | Daily sweep; explicit signal windows; live 24-hour panels | Producing, with configured context |
-
 [![Coverage dashboard screenshot](docs/assets/screenshots/gcinsight-coverage.png)](docs/dashboards.md#coverage)
 
 [Backend producing-signal panel capture](docs/dashboards.md#backend-producing-signal-panel)
 shows the published Metrics and Traces table from staff dev on 2026-10-01, including the
 difference between missing series and measured zero. Backend production is not proof of UI use.
+
+</details>
 
 Two of them - `operations` and `commercial` - are panels only. They read `grafanacloud-usage`, a
 Prometheus datasource already provisioned on every Grafana Cloud stack, so those panels need no collector collection, credential or emitted series. If data is already a
@@ -207,6 +224,9 @@ dashboards, because usage events cannot see a share nobody opens.
   population; they do not infer attention from a missing timing event.
 
 ## Running a scan
+
+See the [Getting started guide](https://m7kni.io/grafana-cloud-org-insights/getting-started/) for
+full walkthrough steps, credential scopes and fixture dashboard generation.
 
 ```bash
 export GCINSIGHT_READ_TOKEN=... # access policy token, org realm, the read scopes in config.READER_SCOPES
