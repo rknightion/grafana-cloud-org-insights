@@ -1,4 +1,4 @@
-"""Collector and provisioner requests stay on their HTTPS origin and read bounded responses.
+"""Credentialed requests stay on their HTTPS origin and read bounded responses.
 
 Real urllib processing runs; only the two network edges are replaced.
 """
@@ -13,7 +13,9 @@ from urllib.response import addinfourl
 
 import pytest
 
+from bin import alerts, dashboards, probe_regions
 from bin import provision as cli
+from collector.emit import loki, mimir
 from collector.httpclient import ReadOnlyClient
 from collector.sources import usage_insights
 
@@ -111,3 +113,47 @@ def test_plain_http_is_refused_before_sending(network, call):
     with pytest.raises((RuntimeError, ValueError), match="HTTPS"):
         call()
     assert seen == []
+
+
+PUBLISHERS = {
+    "mimir": (
+        lambda: mimir.RemoteWriter(f"{ORIGIN}/api/prom/push", "1", "synthetic-token").push(
+            [("gcinsight_stack_info", {"stack": "alpha"}, 1.0)]
+        ),
+        mimir.RemoteWriteFailed,
+    ),
+    "loki": (
+        lambda: loki.LokiWriter(f"{ORIGIN}/loki/api/v1/push", "1", "synthetic-token").push(
+            [({}, {"value": 1})]
+        ),
+        loki.LokiPushFailed,
+    ),
+}
+
+SCRIPTS = {
+    "alerts": lambda: alerts._api("POST", "/api/x", "synthetic-token", {})[0],
+    "dashboards": lambda: dashboards._api("POST", "/api/x", "synthetic-token", {})[0],
+    "probe_regions": lambda: probe_regions.call("POST", f"{ORIGIN}/api/x", "synthetic-token", {})[
+        0
+    ],
+}
+
+
+@pytest.mark.parametrize("name", PUBLISHERS)
+def test_publisher_treats_a_redirect_as_a_failed_push(network, name):
+    seen, reply = network
+    reply.update(status=302, location=ELSEWHERE[1])
+    push, failure = PUBLISHERS[name]
+    with pytest.raises(failure, match="HTTP 302"):
+        push()
+    assert len(seen) == 1 and seen[0].startswith(ORIGIN), seen
+
+
+@pytest.mark.parametrize("name", SCRIPTS)
+def test_script_reports_a_redirect_without_following(network, monkeypatch, name):
+    seen, reply = network
+    reply.update(status=302, location=ELSEWHERE[1])
+    monkeypatch.setattr(alerts, "BASE", ORIGIN)
+    monkeypatch.setattr(dashboards, "BASE", ORIGIN)
+    assert SCRIPTS[name]() == 302
+    assert len(seen) == 1 and seen[0].startswith(ORIGIN), seen
