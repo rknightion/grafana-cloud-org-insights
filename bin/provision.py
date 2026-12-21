@@ -62,7 +62,13 @@ from collector import (
     identity,
 )
 from collector import provision as pr
-from collector.httpclient import RateLimiter, ReadOnlyClient
+from collector.httpclient import (
+    MAX_ERROR_BYTES,
+    RateLimiter,
+    ReadOnlyClient,
+    open_https,
+    read_capped,
+)
 from collector.sources.stack_catalog import validated_base_url
 
 GCOM = "https://grafana.com/api"
@@ -123,14 +129,14 @@ class Gcom:
         if data:
             req.add_header("Content-Type", "application/json")
         try:
-            with urllib.request.urlopen(req, timeout=45) as r:
-                raw = r.read()
+            with open_https(req, timeout=45) as r:
+                raw = read_capped(r)
                 try:
                     return r.status, json.loads(raw)
                 except ValueError:
                     return r.status, None
         except urllib.error.HTTPError as e:
-            raw = e.read()
+            raw = e.read(MAX_ERROR_BYTES)
             retry = e.headers.get("Retry-After")
             if e.code == 429 and retry:
                 # gcom answers 429 with Retry-After: 8-10. Obeying it beats guessing.
@@ -200,20 +206,23 @@ class Stack:
         if self.dry_run and method != "GET":
             print(f"    DRY-RUN {method} {self.base}{path} {json.dumps(body or {})[:130]}")
             return 200, {"uid": "dry-run", "permissions": [], "message": "dry-run"}
+        base, _ = validated_base_url({"url": self._inventory_url})
+        if base is None:
+            return 0, "stack inventory returned an unusable URL"
         data = json.dumps(body).encode() if body is not None else None
-        req = urllib.request.Request(f"{self.base}{path}", data=data, method=method)
+        req = urllib.request.Request(f"{base}{path}", data=data, method=method)
         req.add_header("Authorization", f"Bearer {self._t}")
         if data:
             req.add_header("Content-Type", "application/json")
         try:
-            with urllib.request.urlopen(req, timeout=45) as r:
-                raw = r.read()
+            with open_https(req, timeout=45) as r:
+                raw = read_capped(r)
                 try:
                     return r.status, json.loads(raw)
                 except ValueError:
                     return r.status, None
         except urllib.error.HTTPError as e:
-            raw = e.read()
+            raw = e.read(MAX_ERROR_BYTES)
             try:
                 return e.code, json.loads(raw)
             except ValueError:

@@ -6,6 +6,7 @@ Real urllib processing runs; only the two network edges are replaced.
 from __future__ import annotations
 
 import io
+import urllib.error
 import urllib.request
 from email.message import Message
 from urllib.response import addinfourl

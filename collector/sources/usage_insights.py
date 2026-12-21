@@ -40,13 +40,11 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import Any, TypedDict
 
+from collector.httpclient import ReadOnlyClient, open_https, read_capped
 from collector.netbound import bounded_call
 from collector.sources.loki_read import LOKI_READ_HEADERS
-
-if TYPE_CHECKING:
-    from collector.httpclient import ReadOnlyClient
 
 # The stack's own usage-insights datasource. Stable uid on every stack, and the only one the reader role
 # is scoped to. Must match `provision.USAGE_INSIGHTS_DS_UID`.
@@ -503,8 +501,8 @@ def _query(
     )
 
     def read():
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read())
+        with open_https(req, timeout) as resp:
+            return json.loads(read_capped(resp))
 
     return bounded_call(read, timeout)
 

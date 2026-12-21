@@ -1240,11 +1240,9 @@ def test_synthetic_discovery_redirect_cannot_forward_token_or_choose_query_grant
         response.msg = "test response"
         return response
 
-    opener = urllib.request.build_opener()
     with (
         mock.patch.object(urllib.request.HTTPSHandler, "https_open", edge),
         mock.patch.object(httpclient._GuardedHTTPSHandler, "https_open", edge),
-        mock.patch.object(cli.urllib.request, "urlopen", opener.open),
     ):
         ok, _, _ = cli.ensure_role(
             cli.Stack("https://inventory.example.test", "fake-admin", dry_run=False),
@@ -1307,7 +1305,7 @@ def test_synthetic_discovery_validates_inventory_origin_before_sending_credentia
 def test_synthetic_bootstrap_without_reader_is_not_inspected():
     """Bootstrap must not send unauthenticated SM discovery before Admin repair."""
     st = cli.Stack("https://inventory.example.test", "dry-run", dry_run=True)
-    with mock.patch.object(cli.urllib.request, "urlopen") as transport:
+    with mock.patch.object(cli, "open_https") as transport:
         permissions, _removable, state = cli.reader_policy(
             st, {}, product_reads={"synthetic-monitoring", "synthetic-monitoring-query"}
         )

@@ -115,7 +115,7 @@ def test_usage_insights_real_request_and_instance_guard(shared_client):
         requests.append(req)
         return response
 
-    with mock.patch.object(usage_insights.urllib.request, "urlopen", side_effect=urlopen):
+    with mock.patch.object(usage_insights, "open_https", side_effect=urlopen):
         expr = usage_insights.SCALARS["views"] % {"sel": usage_insights.selector(instance_id="123")}
         assert (
             usage_insights._query(
