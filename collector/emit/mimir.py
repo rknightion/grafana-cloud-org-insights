@@ -45,6 +45,7 @@ from collections.abc import Iterable, Mapping, Sequence
 
 from collector import identity
 from collector.emit import guard
+from collector.httpclient import open_https
 
 WRITE_PATH = "/api/prom/push"
 CONTENT_TYPE = "application/x-protobuf"
@@ -279,7 +280,7 @@ class RemoteWriter:
             self.url, data=body, headers=self._headers(len(body)), method="POST"
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with open_https(request, timeout=self.timeout) as response:
                 if response.status not in (200, 204):
                     raise RemoteWriteFailed(f"{self.url}: HTTP {response.status}")
         except urllib.error.HTTPError as exc:

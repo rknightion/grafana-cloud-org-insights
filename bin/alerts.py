@@ -64,6 +64,7 @@ import urllib.request
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from collector import identity
+from collector.httpclient import open_https, read_capped
 
 BASE = os.environ.get("GCINSIGHT_WRITE_STACK_URL", "").strip()
 FOLDER_UID = os.environ.get("GCINSIGHT_INSIGHTS_FOLDER_UID", "").strip()
@@ -488,8 +489,8 @@ def _api(method: str, path: str, token: str, body=None):
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            raw = resp.read()
+        with open_https(req, timeout=60) as resp:
+            raw = read_capped(resp)
             return resp.status, (json.loads(raw) if raw else {})
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read(900).decode("utf-8", "replace")

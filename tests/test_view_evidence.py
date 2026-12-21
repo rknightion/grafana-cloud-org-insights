@@ -413,7 +413,7 @@ def test_common_publication_strips_only_new_private_evidence_at_real_boundaries(
         mock.patch.object(scan.scanlock.ScanLock, "acquire", return_value=None),
         mock.patch.object(scan.scanlock.ScanLock, "release", return_value=None),
         mock.patch("subprocess.run", side_effect=AssertionError("no external command")),
-        mock.patch("urllib.request.urlopen", side_effect=post),
+        mock.patch.object(loki, "open_https", side_effect=post),
         contextlib.redirect_stdout(stdout),
         contextlib.redirect_stderr(stderr),
     ):
