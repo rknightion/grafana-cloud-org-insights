@@ -411,6 +411,11 @@ def _host_of(url: str) -> str:
     return urllib.parse.urlparse(url).netloc.lower()
 
 
+# A fence against a runaway body, well above the largest estate payload we expect.
+MAX_RESPONSE_BYTES = 64 * 1024 * 1024
+# Error bodies are only ever quoted in diagnostics, so they are truncated rather than refused.
+MAX_ERROR_BYTES = 64 * 1024
+
 MAX_GUARDED_BYTES = 2 * 1024 * 1024
 MAX_SYNTHETIC_BYTES = 32 * 1024 * 1024
 MAX_SYNTHETIC_READS = 2
@@ -440,6 +445,29 @@ def _validate_synthetic_route(url: str) -> None:
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+def open_https(req: urllib.request.Request, timeout: float):
+    """Open a credentialed request: HTTPS only, and a 3xx surfaces as `HTTPError`.
+
+    The method is the caller's, so the publishers and the provisioner share this. The collector's
+    GET-only guard stays on `ReadOnlyClient`.
+    """
+    if urllib.parse.urlsplit(req.full_url).scheme != "https":
+        raise ValueError("outbound requests require HTTPS")
+    return urllib.request.build_opener(_NoRedirect()).open(req, timeout=timeout)
+
+
+def read_capped(response) -> bytes:
+    """The whole body, refusing one that is oversized or cut short."""
+    body = response.read(MAX_RESPONSE_BYTES + 1)
+    if len(body) > MAX_RESPONSE_BYTES:
+        raise ValueError("response too large")
+    # `read(n)`, unlike `read()`, returns a truncated Content-Length body without complaint.
+    missing = getattr(response, "length", None)
+    if isinstance(missing, int) and missing > 0:
+        raise http.client.IncompleteRead(body, missing)
+    return body
 
 
 class _DeadlineReader(io.RawIOBase):
@@ -552,12 +580,15 @@ def _guarded_transport(req, remaining, *, status_only, max_bytes=MAX_GUARDED_BYT
 
 def _urllib_transport(req: urllib.request.Request, timeout: float) -> Response:
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as fh:
+        with open_https(req, timeout) as fh:
             return Response(
-                status=fh.status, body=fh.read(), url=req.full_url, headers=dict(fh.headers)
+                status=fh.status, body=read_capped(fh), url=req.full_url, headers=dict(fh.headers)
             )
     except urllib.error.HTTPError as exc:
         # An HTTP error status is data, not an exception - retry logic decides what to do with it.
         return Response(
-            status=exc.code, body=exc.read(), url=req.full_url, headers=dict(exc.headers)
+            status=exc.code,
+            body=exc.read(MAX_ERROR_BYTES),
+            url=req.full_url,
+            headers=dict(exc.headers),
         )

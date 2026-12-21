@@ -34,6 +34,7 @@ from collector import ratecard as ratecard_model
 from collector.dashboards import ai_cost as cost_dashboard
 from collector.dashboards import build, layout, outcomes, view_metadata
 from collector.dashboards.retention_panels import DAYS_UNIT, retention_panels
+from collector.httpclient import open_https, read_capped
 from collector.pillars import adaptive_traces as adaptive_traces_pillar
 from collector.pillars import (
     ai as ai_pillar,
@@ -425,8 +426,8 @@ def _api(method: str, path: str, token: str, body=None, base: str | None = None)
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=90) as resp:
-            raw = resp.read()
+        with open_https(req, timeout=90) as resp:
+            raw = read_capped(resp)
             return resp.status, (json.loads(raw) if raw else {})
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read(900).decode("utf-8", "replace")

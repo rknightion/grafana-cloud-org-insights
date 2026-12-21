@@ -113,7 +113,7 @@ def test_legacy_complete_transport_body_read_has_wall_time_bound(mode):
                 return self
             def __exit__(self, *args):
                 pass
-            def read(self):
+            def read(self, *args):
                 entered.set()
                 threading.Event().wait()  # body read never returns after open succeeds
         # RPC constructs an opener inside its bounded worker. Isolate that setup
@@ -121,10 +121,9 @@ def test_legacy_complete_transport_body_read_has_wall_time_bound(mode):
         # A separate process-edge probe below proves blocked setup is also bounded.
         opener = (urllib.request.build_opener(_ConnectRpcNoRedirect())
                   if MODE == 'rpc' else None)
-        open_boundary = ('urllib.request.OpenerDirector.open'
-                         if MODE == 'rpc' else 'urllib.request.urlopen')
         with ExitStack() as patches:
-            patches.enter_context(mock.patch(open_boundary, return_value=Response()))
+            patches.enter_context(mock.patch('urllib.request.OpenerDirector.open',
+                                             return_value=Response()))
             if MODE == 'rpc':
                 patches.enter_context(mock.patch('urllib.request.build_opener',
                                                  return_value=opener))

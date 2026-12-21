@@ -30,6 +30,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from collector import identity
+from collector.httpclient import open_https
 
 PUSH_PATH = "/loki/api/v1/push"
 JOB = identity.env("GCINSIGHT_LOKI_JOB", "gcinsight")
@@ -301,7 +302,7 @@ class LokiWriter:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with open_https(request, timeout=self.timeout) as response:
                 if response.status not in (200, 204):
                     raise LokiPushFailed(f"{self.url}: HTTP {response.status}")
         except urllib.error.HTTPError as exc:

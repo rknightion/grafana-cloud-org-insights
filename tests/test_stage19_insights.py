@@ -594,7 +594,7 @@ class Stage19UsageInsightsSourceTest(unittest.TestCase):
         client = mock.Mock()
         client.get.return_value = Response(status=200, body=body, url="https://alpha.example")
 
-        with mock.patch.object(ui.urllib.request, "urlopen") as raw_urlopen:
+        with mock.patch.object(ui, "open_https") as raw_open:
             regular = ui.probe_stack(
                 "alpha",
                 "https://alpha.example",
@@ -612,7 +612,7 @@ class Stage19UsageInsightsSourceTest(unittest.TestCase):
 
         self.assertTrue(regular["available"])
         self.assertTrue(activity["available"])
-        raw_urlopen.assert_not_called()
+        raw_open.assert_not_called()
         self.assertEqual(client.get.call_count, len(ui.SCALARS) + len(ui.BREAKDOWNS) + 1)
 
     def test_dashboard_activity_is_full_and_exactly_31_days(self):

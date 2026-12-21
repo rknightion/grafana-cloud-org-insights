@@ -187,6 +187,8 @@ def test_full_t1_scan_produces_records_at_actual_network_and_publisher_boundarie
         mock.patch.object(scan.awsio, "get_object", side_effect=get_object),
         mock.patch.object(scan.awsio, "put_object", side_effect=put_object),
         mock.patch("urllib.request.urlopen", side_effect=http),
+        mock.patch.object(scan.loki, "open_https", side_effect=http),
+        mock.patch.object(scan.mimir, "open_https", side_effect=http),
         contextlib.redirect_stderr(stderr),
     ):
         result = scan.run(

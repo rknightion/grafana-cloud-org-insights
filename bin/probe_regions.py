@@ -27,7 +27,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import defaultdict
+from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from collector.httpclient import MAX_ERROR_BYTES, open_https, read_capped
 
 GCOM = "https://grafana.com/api"
 SA_NAME = "gcinsight-probe"
@@ -47,13 +52,13 @@ def call(method: str, url: str, token: str, body: dict | None = None) -> tuple[i
     if data:
         req.add_header("Content-Type", "application/json")
     try:
-        with urllib.request.urlopen(req, timeout=60) as fh:
+        with open_https(req, timeout=60) as fh:
             _last_call[0] = time.monotonic()
-            raw = fh.read()
+            raw = read_capped(fh)
             return fh.status, (json.loads(raw) if raw else None)
     except urllib.error.HTTPError as exc:
         _last_call[0] = time.monotonic()
-        raw = exc.read()
+        raw = exc.read(MAX_ERROR_BYTES)
         retry = exc.headers.get("Retry-After")
         if exc.code == 429 and retry:
             time.sleep(float(retry) + 1)
