@@ -893,14 +893,14 @@ CATALOGUE: tuple[MetricSpec, ...] = (
         note="a table shows every dimension's contribution; only the composite needs trending",
     ),
     MetricSpec(
-        "risk_sa_and_token_inventory",
+        "risk_service_accounts",
         "E",
         {"stack": STACK},
         store="view",
         note="named service-account and token inventory stays out of metric labels",
     ),
     MetricSpec("risk_admin_share_per_stack", "E", {"stack": STACK}, store="view"),
-    MetricSpec("risk_plugin_version_drift", "E", {"stack": STACK}, store="view"),
+    MetricSpec("risk_plugin_drift", "E", {"stack": STACK}, store="view"),
     MetricSpec(
         "cost_cardinality_outliers",
         "B",
@@ -1089,7 +1089,7 @@ CATALOGUE: tuple[MetricSpec, ...] = (
     ),
     MetricSpec("usage_query_cost_attribution", "C", {"stack": STACK}, store="view", phase=2),
     MetricSpec(
-        "public_dashboard_inventory",
+        "risk_public_dashboards",
         "E",
         {"stack": STACK},
         store="view",
