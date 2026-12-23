@@ -245,7 +245,6 @@ Each row is a decision: the data is per-stack detail a table panel renders from 
 | `library_panels_inventory` | C | 1 | 1 | default-off configured library panel counts after same-token wildcard folder coverage; zero product series, one input adds eight planned existing provenance series across four tiers; not usage, rendered instances or panel details |
 | `loki_volume_top_services` | C | 1 | 1 | default-off bounded top100 service_name producers over 86400s; total/remainder unknown; private input and S3 view only, zero product series; eight planned provenance series |
 | `maturity_dimensions` | D | 2,439 | 1 | a table shows every dimension's contribution; only the composite needs trending |
-| `public_dashboard_inventory` | E | 271 | 3 | complete configured public-dashboard inventory for comparison with local policy |
 | `risk_admin_share_per_stack` | E | 271 | 1 |  |
 | `risk_alert_routing` | E | 1 | 1 | per-stack rule routing and contact-point coverage; point-in-time inventory |
 | `risk_alert_routing_findings` | E | 1 | 1 | bounded named rule drill-down; rule identity stays out of metric labels |
@@ -254,12 +253,13 @@ Each row is a decision: the data is per-stack detail a table panel renders from 
 | `risk_fleet_scrape_intervals` | E | 1 | 1 | named pipelines whose declared scrape intervals differ from the default; parsed in memory, contents never retained |
 | `risk_label_cardinality` | E | 271 | 1 | Mimir top-cardinality label names and counts. Identity-bearing label names stay in S3 and Loki, never metric labels |
 | `risk_org_members` | E | 1 | 1 | clear-PII named org membership and staff-access-window drill-down |
-| `risk_plugin_version_drift` | E | 271 | 1 |  |
+| `risk_plugin_drift` | E | 271 | 1 |  |
+| `risk_public_dashboards` | E | 271 | 3 | complete configured public-dashboard inventory for comparison with local policy |
 | `risk_retention_change_requests` | E | 1 | 1 | self-serve request record; author and message never become metric labels |
 | `risk_retention_policy_gaps` | E | 1 | 1 | deployment-supplied selector expectations not met by readable effective limits, excluding selectors with no matching stream |
 | `risk_retention_policy_status` | E | 1 | 1 | each live stack and configured selector expectation classified as compliant, below policy, no matching streams, below policy with streams unknown, or unreadable |
 | `risk_retention_stream` | E | 1 | 1 | effective per-stream rules, plus tenant defaults departing from the estate mode |
-| `risk_sa_and_token_inventory` | E | 271 | 1 | named service-account and token inventory stays out of metric labels |
+| `risk_service_accounts` | E | 271 | 1 | named service-account and token inventory stays out of metric labels |
 | `usage_datasource_inventory` | C | 271 | 1 | live-inventory stack, vendor datasource type and instance count; type names stay out of metric labels |
 | `usage_enterprise_catalogue` | C | 1 | 1 | configured datasource rollup qualified by measured inventory/catalogue coverage; current public Enterprise status, never installed licence or activity |
 | `usage_query_cost_attribution` | C | 271 | 2 |  |
