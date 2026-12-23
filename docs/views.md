@@ -1,3 +1,8 @@
+---
+kind: reference
+reader: user
+---
+
 # Published view reference
 
 Views are point-in-time tables under `views/<name>.json`, not time-series metrics. The envelope
@@ -102,6 +107,15 @@ strict erasure since observation. See [Security](security.md) before enabling ra
 | `insights_surface_unmapped` | Unmapped source request evidence, not invented app attribution. |
 | `insights_dashboard_opening_31d` | Configured dashboard catalogue joined with a separate 31-day open observation and explicit coverage state. |
 | `insights_datasource_query_cost` | Datasource inventory joined with observed cumulative query duration/cache evidence, not a bill or monetary price. |
+
+## Labelling
+
+| Views | Meaning |
+|---|---|
+| `labelling_stack_summary` | Per-stack and signal score, coverage, catalogue version, worst severity and rule counts. |
+| `labelling_findings` | One result per rule and stack, including rules not evaluated; evidence holds only numbers and closed enums. |
+| `labelling_cross_signal` | Service-set sizes and differences across signal pairs, without the names. |
+| `labelling_label_register` | Bounded register of minimised label names with shape, series and distinct counts. |
 
 ## Coverage and optional configured products
 

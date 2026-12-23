@@ -137,6 +137,7 @@ below describe module defaults; deployment schedule overrides may differ.
 | [AI usage](docs/dashboards.md#ai-usage) | Where is Assistant enabled and reporting use? | Live billing datasource and daily Assistant read | Billing period and rolling 30-day plugin window | Configured and reported use |
 | [Dashboard usage](docs/dashboards.md#dashboard-usage) | Which dashboards were opened and what did panels query? | Per-stack `grafanacloud-usage-insights` | Daily sweep of a rolling 24-hour window | Used by people and panel requests |
 | [Coverage](docs/dashboards.md#coverage) | Which services, technologies and infrastructure are observed? | Signal labels, stack inventory, S3 registers and live billing datasource | Daily sweep; explicit signal windows; live 24-hour panels | Producing, with configured context |
+| [Labelling](docs/dashboards.md#labelling) | How consistent and well formed are labels in each stack and signal? | Default-off label inventory | Daily sweep; scores compare within one catalogue version | Producing, where enabled |
 
 ### Estate
 

@@ -43,9 +43,9 @@ Results land in three places, each chosen for what it is good at. Mimir takes bo
 
 ## What you can observe
 
-Eleven dashboards cover inventory, cost, usage, maturity, risk, value, operations, commercial
-consumption, AI usage, dashboard usage and observed coverage. [The dashboard guide](dashboards.md)
-lists each panel group, its source, window, caveats and screenshot. Use it to tell configured state,
+Twelve dashboards cover inventory, cost, usage, maturity, risk, value, operations, commercial
+consumption, AI usage, dashboard usage, observed coverage and labelling. [The dashboard guide](dashboards.md)
+lists each panel group, its source, window and caveats, with a screenshot for all but Labelling. Use it to tell configured state,
 telemetry production and recorded human activity apart.
 
 Inventory tiers discover the live estate on every run; T4 compares prior S3 scans. Scan-fed dashboards include measured-population

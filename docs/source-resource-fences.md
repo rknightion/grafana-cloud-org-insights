@@ -1,3 +1,8 @@
+---
+kind: explanation
+reader: operator
+---
+
 # SLO and Adaptive Traces resource fences
 
 These count-only readers select the optional guarded GET path in `collector/httpclient.py`.

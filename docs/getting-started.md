@@ -1,3 +1,8 @@
+---
+kind: guide
+reader: operator
+---
+
 # Getting started
 
 The quickest useful live diagnostic is a dry-run T1 scan against your own org. It makes read-only
@@ -8,7 +13,7 @@ build below if no live reads have been authorised.
 ## What the first run tells you
 
 The dry run discovers the live stack inventory. Once all tiers and their inputs have published,
-[eleven dashboards](dashboards.md) separate configured state, signal production and recorded human
+[twelve dashboards](dashboards.md) separate configured state, signal production and recorded human
 activity. A dry-run inventory alone does not measure use. Usage insights sees dashboard opens and
 panel requests over a rolling window; it cannot see a non-dashboard page visit without a request or identify
 individual apps inside the `scenes` bucket. Check each dashboard's population and input age before

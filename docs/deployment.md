@@ -1,3 +1,8 @@
+---
+kind: guide
+reader: operator
+---
+
 # Deployment
 
 `terraform/` is a reusable module with no provider block. `terraform/examples/standalone/` is the copy-and-edit root. It works on OpenTofu and Terraform, and needs the AWS provider v6.
