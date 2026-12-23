@@ -1,3 +1,8 @@
+---
+kind: guide
+reader: operator
+---
+
 # Running scans
 
 ## Before the first scheduled scan

@@ -1,3 +1,8 @@
+---
+kind: guide
+reader: operator
+---
+
 # Clean-room validation before a first deployment
 
 This procedure stops before live-change approval. It does not authorize a registry push, Terraform

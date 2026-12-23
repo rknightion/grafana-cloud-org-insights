@@ -1,3 +1,8 @@
+---
+kind: reference
+reader: user
+---
+
 # Dashboards and alerts
 
 The builder publishes eleven dashboards on the nominated write stack. The table below describes

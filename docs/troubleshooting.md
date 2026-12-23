@@ -1,3 +1,8 @@
+---
+kind: guide
+reader: operator
+---
+
 # Troubleshooting
 
 Most of these look like missing data and are not.

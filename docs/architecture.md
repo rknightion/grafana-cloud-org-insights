@@ -1,3 +1,8 @@
+---
+kind: explanation
+reader: operator
+---
+
 # Architecture
 
 One image runs on ECS Fargate, started by EventBridge Scheduler. Its only third-party runtime

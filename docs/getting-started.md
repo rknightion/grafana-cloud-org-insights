@@ -1,3 +1,8 @@
+---
+kind: guide
+reader: operator
+---
+
 # Getting started
 
 The quickest useful live diagnostic is a dry-run T1 scan against your own org. It makes read-only

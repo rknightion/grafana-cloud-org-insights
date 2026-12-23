@@ -1,3 +1,8 @@
+---
+kind: reference
+reader: operator
+---
+
 # Credentials and permissions
 
 Separate org reader, runtime writer, provisioner, stack-local readers and short-lived publication

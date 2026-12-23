@@ -1,3 +1,8 @@
+---
+kind: reference
+reader: operator
+---
+
 # Configuration
 
 Everything is supplied through the process environment. **No deployment identifier is defaulted.** A default org id or tenant would be one deployment's identifiers baked into everyone else's collector, and the failure is silent rather than loud: the scan authenticates, succeeds, and writes a plausible set of series into somebody else's tenant.

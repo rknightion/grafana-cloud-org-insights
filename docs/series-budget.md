@@ -1,3 +1,8 @@
+---
+kind: explanation
+reader: operator
+---
+
 # Series budget
 
 Everything lands on the configured write stack alone. That stack's own series over the same range is the denominator; the org total never is.

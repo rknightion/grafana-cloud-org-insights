@@ -1,3 +1,8 @@
+---
+kind: reference
+reader: user
+---
+
 # Published view reference
 
 Views are point-in-time tables under `views/<name>.json`, not time-series metrics. The envelope
