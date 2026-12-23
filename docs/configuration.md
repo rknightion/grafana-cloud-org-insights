@@ -49,6 +49,10 @@ Secret values are populated outside Terraform; the module manages the container 
 | `GCINSIGHT_OPT_OUT` | empty; comma-separated stack slugs the owner asks not to provision |
 | `GCINSIGHT_COVERAGE_SCORE_WEIGHTS` | equal weights; partial JSON overrides for `metrics`, `logs`, `traces`, `profiles`, `dashboard`, `alert`, `slo`; finite non-negative numbers with positive total |
 | `GCINSIGHT_DASHBOARD_DETAIL_ENABLED` | false; `true`/`1` or `false`/`0`; opt-in dashboard JSON inspection for service attribution, with no retained query text |
+| `GCINSIGHT_LABEL_INVENTORY_ENABLED` | false; `true`/`1` or `false`/`0`; opt-in label inventory for the Labelling dashboard |
+| `GCINSIGHT_LABEL_INVENTORY_TUNABLES` | `{}`; JSON overrides of `size_floor`, `static_multiplier`, `coverage_floor` (at least 0.8) and the rule catalogue's policy `thresholds`; published limits cannot be changed |
+| `GCINSIGHT_LABEL_INVENTORY_STATIC_NAMES` | built-in list; JSON list of at most 64 unique label names to treat as static |
+| `GCINSIGHT_LABEL_INVENTORY_BUDGET_SECONDS` | `900`; greater than 0 and at most 900 |
 | `GCINSIGHT_READER_PRODUCT_READS` | empty; comma-separated family tokens described under [Optional product readers](#optional-product-readers); scan and provisioner must agree, with separate deployment approval |
 
 Maturity ownership attribution excludes only identities containing `@grafana.com` (case-insensitive)

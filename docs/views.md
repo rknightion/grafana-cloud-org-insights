@@ -108,6 +108,15 @@ strict erasure since observation. See [Security](security.md) before enabling ra
 | `insights_dashboard_opening_31d` | Configured dashboard catalogue joined with a separate 31-day open observation and explicit coverage state. |
 | `insights_datasource_query_cost` | Datasource inventory joined with observed cumulative query duration/cache evidence, not a bill or monetary price. |
 
+## Labelling
+
+| Views | Meaning |
+|---|---|
+| `labelling_stack_summary` | Per-stack and signal score, coverage, catalogue version, worst severity and rule counts. |
+| `labelling_findings` | One result per rule and stack, including rules not evaluated; evidence holds only numbers and closed enums. |
+| `labelling_cross_signal` | Service-set sizes and differences across signal pairs, without the names. |
+| `labelling_label_register` | Bounded register of minimised label names with shape, series and distinct counts. |
+
 ## Coverage and optional configured products
 
 | Views | Meaning |

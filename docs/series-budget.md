@@ -13,7 +13,7 @@ Everything lands on the configured write stack alone. That stack's own series ov
 
 | | Series |
 |---|---:|
-| Declared, all phases | 9,710 |
+| Declared, all phases | 13,836 |
 | Runaway ceiling | 100,000 |
 
 These declarations use the catalogue's synthetic 271-stack and eight-region planning baselines, not
@@ -35,8 +35,9 @@ The 100,000 ceiling is a runaway backstop, not a target and not a licence for un
 | F - value | 21 |
 | I - AI | 895 |
 | J - dashboards | 4,400 |
-| K - observed estate coverage | 969 |
-| scan self-telemetry | 306 |
+| K - observed estate coverage | 973 |
+| L - labelling | 4,066 |
+| scan self-telemetry | 362 |
 
 Optional product counts remain point-in-time views, not product time-series metrics. Each new
 input adds at most eight bounded freshness series across the four tiers, with no stack multiplier.

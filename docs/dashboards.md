@@ -5,8 +5,8 @@ reader: user
 
 # Dashboards and alerts
 
-The builder publishes eleven dashboards on the nominated write stack. The table below describes
-their current panel groups. Each dashboard has a development-stack screenshot rendered over a
+The builder publishes twelve dashboards on the nominated write stack. The table below describes
+their current panel groups. Each dashboard except Labelling has a development-stack screenshot rendered over a
 24-hour range and reviewed for identifiers, not a current estate measurement. Cadences below are
 module defaults; deployment overrides may differ. See the [operator timetable](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/RUNBOOK.md#scheduled-jobs)
 for schedule times and the default UTC timezone.
@@ -197,6 +197,19 @@ Both panel images above were reviewed by eye for identifiers. Their dashboard/pa
 actual backend data-frame text were also checked for identifiers before publication. The text
 checker does **not** scan PNG pixels. These are dated staff-estate captures, not current estate
 measurements or exhaustive privacy evidence.
+
+## Labelling
+
+| Row or tab | Question answered | Source and window |
+|---|---|---|
+| Estate overview, Stack scorecard | What is the worst observed severity and score for each stack and signal, and how much of it was evaluated? | Daily default-off label inventory, scored with a versioned rule catalogue. |
+| Cross-signal consistency | How far do the discovered service sets of different signals agree? | Counts only, from the same inventory. |
+| Per-signal rules, Not evaluated and coverage | Which rules passed, failed or could not be evaluated? | Bounded finding views. |
+| Label register | Which minimised label names, shape counts and distinct counts were seen? | At most 256 rows per stack and signal. |
+
+The reader is off unless `GCINSIGHT_LABEL_INVENTORY_ENABLED` (Terraform `label_inventory_enabled`)
+turns it on. A missing or withheld input means unknown, not zero. A score is absent below a weighted
+coverage of 0.8, or a stricter configured floor, and scores compare only within one catalogue version.
 
 ## Publishing and alerts
 
