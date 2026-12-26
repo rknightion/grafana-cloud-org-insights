@@ -73,7 +73,9 @@ class ViewMetadataContractTest(unittest.TestCase):
                 raise AssertionError(result.stderr)
             prefix = env.get("GCINSIGHT_DASHBOARD_UID_PREFIX", "gcinsight")
             artifact = json.loads((directory / "built" / f"{prefix}-cost.json").read_text())
+            value_artifact = json.loads((directory / "built" / f"{prefix}-value.json").read_text())
             cls.states[state] = (artifact, payload)
+            cls.value_artifact = value_artifact
             evidence = os.environ.get("GCINSIGHT_METADATA_TEST_EVIDENCE")
             if evidence:
                 target = Path(evidence) / state
@@ -146,3 +148,22 @@ class ViewMetadataContractTest(unittest.TestCase):
             {key.removeprefix("_meta_") for key in spec["elements"] if key.startswith("_meta_")},
             referenced,
         )
+
+    def test_estate_wide_tables_do_not_claim_stack_selector_filtering(self):
+        cost = self.states["old-last-good"][0]["spec"]["elements"]
+        filtered_desc = cost["cardinality"]["spec"]["description"]
+        self.assertIn("The Stack selector narrows retained rows only", filtered_desc)
+
+        estate_tables = [
+            ("cost.cost_by_group", cost["cost_by_group"]["spec"]),
+        ]
+        value = self.value_artifact["spec"]["elements"]
+        for key in ("summary", "savings", "adoption", "bench", "coverage_value_savings"):
+            estate_tables.append((f"value.{key}", value[key]["spec"]))
+
+        for label, table in estate_tables:
+            with self.subTest(table=label):
+                desc = table["description"]
+                self.assertIn("historical/unknown", desc)
+                self.assertIn("Stack selection does not filter this estate-wide view", desc)
+                self.assertNotIn("The Stack selector narrows retained rows only", desc)

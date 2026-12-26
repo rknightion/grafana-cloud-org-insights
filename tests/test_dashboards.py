@@ -1433,6 +1433,52 @@ class SharedFurnitureTest(unittest.TestCase):
                 stack = artifact["spec"]["variables"][0]["spec"]
                 self.assertEqual(stack["hide"], expected)
 
+    def test_hidden_stack_dashboards_do_not_claim_filtering_and_carry_selection_onward(self):
+        from bin import dashboards
+
+        assembled = {
+            name: dashboards.assemble(name, "infinity-uid") for name in dashboards.BUILDERS
+        }
+        for name, (_uid, artifact) in assembled.items():
+            spec = artifact["spec"]
+            elements = spec["elements"]
+            if build.uses_stack_selection(elements):
+                continue
+            with self.subTest(dashboard=name):
+                (stack,) = [
+                    var["spec"] for var in spec["variables"] if var["spec"]["name"] == "stack"
+                ]
+                self.assertEqual(stack["hide"], "hideVariable")
+                self.assertFalse(stack["skipUrlSync"])
+                banner = elements["_banner"]["spec"]["vizConfig"]["spec"]["options"]["content"]
+                self.assertIn("No panel here uses the stack selection.", banner)
+                self.assertNotIn("Stack selector", banner)
+                for key, element in elements.items():
+                    self.assertNotIn(
+                        "The Stack selector narrows retained rows only",
+                        element["spec"].get("description", ""),
+                        f"{name}.{key} still claims the Stack selector narrows retained rows",
+                    )
+
+        for hop_from, hop_to in (
+            ("cost", "value"),
+            ("value", "risk"),
+            ("cost", "operations"),
+            ("operations", "risk"),
+        ):
+            target_uid, _ = assembled[hop_to]
+            spec = assembled[hop_from][1]["spec"]
+            (stack,) = [var["spec"] for var in spec["variables"] if var["spec"]["name"] == "stack"]
+            self.assertFalse(stack["skipUrlSync"])
+            link = next(l for l in spec["links"] if l["url"] == f"/d/{target_uid}")
+            self.assertTrue(link["includeVars"])
+            self.assertTrue(link["keepTime"])
+
+        ops_ret_links = assembled["operations"][1]["spec"]["elements"]["_ret_candidate_table"][
+            "spec"
+        ]["links"]
+        self.assertTrue(any("${stack:queryparam}" in link["url"] for link in ops_ret_links))
+
     # These two READ THE FIELDS THROUGH `["spec"]` UNTIL 2026-08-19, AND THAT IS WHY THE BUG SURVIVED.
     # They asserted against the same wrong assumption the code made, so a row of blank buttons pointing at
     # `about:blank` passed every test. A test written from the implementation cannot catch the
@@ -3000,6 +3046,11 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
             (r"timeSettings\.from", lambda saved: saved["timeSettings"].pop("from")),
             (r"stack\.hide", lambda saved: saved["variables"][0]["spec"].update(hide="dontHide")),
             (r"stack\.hide", lambda saved: saved["variables"].clear()),
+            (
+                r"stack\.skipUrlSync",
+                lambda saved: saved["variables"][0]["spec"].update(skipUrlSync=True),
+            ),
+            (r"stack\.skipUrlSync", lambda saved: saved["variables"][0]["spec"].pop("skipUrlSync")),
         )
         for index, (message, mutate) in enumerate(cases):
             with self.subTest(field=message, case=index):
