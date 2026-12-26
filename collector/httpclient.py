@@ -24,7 +24,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from typing import Any
 
 from collector.netbound import bounded_call
 
@@ -442,7 +444,49 @@ def _validate_synthetic_route(url: str) -> None:
         raise ValueError("invalid Synthetic GET route")
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
+def run_label_probes[T](
+    client: ReadOnlyClient,
+    stacks: list[dict[str, Any]],
+    *,
+    concurrency: int,
+    max_seconds: float,
+    transport: Callable[[urllib.request.Request, float], Response],
+    probe: Callable[
+        [ReadOnlyClient, dict[str, Any], Callable[[urllib.request.Request, float], Response]], T
+    ],
+) -> dict[str, T]:
+    """Run serial per-stack reads under a shared slice of the tier's budget, counting GETs and RPCs."""
+    budget = min(max_seconds, client.remaining() / 4)
+    counter_lock = threading.Lock()
+    attempts = Attempts()
+
+    def send(req: urllib.request.Request, timeout: float) -> Response:
+        wait = min(timeout, bounded.remaining())
+        if wait <= 0:
+            raise TimeoutError("deadline")
+        with counter_lock:
+            attempts.requests += 1
+        response = transport(req, wait)
+        with counter_lock:
+            attempts.record(response.status)
+        return response
+
+    bounded = ReadOnlyClient(max_attempts=1, timeout=10.0, deadline=budget, transport=send)
+    selected = [s for s in stacks if str(s.get("status", "")).lower() != "paused"]
+    with ThreadPoolExecutor(max_workers=max(1, min(concurrency, 8))) as pool:
+        rows = pool.map(lambda s: probe(bounded, s, send), selected)
+        result = {str(s["slug"]): row for s, row in zip(selected, rows, strict=True)}
+    # A timed-out transport may still finish on a netbound worker. Merge only a consistent snapshot.
+    with counter_lock:
+        client.attempts.requests += attempts.requests
+        for status, count in attempts.by_status.items():
+            client.attempts.by_status[status] = client.attempts.by_status.get(status, 0) + count
+    return result
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never forward credentials to a redirect target."""
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
@@ -455,7 +499,7 @@ def open_https(req: urllib.request.Request, timeout: float):
     """
     if urllib.parse.urlsplit(req.full_url).scheme != "https":
         raise ValueError("outbound requests require HTTPS")
-    return urllib.request.build_opener(_NoRedirect()).open(req, timeout=timeout)
+    return urllib.request.build_opener(NoRedirect()).open(req, timeout=timeout)
 
 
 def read_capped(response) -> bytes:
@@ -542,7 +586,7 @@ def _guarded_transport(req, remaining, *, status_only, max_bytes=MAX_GUARDED_BYT
     """
     if urllib.parse.urlsplit(req.full_url).scheme != "https":
         raise ValueError("guarded GET requires HTTPS")
-    opener = urllib.request.build_opener(_NoRedirect(), _GuardedHTTPSHandler(remaining))
+    opener = urllib.request.build_opener(NoRedirect(), _GuardedHTTPSHandler(remaining))
     try:
         response = opener.open(req, timeout=remaining())
     except urllib.error.HTTPError as exc:

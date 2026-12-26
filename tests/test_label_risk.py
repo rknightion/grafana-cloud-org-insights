@@ -14,7 +14,7 @@ from unittest import mock
 from collector import pii
 from collector.coverage import Coverage
 from collector.emit import hydrate, loki
-from collector.httpclient import ReadOnlyClient, Response
+from collector.httpclient import NoRedirect, ReadOnlyClient, Response
 from collector.pillars import compose, findings
 from collector.pillars import label_risk as pillar
 from collector.sources import label_risk as source
@@ -210,7 +210,7 @@ class LabelRiskContracts(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "response_byte_cap"),
         ):
             source.bounded_transport(4)(mock.Mock(), 2)
-        self.assertIsInstance(build.call_args.args[0], source._NoRedirect)
+        self.assertIsInstance(build.call_args.args[0], NoRedirect)
         self.assertIsNone(
             build.call_args.args[0].redirect_request(None, None, 302, "", {}, "https://evil.test")
         )

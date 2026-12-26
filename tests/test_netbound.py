@@ -102,7 +102,8 @@ def test_legacy_complete_transport_body_read_has_wall_time_bound(mode):
         import urllib.request
         from contextlib import ExitStack
         from unittest import mock
-        from collector.sources.dataplane import _connect_rpc, _ConnectRpcNoRedirect
+        from collector.httpclient import NoRedirect
+        from collector.sources.dataplane import _connect_rpc
         from collector.sources.usage_insights import _query
         from collector.netbound import bounded_call
 
@@ -119,7 +120,7 @@ def test_legacy_complete_transport_body_read_has_wall_time_bound(mode):
         # RPC constructs an opener inside its bounded worker. Isolate that setup
         # from this body-phase proof, without replacing the helper or its fence.
         # A separate process-edge probe below proves blocked setup is also bounded.
-        opener = (urllib.request.build_opener(_ConnectRpcNoRedirect())
+        opener = (urllib.request.build_opener(NoRedirect())
                   if MODE == 'rpc' else None)
         with ExitStack() as patches:
             patches.enter_context(mock.patch('urllib.request.OpenerDirector.open',

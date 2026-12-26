@@ -9,18 +9,23 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, overload
 
 from collector import pii
-from collector.httpclient import DeadlineExceeded, ReadOnlyClient, Response, _basic_auth
+from collector.httpclient import (
+    DeadlineExceeded,
+    NoRedirect,
+    ReadOnlyClient,
+    Response,
+    _basic_auth,
+    run_label_probes,
+)
 from collector.netbound import bounded_call
 from collector.sources.loki_read import LOKI_READ_HEADERS
 
@@ -61,13 +66,8 @@ class Bounds:
             raise ValueError("label bounds must be positive")
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
 def bounded_transport(cap: int) -> Callable[[urllib.request.Request, float], Response]:
-    opener = urllib.request.build_opener(_NoRedirect())
+    opener = urllib.request.build_opener(NoRedirect())
 
     def send(req: urllib.request.Request, timeout: float) -> Response:
         stop = time.monotonic() + timeout
@@ -438,33 +438,13 @@ def probe_all(
     """Left-join lookup for the freshly discovered inventory supplied by the T2 runner."""
     if not 0 < max_seconds <= 900:
         raise ValueError("label deadline must be in (0, 900]")
-    budget = min(max_seconds, client.remaining() / 4)
-    transport = bounded_transport(bounds.response_bytes)
-    counter_lock = threading.Lock()
-    requests = 0
-    statuses: dict[int, int] = {}
-
-    def send(req: urllib.request.Request, timeout: float) -> Response:
-        nonlocal requests
-        if bounded.remaining() <= 0:
-            raise TimeoutError("deadline")
-        with counter_lock:
-            requests += 1
-        response = transport(req, min(timeout, bounded.remaining()))
-        with counter_lock:
-            statuses[response.status] = statuses.get(response.status, 0) + 1
-        return response
-
-    bounded = ReadOnlyClient(max_attempts=1, timeout=10.0, deadline=budget, transport=send)
-    selected = [s for s in stacks if str(s.get("status", "")).lower() != "paused"]
-    with ThreadPoolExecutor(max_workers=max(1, min(concurrency, 8))) as pool:
-        rows = pool.map(
-            lambda s: probe_stack(bounded, s, cap, bounds=bounds, rpc_transport=send), selected
-        )
-        result = {str(s["slug"]): row for s, row in zip(selected, rows)}
-    # The isolated bounded transport still participates in the runner's request accounting, including
-    # the native POSTs. No value, key or source body enters these numeric counters.
-    client.attempts.requests += requests
-    for status, count in statuses.items():
-        client.attempts.by_status[status] = client.attempts.by_status.get(status, 0) + count
-    return result
+    return run_label_probes(
+        client,
+        stacks,
+        concurrency=concurrency,
+        max_seconds=max_seconds,
+        transport=bounded_transport(bounds.response_bytes),
+        probe=lambda bounded, stack, send: probe_stack(
+            bounded, stack, cap, bounds=bounds, rpc_transport=send
+        ),
+    )

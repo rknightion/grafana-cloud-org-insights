@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from collector.coverage import Coverage
-from collector.httpclient import ReadOnlyClient
+from collector.httpclient import ReadOnlyClient, open_https
 from collector.netbound import bounded_call
 
 # Which inventory field supplies the basic-auth user, per signal. Fleet Management uses the STACK id,
@@ -62,13 +62,6 @@ def auth_for(stack: dict[str, Any], signal: str, cap: str) -> tuple[str, str]:
     if not value:
         raise KeyError(f"{stack.get('slug')} has no {field} for signal {signal}")
     return (str(value), cap)
-
-
-class _ConnectRpcNoRedirect(urllib.request.HTTPRedirectHandler):
-    """Never forward an authenticated RPC to a redirect target, even a read route."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
 
 
 def _connect_rpc(
@@ -108,10 +101,10 @@ def _connect_rpc(
 
     def read():
         try:
-            opener = urllib.request.build_opener(_ConnectRpcNoRedirect())
-            with opener.open(req, timeout=timeout) as fh:
+            with open_https(req, timeout) as fh:
                 return json.loads(fh.read() or b"{}")
         except urllib.error.HTTPError as exc:
+            exc.close()
             return {"_http": exc.code}
 
     return bounded_call(read, timeout)
