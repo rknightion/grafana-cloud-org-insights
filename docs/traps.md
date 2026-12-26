@@ -218,8 +218,9 @@ No money conversion, complete-total claim or showback implementation follows fro
 - **Build selectors through the one helper.** The query path refuses a template without the
  `instance_id` guard. A regional total repeated once per stack looks plausible because every event is
  real.
-- **Aggregate in Loki.** Raw usage-insights events are high volume; the collector runs bounded scalar
- and top-N LogQL queries rather than downloading event lines.
+- **Aggregate raw events in Loki.** Raw usage-insights events are high volume; the collector runs
+ scalar, grouped and top-N LogQL queries rather than downloading event lines. Request and error
+ totals are summed from the per-datasource-type results, including the group with no type.
 - **Query mix counts events, not `totalQueries`.** The top-20 remainder covers lower-ranked non-empty
  `datasourceType` or `panelPluginId` values. Requests without that field are excluded from its
  dimension; an absent panel plugin is not an `other` app. Datasource type is only a backend inference.
