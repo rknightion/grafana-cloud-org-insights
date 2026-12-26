@@ -541,9 +541,9 @@ class FieldOwnershipPublicationTest(unittest.TestCase):
                     self.assertTrue(set(fields) <= selectors, (fields, selectors))
                     self.assertNotEqual(tab, "How to read this")
 
-    def test_reader_runtime_availability_is_on_configured_owner_not_just_explanatory_tab(self):
+    def test_reader_runtime_availability_is_on_view_provenance(self):
         document = self.documents["gcinsight"]["usage"]
-        owner = list(placed(tabs(document)["Configured inventory"]))
+        owner = list(placed(tabs(document)["View provenance"]))
         for view in OPTIONAL:
             with self.subTest(reader=view):
                 self.assertIn(f"_meta_{view}", owner)
