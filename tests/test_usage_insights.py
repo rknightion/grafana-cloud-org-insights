@@ -2,7 +2,7 @@
 
 Two properties matter most here and both have bitten this project elsewhere:
 
-- **Aggregate in Loki, not in Python.** Every query is a LogQL metric expression, so a stack that
+- **Aggregate raw events in Loki.** Every query is a LogQL metric expression, so a stack that
   ingests a thousand times more than another returns the same handful of numbers. Pulling lines and
   counting them works on a small stack and falls over on a real one.
 - **Coverage is never assumed.** A stack with no credential, no datasource or a refused token must
@@ -95,7 +95,7 @@ class QueryShapeTest(unittest.TestCase):
     def test_distinct_datasources_means_types_not_uids(self):
         """The decision is which backend technologies are in use. Counting uid instances makes the
         same Prometheus type look like many different capabilities on stacks with several tenants."""
-        query = ui.SCALARS["datasources_queried"]
+        query, _labels = ui.BREAKDOWNS["datasource_types"]
         self.assertIn("by (datasourceType)", query)
         self.assertNotIn("datasourceUid", query)
 
@@ -108,18 +108,14 @@ class QueryShapeTest(unittest.TestCase):
                 query, labels = ui.BREAKDOWNS[field]
                 self.assertTrue(query.startswith(f"topk({ui.TOP_QUERY_MIX}, "))
                 self.assertIn(f"sum by ({label})", query)
+                self.assertIn(f'| {label}!=""', query)
                 self.assertEqual(labels, (label,))
 
-        for field, label in (
-            ("query_mix_datasource_types_distinct", "datasourceType"),
-            ("query_mix_panel_plugins_distinct", "panelPluginId"),
-        ):
-            with self.subTest(field=field):
-                distinct = ui.SCALARS[field]
-                self.assertIn("count(", distinct)
-                self.assertIn(f"by ({label})", distinct)
-                self.assertIn(f'| {label}!=""', distinct)
-                self.assertNotIn("topk", distinct)
+        distinct = ui.SCALARS["query_mix_panel_plugins_distinct"]
+        self.assertIn("count(", distinct)
+        self.assertIn("by (panelPluginId)", distinct)
+        self.assertIn('| panelPluginId!=""', distinct)
+        self.assertNotIn("topk", distinct)
 
     def test_distinct_panels_are_dashboard_panel_pairs_with_both_ids_present(self):
         """Panel ids are dashboard-local. Missing ids must not collapse into one synthetic panel."""
@@ -232,8 +228,11 @@ class SurfaceSourceTest(unittest.TestCase):
             calls.append((expr, expected_instance_id, client, evaluation_time))
             self.assertEqual(expected_instance_id, "123")
             ui._assert_scoped(expr, expected_instance_id)
-            if expr == ui.SCALARS["requests"] % {"sel": sel}:
-                return vector(11)
+            if expr in (
+                ui.BREAKDOWNS["datasource_types"][0] % {"sel": sel},
+                ui.BREAKDOWNS["query_mix_datasource_types"][0] % {"sel": sel},
+            ):
+                return series([({"datasourceType": "prometheus"}, 11)])
             if expr == ui.SCALARS["surface_other_user_id_requests"] % {"sel": sel}:
                 return vector(0)
             if expr == ui.BREAKDOWNS["surface_source_requests"][0] % {"sel": sel}:
@@ -269,6 +268,7 @@ class SurfaceSourceTest(unittest.TestCase):
             )
 
         self.assertTrue(record["available"])
+        self.assertTrue(record["query_mix_complete"])
         self.assertEqual(
             record["surface_requests"],
             [
@@ -308,38 +308,39 @@ class SurfaceSourceTest(unittest.TestCase):
 class QueryMixSourceTest(unittest.TestCase):
     @staticmethod
     def _probe_query_mix(
-        *, datasource_distinct=1, datasource_requests=60, datasource_rows=None, fail_field=None
+        *,
+        datasource_rows=None,
+        panel_distinct=1,
+        panel_rows=None,
+        fail_field=None,
     ):
         calls = []
         sel = ui.selector(instance_id="123")
         if datasource_rows is None:
-            datasource_rows = [{"datasourceType": "prometheus", "count": 60}]
+            datasource_rows = [({"datasourceType": "prometheus"}, 60), ({}, 40)]
+        if panel_rows is None:
+            panel_rows = [({"panelPluginId": "timeseries"}, 70)]
 
         def execute(_base, _token, expr, *, expected_instance_id, client, evaluation_time):
             calls.append((expr, expected_instance_id, evaluation_time))
             ui._assert_scoped(expr, expected_instance_id)
             if fail_field and expr == ui.SCALARS[fail_field] % {"sel": sel}:
                 raise urllib.error.HTTPError("u", 500, "optional mix failed", {}, None)
-            if expr == ui.SCALARS["requests"] % {"sel": sel}:
-                return vector(100)
+            if expr == ui.BREAKDOWNS["datasource_types"][0] % {"sel": sel}:
+                return series(datasource_rows)
+            if expr == ui.BREAKDOWNS["datasource_errors"][0] % {"sel": sel}:
+                return series([({"datasourceType": "prometheus"}, 3), ({}, 2)])
             scalar_values = {
-                "query_mix_datasource_types_requests": datasource_requests,
-                "query_mix_datasource_types_distinct": datasource_distinct,
-                "query_mix_panel_plugins_requests": 0,
-                "query_mix_panel_plugins_distinct": 0,
+                "query_mix_panel_plugins_requests": 70,
+                "query_mix_panel_plugins_distinct": panel_distinct,
             }
             for field, value in scalar_values.items():
                 if expr == ui.SCALARS[field] % {"sel": sel}:
                     return vector(value)
             if expr == ui.BREAKDOWNS["query_mix_datasource_types"][0] % {"sel": sel}:
-                return series(
-                    [
-                        ({"datasourceType": row["datasourceType"]}, row["count"])
-                        for row in datasource_rows
-                    ]
-                )
+                return series([({"datasourceType": "prometheus"}, 60)])
             if expr == ui.BREAKDOWNS["query_mix_panel_plugins"][0] % {"sel": sel}:
-                return series([])
+                return series(panel_rows)
             if expr in [template % {"sel": sel} for template in ui.SCALARS.values()]:
                 return vector(0)
             if expr in [template % {"sel": sel} for template, _labels in ui.BREAKDOWNS.values()]:
@@ -360,74 +361,50 @@ class QueryMixSourceTest(unittest.TestCase):
         return record, calls
 
     def test_probe_collects_scoped_bounded_query_mix_and_distinct_counts(self):
-        calls = []
-        sel = ui.selector(instance_id="123")
+        for untyped in ({}, {"datasourceType": ""}):
+            with self.subTest(untyped=untyped):
+                record, calls = self._probe_query_mix(
+                    datasource_rows=[({"datasourceType": "prometheus"}, 60), (untyped, 40)]
+                )
 
-        def execute(_base, _token, expr, *, expected_instance_id, client, evaluation_time):
-            calls.append((expr, expected_instance_id, evaluation_time))
-            ui._assert_scoped(expr, expected_instance_id)
-            if expr == ui.SCALARS["requests"] % {"sel": sel}:
-                return vector(100)
-            if expr == ui.SCALARS["datasources_queried"] % {"sel": sel}:
-                return vector(23)
-            if expr == ui.SCALARS["query_mix_datasource_types_requests"] % {"sel": sel}:
-                return vector(60)
-            if expr == ui.SCALARS["query_mix_datasource_types_distinct"] % {"sel": sel}:
-                return vector(1)
-            if expr == ui.SCALARS["query_mix_panel_plugins_requests"] % {"sel": sel}:
-                return vector(70)
-            if expr == ui.SCALARS["query_mix_panel_plugins_distinct"] % {"sel": sel}:
-                return vector(1)
-            if expr == ui.BREAKDOWNS["query_mix_datasource_types"][0] % {"sel": sel}:
-                return series([({"datasourceType": "prometheus"}, 60)])
-            if expr == ui.BREAKDOWNS["query_mix_panel_plugins"][0] % {"sel": sel}:
-                return series([({"panelPluginId": "timeseries"}, 70)])
-            if expr in [template % {"sel": sel} for template in ui.SCALARS.values()]:
-                return vector(0)
-            return series([])
-
-        with (
-            mock.patch.object(ui.time, "time", return_value=1_726_000_000),
-            mock.patch.object(ui, "_execute_query", side_effect=execute),
-        ):
-            record = ui.probe_stack(
-                "alpha",
-                "https://alpha.example",
-                "token",
-                instance_id="123",
-                client=object(),
-            )
-
-        self.assertTrue(record["available"])
-        self.assertTrue(record["query_mix_complete"])
-        self.assertEqual(record["query_mix_panel_plugins_distinct"], 1)
-        self.assertEqual(
-            record["query_mix_datasource_types"],
-            [
-                {"datasourceType": "prometheus", "count": 60},
-            ],
-        )
-        self.assertEqual(
-            record["query_mix_panel_plugins"],
-            [
-                {"panelPluginId": "timeseries", "count": 70},
-            ],
-        )
-        self.assertEqual({call[1] for call in calls}, {"123"})
-        self.assertEqual({call[2] for call in calls}, {1_726_000_000})
+                self.assertTrue(record["available"])
+                self.assertTrue(record["query_mix_complete"])
+                self.assertEqual(record["requests"], 100)
+                self.assertEqual(record["request_errors"], 5)
+                self.assertEqual(record["datasources_queried"], 2)
+                self.assertEqual(record["query_mix_datasource_types_requests"], 60)
+                self.assertEqual(record["query_mix_datasource_types_distinct"], 1)
+                self.assertEqual(record["query_mix_panel_plugins_distinct"], 1)
+                self.assertEqual(
+                    record["query_mix_datasource_types"],
+                    [{"datasourceType": "prometheus", "count": 60}],
+                )
+                self.assertEqual(
+                    record["query_mix_panel_plugins"],
+                    [{"panelPluginId": "timeseries", "count": 70}],
+                )
+                self.assertEqual({call[1] for call in calls}, {"123"})
+                self.assertEqual({call[2] for call in calls}, {1_726_000_000})
+                self.assertLessEqual(len(calls), 25)
 
     def test_query_mix_failure_keeps_core_insights_available_and_withholds_mix(self):
         record, _calls = self._probe_query_mix(fail_field="query_mix_panel_plugins_requests")
 
         self.assertTrue(record["available"])
         self.assertEqual(record["requests"], 100)
+        self.assertEqual(record["request_errors"], 5)
         self.assertFalse(record["query_mix_complete"])
-        self.assertNotIn("query_mix_datasource_types", record)
+        self.assertFalse(
+            any(key.startswith("query_mix_") for key in record if key != "query_mix_complete")
+        )
 
     def test_distinct_values_without_a_positive_other_remainder_withhold_mix(self):
         record, _calls = self._probe_query_mix(
-            datasource_distinct=2,
-            datasource_rows=[{"datasourceType": "prometheus", "count": 60}],
+            datasource_rows=[
+                ({"datasourceType": "prometheus"}, 59),
+                ({"datasourceType": "loki"}, 1),
+                ({}, 40),
+            ],
         )
 
         self.assertTrue(record["available"])
@@ -435,7 +412,7 @@ class QueryMixSourceTest(unittest.TestCase):
         self.assertNotIn("query_mix_datasource_types", record)
 
     def test_positive_dimension_requests_without_distinct_values_withhold_mix(self):
-        record, _calls = self._probe_query_mix(datasource_distinct=0, datasource_rows=[])
+        record, _calls = self._probe_query_mix(panel_distinct=0, panel_rows=[])
 
         self.assertTrue(record["available"])
         self.assertFalse(record["query_mix_complete"])
@@ -443,9 +420,7 @@ class QueryMixSourceTest(unittest.TestCase):
 
     def test_complete_top_rows_with_positive_remainder_withhold_mix(self):
         record, _calls = self._probe_query_mix(
-            datasource_distinct=1,
-            datasource_requests=61,
-            datasource_rows=[{"datasourceType": "prometheus", "count": 60}],
+            datasource_rows=[({"datasourceType": "prometheus"}, 61), ({}, 39)],
         )
 
         self.assertTrue(record["available"])
@@ -585,6 +560,8 @@ class ProbeTest(unittest.TestCase):
                     return vector(1)
             for field, (template, _labels) in ui.BREAKDOWNS.items():
                 if expr == template % {"sel": sel}:
+                    if field == "datasource_types":
+                        return series([({"datasourceType": "prometheus"}, 1)])
                     if field in (
                         "surface_source_requests",
                         "surface_user_id_requests",
