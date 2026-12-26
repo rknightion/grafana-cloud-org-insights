@@ -2430,6 +2430,58 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
                             f"{name}.{tab['spec']['title']}.{row['spec']['title']} starts collapsed",
                         )
 
+    def test_view_provenance_has_one_last_tab_with_exact_object_queries(self):
+        import json
+
+        from bin import dashboards
+
+        for name in dashboards.BUILDERS:
+            with self.subTest(dashboard=name):
+                spec = dashboards.assemble(name, "infinity-uid")[1]["spec"]
+                elements = spec["elements"]
+                tabs = spec["layout"]["spec"]["tabs"]
+                guidance = next(tab for tab in tabs if tab["spec"]["title"] == "How to read this")
+                self.assertFalse(
+                    any(key.startswith("_meta_") for key in _placed_names(guidance)),
+                    "How to read this still contains view provenance panels",
+                )
+
+                referenced, provenance = set(), []
+                for key, element in elements.items():
+                    queries = [
+                        wrapper["spec"]["query"]
+                        for wrapper in element["spec"]["data"]["spec"]["queries"]
+                    ]
+                    if key.startswith("_meta_"):
+                        self.assertEqual(len(queries), 1, key)
+                        self.assertEqual(queries[0]["group"], build.INFINITY_TYPE, key)
+                        self.assertEqual(queries[0]["spec"]["url_options"]["method"], "GET", key)
+                        provenance.append(queries[0]["spec"]["url"])
+                    else:
+                        referenced.update(
+                            url
+                            for query in queries
+                            if query["group"] == build.INFINITY_TYPE
+                            and "/views/" in (url := query["spec"].get("url", ""))
+                        )
+                self.assertCountEqual(provenance, referenced)
+                provenance_tabs = [tab for tab in tabs if tab["spec"]["title"] == "View provenance"]
+                if not referenced:
+                    self.assertEqual(provenance_tabs, [])
+                    continue
+                self.assertEqual(provenance_tabs, tabs[-1:])
+                self.assertFalse(
+                    any(key.startswith("_meta_") for tab in tabs[:-1] for key in _placed_names(tab))
+                )
+                help_key, *tables = _placed_names(tabs[-1])
+                self.assertCountEqual(tables, [key for key in elements if key.startswith("_meta_")])
+                help_panel = elements[help_key]["spec"]
+                self.assertEqual(help_panel["vizConfig"]["group"], "text")
+                self.assertEqual(help_panel["data"]["spec"]["queries"], [])
+                shared_detail = "not exact S3 upload time"
+                self.assertIn(shared_detail, help_panel["vizConfig"]["spec"]["options"]["content"])
+                self.assertEqual(json.dumps(elements).count(shared_detail), 1)
+
 
 class Stage19DashboardContractsTest(unittest.TestCase):
     """Decision surfaces added after the adversarial Stage 19 review."""
