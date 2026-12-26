@@ -1070,6 +1070,8 @@ class LabelInventoryFloorPublicationTest(unittest.TestCase):
         gap_updates, gap_writes = [], []
 
         def gap_get(bucket, key, **kwargs):
+            if key == "config/stack-groups.csv":
+                raise scan.awsio.NotFound("GetObject", code="NoSuchKey", status=404)
             assert key == scan.gapstate.KEY, key
             return scan.awsio.Fetched(json.dumps(gap_store).encode(), etag='"gap"')
 

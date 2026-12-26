@@ -232,6 +232,7 @@ VIEW_INPUTS: dict[str, frozenset[str]] = {
     "coverage_capability_opportunities": frozenset({"signal_inventory", "capability_adoption"}),
     "coverage_producing_signals": frozenset({"capability_adoption"}),
     "cost": frozenset({"dataplane"}),
+    "cost_by_group": frozenset({"dataplane", "adaptive_logs"}),
     "cost_adaptive_headroom": frozenset({"dataplane"}),
     "cost_adaptive_metric_recommendations": frozenset({"dataplane"}),
     # Adaptive LOGS, not metrics - a different input from a different tier. DERIVED by the test, not

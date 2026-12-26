@@ -1356,6 +1356,7 @@ def _cost_context(dpm: dict[str, str] | None):
 def d_cost(ds: str, *, rate_card: ratecard_model.RateCard | None = None):
     recommendation_view_live = _published_views_exist("cost_adaptive_metric_recommendations")
     adaptive_logs_view_live = _published_views_exist("cost_adaptive_logs")
+    group_view_live = _published_views_exist("cost_by_group")
     dpm = _dpm_pricing(rate_card)
     el = {
         "n_series": build.stat_panel(
@@ -1512,9 +1513,10 @@ def d_cost(ds: str, *, rate_card: ratecard_model.RateCard | None = None):
             "Per-stack cost drivers",
             "cost",
             ds,
-            description="Every stack's usage per signal, largest first - the chargeback table, with no "
-            "queries behind it. A blank cell means NOT MEASURED rather than zero; the tier "
-            "that owns that column had no data for that stack.",
+            schema=cost_pillar.VIEW_SCHEMAS["cost"],
+            description="Measured cost drivers, largest stack first by active series. Group assignments "
+            "come from the deployment's stack-groups.csv policy. Blank Adaptive "
+            "savings mean not measured, not zero. This is not a chargeback table.",
         ),
         "signals": build.table_panel(
             "Usage by signal - Current vs Billing",
@@ -1732,6 +1734,17 @@ def d_cost(ds: str, *, rate_card: ratecard_model.RateCard | None = None):
             "enabled can be read from the live data rather than a frozen example.",
         ),
     }
+    if group_view_live:
+        el["cost_by_group"] = build.table_panel(
+            "Measured usage and Adaptive savings by group",
+            "cost_by_group",
+            ds,
+            schema=cost_pillar.VIEW_SCHEMAS["cost_by_group"],
+            description="Estate-wide snapshot, independent of the stack selector. Active series and "
+            "billed users sum the per-stack cost rows. Adaptive savings are measured subtotals, "
+            "not currency. The measured stack counts qualify each subtotal; a blank is unknown. "
+            "Pending Logs GB has no stated window and is not a rate.",
+        )
     for view in ("cost_summary", "cost_adaptive_headroom"):
         el[f"coverage_{view}"] = build.rules_coverage_panel(
             f"Adaptive rules coverage: {view}", view, ds
@@ -1901,7 +1914,10 @@ def d_cost(ds: str, *, rate_card: ratecard_model.RateCard | None = None):
         build.tab("Levers", ["t_unadopted", "headroom", "cardinality_treemap", "cardinality"]),
         build.rows_tab("Savings available", savings_rows),
         build.rows_tab("Adaptive Logs", adaptive_logs_rows),
-        build.tab("Biggest stacks", ["t_top", "t_billed_top", "cost"]),
+        build.tab(
+            "Biggest stacks",
+            ["t_top", "t_billed_top", "cost"] + (["cost_by_group"] if group_view_live else []),
+        ),
         build.tab("Signals", ["b_signal_series", "b_signal_volume", "signals"]),
     ]
     if dpm_rows:

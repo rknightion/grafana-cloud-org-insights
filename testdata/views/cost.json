@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated_at": "2026-08-21T18:08:49.212549+00:00",
+    "generated_at": "2026-12-26T16:45:36.106517+00:00",
     "tier": "t3",
     "stacks_total": 44,
     "stacks_scannable": 40,
@@ -43,6 +43,10 @@
         "source": "local",
         "age_seconds": 0.0
       },
+      "adaptive_traces": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
       "public_dashboards": {
         "source": "local",
         "age_seconds": 0.0
@@ -50,12 +54,110 @@
       "alert_routing": {
         "source": "local",
         "age_seconds": 0.0
+      },
+      "dashboard_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "signal_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "capability_adoption": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "ai_billing": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "loki_config": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "slo_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "synthetic_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "irm_integrations": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "irm_alert_groups": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "faro_apps": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "ml_jobs": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "cloud_accounts": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "pdc_networks": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "reports_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "playlists_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "library_panels_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "label_risk": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "label_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "loki_volume": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "rule_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
       }
+    },
+    "evidence": {
+      "version": 1,
+      "inventory_ref": null,
+      "composition_at": "2026-12-26T16:45:36.106517+00:00",
+      "dependencies": {
+        "inventory": {
+          "observation": null,
+          "completeness": "unknown"
+        }
+      },
+      "view_scope": {
+        "inventory": null,
+        "row_selection": "unknown"
+      },
+      "completeness": "unknown",
+      "storage": null
     }
   },
   "rows": [
     {
       " Stack": "stack072",
+      "Group": "Unallocated",
       "Region": "eu",
       "Active series": 306601,
       "Users (billed)": 4,
@@ -64,10 +166,12 @@
       "Adaptive recs pending": 758,
       "Adaptive adopted": false,
       "Label values": 27053,
-      "Label names": 259
+      "Label names": 259,
+      "Removable series": 7790
     },
     {
       " Stack": "obs-hub",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 278835,
       "Users (billed)": 12,
@@ -76,10 +180,12 @@
       "Adaptive recs pending": 521,
       "Adaptive adopted": true,
       "Label values": 36302,
-      "Label names": 256
+      "Label names": 256,
+      "Removable series": 5390
     },
     {
       " Stack": "stack036",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 235765,
       "Users (billed)": 6,
@@ -88,10 +194,12 @@
       "Adaptive recs pending": 610,
       "Adaptive adopted": false,
       "Label values": 5390,
-      "Label names": 145
+      "Label names": 145,
+      "Removable series": 6130
     },
     {
       " Stack": "stack158",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 128779,
       "Users (billed)": 13,
@@ -100,10 +208,12 @@
       "Adaptive recs pending": 708,
       "Adaptive adopted": false,
       "Label values": 5236,
-      "Label names": 244
+      "Label names": 244,
+      "Removable series": 7070
     },
     {
       " Stack": "stack038",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 95970,
       "Users (billed)": 12,
@@ -112,10 +222,12 @@
       "Adaptive recs pending": 66,
       "Adaptive adopted": false,
       "Label values": 17217,
-      "Label names": 165
+      "Label names": 165,
+      "Removable series": 660
     },
     {
       " Stack": "stack035",
+      "Group": "Unallocated",
       "Region": "prod-us-east-0",
       "Active series": 95158,
       "Users (billed)": 3,
@@ -124,10 +236,12 @@
       "Adaptive recs pending": 145,
       "Adaptive adopted": false,
       "Label values": 5083,
-      "Label names": 89
+      "Label names": 89,
+      "Removable series": 1450
     },
     {
       " Stack": "stack001b",
+      "Group": "Unallocated",
       "Region": "prod-us-west-0",
       "Active series": 66141,
       "Users (billed)": 12,
@@ -136,10 +250,12 @@
       "Adaptive recs pending": 2144,
       "Adaptive adopted": false,
       "Label values": 10538,
-      "Label names": 360
+      "Label names": 360,
+      "Removable series": 21440
     },
     {
       " Stack": "stack049",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 56868,
       "Users (billed)": 1,
@@ -148,10 +264,12 @@
       "Adaptive recs pending": 99,
       "Adaptive adopted": false,
       "Label values": 10550,
-      "Label names": 134
+      "Label names": 134,
+      "Removable series": 990
     },
     {
       " Stack": "stack020",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 39860,
       "Users (billed)": 34,
@@ -160,10 +278,12 @@
       "Adaptive recs pending": 47,
       "Adaptive adopted": false,
       "Label values": 3161,
-      "Label names": 83
+      "Label names": 83,
+      "Removable series": 470
     },
     {
       " Stack": "stack052",
+      "Group": "Unallocated",
       "Region": "prod-us-west-0",
       "Active series": 38321,
       "Users (billed)": 5,
@@ -172,10 +292,12 @@
       "Adaptive recs pending": 301,
       "Adaptive adopted": false,
       "Label values": 6384,
-      "Label names": 269
+      "Label names": 269,
+      "Removable series": 3040
     },
     {
       " Stack": "stack037",
+      "Group": "Unallocated",
       "Region": "prod-us-west-0",
       "Active series": 23773,
       "Users (billed)": 6,
@@ -184,10 +306,12 @@
       "Adaptive recs pending": 154,
       "Adaptive adopted": true,
       "Label values": 2358,
-      "Label names": 122
+      "Label names": 122,
+      "Removable series": 1540
     },
     {
       " Stack": "stack053",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 21141,
       "Users (billed)": 1,
@@ -196,10 +320,12 @@
       "Adaptive recs pending": 105,
       "Adaptive adopted": false,
       "Label values": 5047,
-      "Label names": 168
+      "Label names": 168,
+      "Removable series": 1050
     },
     {
       " Stack": "stack170",
+      "Group": "Unallocated",
       "Region": "prod-us-west-0",
       "Active series": 8840,
       "Users (billed)": 1,
@@ -208,10 +334,12 @@
       "Adaptive recs pending": 174,
       "Adaptive adopted": false,
       "Label values": 822,
-      "Label names": 59
+      "Label names": 59,
+      "Removable series": 1740
     },
     {
       " Stack": "obs-hub-dev",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 6242,
       "Users (billed)": 10,
@@ -220,10 +348,12 @@
       "Adaptive recs pending": 243,
       "Adaptive adopted": true,
       "Label values": 3546,
-      "Label names": 173
+      "Label names": 173,
+      "Removable series": 1830
     },
     {
       " Stack": "stack019",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 5568,
       "Users (billed)": 7,
@@ -232,10 +362,12 @@
       "Adaptive recs pending": 50,
       "Adaptive adopted": false,
       "Label values": 468,
-      "Label names": 45
+      "Label names": 45,
+      "Removable series": 500
     },
     {
       " Stack": "stack177",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 5390,
       "Users (billed)": 2,
@@ -244,10 +376,12 @@
       "Adaptive recs pending": 58,
       "Adaptive adopted": false,
       "Label values": 398,
-      "Label names": 66
+      "Label names": 66,
+      "Removable series": 580
     },
     {
       " Stack": "stack055",
+      "Group": "Unallocated",
       "Region": "prod-us-west-0",
       "Active series": 711,
       "Users (billed)": 2,
@@ -256,10 +390,12 @@
       "Adaptive recs pending": 25,
       "Adaptive adopted": false,
       "Label values": 104,
-      "Label names": 20
+      "Label names": 20,
+      "Removable series": 250
     },
     {
       " Stack": "stack193",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 392,
       "Users (billed)": 3,
@@ -268,10 +404,12 @@
       "Adaptive recs pending": 12,
       "Adaptive adopted": false,
       "Label values": 137,
-      "Label names": 20
+      "Label names": 20,
+      "Removable series": 120
     },
     {
       " Stack": "stack111",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 162,
       "Users (billed)": 14,
@@ -280,10 +418,12 @@
       "Adaptive recs pending": 2,
       "Adaptive adopted": false,
       "Label values": 200,
-      "Label names": 93
+      "Label names": 93,
+      "Removable series": 20
     },
     {
       " Stack": "stack050",
+      "Group": "Unallocated",
       "Region": "prod-us-west-0",
       "Active series": 80,
       "Users (billed)": 4,
@@ -292,10 +432,12 @@
       "Adaptive recs pending": 3,
       "Adaptive adopted": false,
       "Label values": 90,
-      "Label names": 27
+      "Label names": 27,
+      "Removable series": 30
     },
     {
       " Stack": "stack113",
+      "Group": "Unallocated",
       "Region": "prod-us-west-0",
       "Active series": 10,
       "Users (billed)": 9,
@@ -304,10 +446,12 @@
       "Adaptive recs pending": 1,
       "Adaptive adopted": false,
       "Label values": 62,
-      "Label names": 20
+      "Label names": 20,
+      "Removable series": 10
     },
     {
       " Stack": "stack097",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 5,
       "Users (billed)": 7,
@@ -316,10 +460,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 20,
-      "Label names": 12
+      "Label names": 12,
+      "Removable series": 0
     },
     {
       " Stack": "stack145",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 2,
       "Users (billed)": 1,
@@ -328,10 +474,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "stack125",
+      "Group": "Unallocated",
       "Region": "prod-us-east-0",
       "Active series": 2,
       "Users (billed)": 2,
@@ -340,10 +488,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "stack001",
+      "Group": "Unallocated",
       "Region": "prod-us-west-0",
       "Active series": 2,
       "Users (billed)": 1,
@@ -352,10 +502,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "stack001c",
+      "Group": "Unallocated",
       "Region": "prod-us-west-0",
       "Active series": 2,
       "Users (billed)": 1,
@@ -364,10 +516,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "stack001a",
+      "Group": "Unallocated",
       "Region": "prod-us-west-0",
       "Active series": 2,
       "Users (billed)": 1,
@@ -376,10 +530,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "stack110",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 2,
       "Users (billed)": 1,
@@ -388,10 +544,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "stack070",
+      "Group": "Unallocated",
       "Region": "prod-us-west-0",
       "Active series": 2,
       "Users (billed)": 1,
@@ -400,10 +558,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "stack071",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 2,
       "Users (billed)": 8,
@@ -412,10 +572,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "stack112",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 2,
       "Users (billed)": 2,
@@ -424,10 +586,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "stack051",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 2,
       "Users (billed)": 1,
@@ -436,10 +600,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "stack146",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 2,
       "Users (billed)": 5,
@@ -448,10 +614,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "stack147",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 2,
       "Users (billed)": 2,
@@ -460,10 +628,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "stack054",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 2,
       "Users (billed)": 1,
@@ -472,10 +642,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "stack148",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 2,
       "Users (billed)": 1,
@@ -484,10 +656,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "stack126",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 2,
       "Users (billed)": 3,
@@ -496,10 +670,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "stack002",
+      "Group": "Unallocated",
       "Region": "eu",
       "Active series": 2,
       "Users (billed)": 1,
@@ -508,10 +684,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "stack201",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 2,
       "Users (billed)": 4,
@@ -520,10 +698,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "stack149",
+      "Group": "Unallocated",
       "Region": "prod-eu-central-0",
       "Active series": 2,
       "Users (billed)": 1,
@@ -532,10 +712,12 @@
       "Adaptive recs pending": 0,
       "Adaptive adopted": false,
       "Label values": 5,
-      "Label names": 4
+      "Label names": 4,
+      "Removable series": 0
     },
     {
       " Stack": "testsrobot002",
+      "Group": "Unallocated",
       "Region": "prod-us-west-0",
       "Active series": 0,
       "Users (billed)": 0,
@@ -544,10 +726,12 @@
       "Adaptive recs pending": null,
       "Adaptive adopted": null,
       "Label values": null,
-      "Label names": null
+      "Label names": null,
+      "Removable series": null
     },
     {
       " Stack": "teststack004",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 0,
       "Users (billed)": 0,
@@ -556,10 +740,12 @@
       "Adaptive recs pending": null,
       "Adaptive adopted": null,
       "Label values": null,
-      "Label names": null
+      "Label names": null,
+      "Removable series": null
     },
     {
       " Stack": "teststack017",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 0,
       "Users (billed)": 0,
@@ -568,10 +754,12 @@
       "Adaptive recs pending": null,
       "Adaptive adopted": null,
       "Label values": null,
-      "Label names": null
+      "Label names": null,
+      "Removable series": null
     },
     {
       " Stack": "teststack018",
+      "Group": "Unallocated",
       "Region": "prod-eu-west-2",
       "Active series": 0,
       "Users (billed)": 0,
@@ -580,7 +768,8 @@
       "Adaptive recs pending": null,
       "Adaptive adopted": null,
       "Label values": null,
-      "Label names": null
+      "Label names": null,
+      "Removable series": null
     }
   ]
 }

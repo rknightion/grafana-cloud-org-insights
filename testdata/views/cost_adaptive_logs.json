@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated_at": "2026-08-21T18:08:49.212549+00:00",
+    "generated_at": "2026-12-26T16:45:36.106517+00:00",
     "tier": "t3",
     "stacks_total": 44,
     "stacks_scannable": 40,
@@ -43,6 +43,10 @@
         "source": "local",
         "age_seconds": 0.0
       },
+      "adaptive_traces": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
       "public_dashboards": {
         "source": "local",
         "age_seconds": 0.0
@@ -50,12 +54,110 @@
       "alert_routing": {
         "source": "local",
         "age_seconds": 0.0
+      },
+      "dashboard_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "signal_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "capability_adoption": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "ai_billing": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "loki_config": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "slo_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "synthetic_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "irm_integrations": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "irm_alert_groups": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "faro_apps": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "ml_jobs": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "cloud_accounts": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "pdc_networks": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "reports_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "playlists_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "library_panels_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "label_risk": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "label_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "loki_volume": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "rule_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
       }
+    },
+    "evidence": {
+      "version": 1,
+      "inventory_ref": null,
+      "composition_at": "2026-12-26T16:45:36.106517+00:00",
+      "dependencies": {
+        "inventory": {
+          "observation": null,
+          "completeness": "unknown"
+        }
+      },
+      "view_scope": {
+        "inventory": null,
+        "row_selection": "unknown"
+      },
+      "completeness": "unknown",
+      "storage": null
     }
   },
   "rows": [
     {
       " Stack": "stack036",
+      "Group": "Unallocated",
       "Recommendations": 9,
       "Pending": 9,
       "Applied": 0,
@@ -65,6 +167,7 @@
     },
     {
       " Stack": "stack037",
+      "Group": "Unallocated",
       "Recommendations": 538,
       "Pending": 121,
       "Applied": 417,
@@ -74,6 +177,7 @@
     },
     {
       " Stack": "stack001b",
+      "Group": "Unallocated",
       "Recommendations": 24,
       "Pending": 24,
       "Applied": 0,
@@ -83,6 +187,7 @@
     },
     {
       " Stack": "stack158",
+      "Group": "Unallocated",
       "Recommendations": 14,
       "Pending": 14,
       "Applied": 0,
@@ -92,6 +197,7 @@
     },
     {
       " Stack": "stack052",
+      "Group": "Unallocated",
       "Recommendations": 24,
       "Pending": 24,
       "Applied": 0,
@@ -101,6 +207,7 @@
     },
     {
       " Stack": "stack053",
+      "Group": "Unallocated",
       "Recommendations": 2,
       "Pending": 2,
       "Applied": 0,
@@ -110,6 +217,7 @@
     },
     {
       " Stack": "stack071",
+      "Group": "Unallocated",
       "Recommendations": 5,
       "Pending": 5,
       "Applied": 0,
@@ -119,6 +227,7 @@
     },
     {
       " Stack": "stack038",
+      "Group": "Unallocated",
       "Recommendations": 3,
       "Pending": 3,
       "Applied": 0,
@@ -128,6 +237,7 @@
     },
     {
       " Stack": "obs-hub",
+      "Group": "Unallocated",
       "Recommendations": 9,
       "Pending": 9,
       "Applied": 0,
@@ -137,6 +247,7 @@
     },
     {
       " Stack": "stack049",
+      "Group": "Unallocated",
       "Recommendations": 2,
       "Pending": 2,
       "Applied": 0,
@@ -146,6 +257,7 @@
     },
     {
       " Stack": "stack072",
+      "Group": "Unallocated",
       "Recommendations": 1,
       "Pending": 1,
       "Applied": 0,
@@ -155,6 +267,7 @@
     },
     {
       " Stack": "stack019",
+      "Group": "Unallocated",
       "Recommendations": 2,
       "Pending": 2,
       "Applied": 0,
@@ -164,6 +277,7 @@
     },
     {
       " Stack": "stack055",
+      "Group": "Unallocated",
       "Recommendations": 1,
       "Pending": 1,
       "Applied": 0,
@@ -173,6 +287,7 @@
     },
     {
       " Stack": "stack145",
+      "Group": "Unallocated",
       "Recommendations": 1,
       "Pending": 1,
       "Applied": 0,

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated_at": "2026-08-21T18:08:49.212549+00:00",
+    "generated_at": "2026-12-26T16:45:36.106517+00:00",
     "tier": "t3",
     "stacks_total": 44,
     "stacks_scannable": 40,
@@ -43,6 +43,10 @@
         "source": "local",
         "age_seconds": 0.0
       },
+      "adaptive_traces": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
       "public_dashboards": {
         "source": "local",
         "age_seconds": 0.0
@@ -50,12 +54,110 @@
       "alert_routing": {
         "source": "local",
         "age_seconds": 0.0
+      },
+      "dashboard_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "signal_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "capability_adoption": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "ai_billing": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "loki_config": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "slo_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "synthetic_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "irm_integrations": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "irm_alert_groups": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "faro_apps": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "ml_jobs": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "cloud_accounts": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "pdc_networks": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "reports_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "playlists_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "library_panels_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "label_risk": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "label_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "loki_volume": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "rule_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
       }
+    },
+    "evidence": {
+      "version": 1,
+      "inventory_ref": null,
+      "composition_at": "2026-12-26T16:45:36.106517+00:00",
+      "dependencies": {
+        "inventory": {
+          "observation": null,
+          "completeness": "unknown"
+        }
+      },
+      "view_scope": {
+        "inventory": null,
+        "row_selection": "unknown"
+      },
+      "completeness": "unknown",
+      "storage": null
     }
   },
   "rows": [
     {
       " Stack": "obs-hub",
+      "Group": "Unallocated",
       "Label values": 36302,
       "Label names": 256,
       "Active series": 278835,
@@ -64,6 +166,7 @@
     },
     {
       " Stack": "stack072",
+      "Group": "Unallocated",
       "Label values": 27053,
       "Label names": 259,
       "Active series": 306601,
@@ -72,6 +175,7 @@
     },
     {
       " Stack": "stack038",
+      "Group": "Unallocated",
       "Label values": 17217,
       "Label names": 165,
       "Active series": 95970,
@@ -80,6 +184,7 @@
     },
     {
       " Stack": "stack049",
+      "Group": "Unallocated",
       "Label values": 10550,
       "Label names": 134,
       "Active series": 56868,
@@ -88,6 +193,7 @@
     },
     {
       " Stack": "stack001b",
+      "Group": "Unallocated",
       "Label values": 10538,
       "Label names": 360,
       "Active series": 66141,
@@ -96,6 +202,7 @@
     },
     {
       " Stack": "stack052",
+      "Group": "Unallocated",
       "Label values": 6384,
       "Label names": 269,
       "Active series": 38321,
@@ -104,6 +211,7 @@
     },
     {
       " Stack": "stack036",
+      "Group": "Unallocated",
       "Label values": 5390,
       "Label names": 145,
       "Active series": 235765,
@@ -112,6 +220,7 @@
     },
     {
       " Stack": "stack158",
+      "Group": "Unallocated",
       "Label values": 5236,
       "Label names": 244,
       "Active series": 128779,
@@ -120,6 +229,7 @@
     },
     {
       " Stack": "stack035",
+      "Group": "Unallocated",
       "Label values": 5083,
       "Label names": 89,
       "Active series": 95158,
@@ -128,6 +238,7 @@
     },
     {
       " Stack": "stack053",
+      "Group": "Unallocated",
       "Label values": 5047,
       "Label names": 168,
       "Active series": 21141,
@@ -136,6 +247,7 @@
     },
     {
       " Stack": "obs-hub-dev",
+      "Group": "Unallocated",
       "Label values": 3546,
       "Label names": 173,
       "Active series": 6242,
@@ -144,6 +256,7 @@
     },
     {
       " Stack": "stack020",
+      "Group": "Unallocated",
       "Label values": 3161,
       "Label names": 83,
       "Active series": 39860,
@@ -152,6 +265,7 @@
     },
     {
       " Stack": "stack037",
+      "Group": "Unallocated",
       "Label values": 2358,
       "Label names": 122,
       "Active series": 23773,
@@ -160,6 +274,7 @@
     },
     {
       " Stack": "stack170",
+      "Group": "Unallocated",
       "Label values": 822,
       "Label names": 59,
       "Active series": 8840,
@@ -168,6 +283,7 @@
     },
     {
       " Stack": "stack019",
+      "Group": "Unallocated",
       "Label values": 468,
       "Label names": 45,
       "Active series": 5568,
@@ -176,6 +292,7 @@
     },
     {
       " Stack": "stack177",
+      "Group": "Unallocated",
       "Label values": 398,
       "Label names": 66,
       "Active series": 5390,
@@ -184,6 +301,7 @@
     },
     {
       " Stack": "stack111",
+      "Group": "Unallocated",
       "Label values": 200,
       "Label names": 93,
       "Active series": 162,
@@ -192,6 +310,7 @@
     },
     {
       " Stack": "stack193",
+      "Group": "Unallocated",
       "Label values": 137,
       "Label names": 20,
       "Active series": 392,
@@ -200,6 +319,7 @@
     },
     {
       " Stack": "stack055",
+      "Group": "Unallocated",
       "Label values": 104,
       "Label names": 20,
       "Active series": 711,
@@ -208,6 +328,7 @@
     },
     {
       " Stack": "stack050",
+      "Group": "Unallocated",
       "Label values": 90,
       "Label names": 27,
       "Active series": 80,
@@ -216,6 +337,7 @@
     },
     {
       " Stack": "stack113",
+      "Group": "Unallocated",
       "Label values": 62,
       "Label names": 20,
       "Active series": 10,
@@ -224,6 +346,7 @@
     },
     {
       " Stack": "stack097",
+      "Group": "Unallocated",
       "Label values": 20,
       "Label names": 12,
       "Active series": 5,
@@ -232,6 +355,7 @@
     },
     {
       " Stack": "stack145",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,
@@ -240,6 +364,7 @@
     },
     {
       " Stack": "stack125",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,
@@ -248,6 +373,7 @@
     },
     {
       " Stack": "stack001",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,
@@ -256,6 +382,7 @@
     },
     {
       " Stack": "stack001c",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,
@@ -264,6 +391,7 @@
     },
     {
       " Stack": "stack001a",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,
@@ -272,6 +400,7 @@
     },
     {
       " Stack": "stack110",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,
@@ -280,6 +409,7 @@
     },
     {
       " Stack": "stack070",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,
@@ -288,6 +418,7 @@
     },
     {
       " Stack": "stack071",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,
@@ -296,6 +427,7 @@
     },
     {
       " Stack": "stack112",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,
@@ -304,6 +436,7 @@
     },
     {
       " Stack": "stack051",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,
@@ -312,6 +445,7 @@
     },
     {
       " Stack": "stack146",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,
@@ -320,6 +454,7 @@
     },
     {
       " Stack": "stack147",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,
@@ -328,6 +463,7 @@
     },
     {
       " Stack": "stack054",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,
@@ -336,6 +472,7 @@
     },
     {
       " Stack": "stack148",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,
@@ -344,6 +481,7 @@
     },
     {
       " Stack": "stack126",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,
@@ -352,6 +490,7 @@
     },
     {
       " Stack": "stack002",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,
@@ -360,6 +499,7 @@
     },
     {
       " Stack": "stack201",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,
@@ -368,6 +508,7 @@
     },
     {
       " Stack": "stack149",
+      "Group": "Unallocated",
       "Label values": 5,
       "Label names": 4,
       "Active series": 2,

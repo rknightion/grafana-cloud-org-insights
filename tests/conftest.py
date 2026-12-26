@@ -14,6 +14,8 @@ from __future__ import annotations
 import os
 import pathlib
 
+import pytest
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 os.environ.setdefault("GCINSIGHT_VIEWS_DIR", str(ROOT / "testdata" / "views"))
@@ -29,3 +31,18 @@ os.environ["AWS_EC2_METADATA_DISABLED"] = "true"
 os.environ["AWS_CONFIG_FILE"] = os.devnull
 os.environ["AWS_SHARED_CREDENTIALS_FILE"] = os.devnull
 os.environ["AWS_ENDPOINT_URL"] = "http://127.0.0.1:9"
+
+
+@pytest.fixture(autouse=True)
+def no_stack_groups_object(monkeypatch):
+    """The synthetic deployment has no grouping policy unless a test supplies an S3 response."""
+    from collector import awsio
+
+    get_object = awsio.get_object
+
+    def read(bucket, key, **kwargs):
+        if key == "config/stack-groups.csv":
+            raise awsio.NotFound("GetObject", code="NoSuchKey", status=404)
+        return get_object(bucket, key, **kwargs)
+
+    monkeypatch.setattr(awsio, "get_object", read)

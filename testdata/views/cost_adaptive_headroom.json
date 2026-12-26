@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated_at": "2026-08-21T18:08:49.212549+00:00",
+    "generated_at": "2026-12-26T16:45:36.106517+00:00",
     "tier": "t3",
     "stacks_total": 44,
     "stacks_scannable": 40,
@@ -43,6 +43,10 @@
         "source": "local",
         "age_seconds": 0.0
       },
+      "adaptive_traces": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
       "public_dashboards": {
         "source": "local",
         "age_seconds": 0.0
@@ -50,7 +54,104 @@
       "alert_routing": {
         "source": "local",
         "age_seconds": 0.0
+      },
+      "dashboard_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "signal_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "capability_adoption": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "ai_billing": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "loki_config": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "slo_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "synthetic_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "irm_integrations": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "irm_alert_groups": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "faro_apps": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "ml_jobs": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "cloud_accounts": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "pdc_networks": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "reports_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "playlists_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "library_panels_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "label_risk": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "label_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "loki_volume": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "rule_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
       }
+    },
+    "evidence": {
+      "version": 1,
+      "inventory_ref": null,
+      "composition_at": "2026-12-26T16:45:36.106517+00:00",
+      "dependencies": {
+        "inventory": {
+          "observation": null,
+          "completeness": "unknown"
+        }
+      },
+      "view_scope": {
+        "inventory": null,
+        "row_selection": "unknown"
+      },
+      "completeness": "unknown",
+      "storage": null
     },
     "rules_coverage": {
       "measured": 40,
@@ -61,6 +162,7 @@
   "rows": [
     {
       " Stack": "stack072",
+      "Group": "Unallocated",
       "Active series": 306601,
       "Recs pending": 758,
       "Rules applied": 0,
@@ -68,6 +170,7 @@
     },
     {
       " Stack": "stack036",
+      "Group": "Unallocated",
       "Active series": 235765,
       "Recs pending": 610,
       "Rules applied": 0,
@@ -75,6 +178,7 @@
     },
     {
       " Stack": "stack158",
+      "Group": "Unallocated",
       "Active series": 128779,
       "Recs pending": 708,
       "Rules applied": 0,
@@ -82,6 +186,7 @@
     },
     {
       " Stack": "stack038",
+      "Group": "Unallocated",
       "Active series": 95970,
       "Recs pending": 66,
       "Rules applied": 0,
@@ -89,6 +194,7 @@
     },
     {
       " Stack": "stack035",
+      "Group": "Unallocated",
       "Active series": 95158,
       "Recs pending": 145,
       "Rules applied": 0,
@@ -96,6 +202,7 @@
     },
     {
       " Stack": "stack001b",
+      "Group": "Unallocated",
       "Active series": 66141,
       "Recs pending": 2144,
       "Rules applied": 0,
@@ -103,6 +210,7 @@
     },
     {
       " Stack": "stack049",
+      "Group": "Unallocated",
       "Active series": 56868,
       "Recs pending": 99,
       "Rules applied": 0,
@@ -110,6 +218,7 @@
     },
     {
       " Stack": "stack020",
+      "Group": "Unallocated",
       "Active series": 39860,
       "Recs pending": 47,
       "Rules applied": 0,
@@ -117,6 +226,7 @@
     },
     {
       " Stack": "stack052",
+      "Group": "Unallocated",
       "Active series": 38321,
       "Recs pending": 301,
       "Rules applied": 0,
@@ -124,6 +234,7 @@
     },
     {
       " Stack": "stack053",
+      "Group": "Unallocated",
       "Active series": 21141,
       "Recs pending": 105,
       "Rules applied": 0,
@@ -131,6 +242,7 @@
     },
     {
       " Stack": "stack170",
+      "Group": "Unallocated",
       "Active series": 8840,
       "Recs pending": 174,
       "Rules applied": 0,
@@ -138,6 +250,7 @@
     },
     {
       " Stack": "stack019",
+      "Group": "Unallocated",
       "Active series": 5568,
       "Recs pending": 50,
       "Rules applied": 0,
@@ -145,6 +258,7 @@
     },
     {
       " Stack": "stack177",
+      "Group": "Unallocated",
       "Active series": 5390,
       "Recs pending": 58,
       "Rules applied": 0,
@@ -152,6 +266,7 @@
     },
     {
       " Stack": "stack055",
+      "Group": "Unallocated",
       "Active series": 711,
       "Recs pending": 25,
       "Rules applied": 0,
@@ -159,6 +274,7 @@
     },
     {
       " Stack": "stack193",
+      "Group": "Unallocated",
       "Active series": 392,
       "Recs pending": 12,
       "Rules applied": 0,
@@ -166,6 +282,7 @@
     },
     {
       " Stack": "stack111",
+      "Group": "Unallocated",
       "Active series": 162,
       "Recs pending": 2,
       "Rules applied": 0,
@@ -173,6 +290,7 @@
     },
     {
       " Stack": "stack050",
+      "Group": "Unallocated",
       "Active series": 80,
       "Recs pending": 3,
       "Rules applied": 0,
@@ -180,6 +298,7 @@
     },
     {
       " Stack": "stack113",
+      "Group": "Unallocated",
       "Active series": 10,
       "Recs pending": 1,
       "Rules applied": 0,
