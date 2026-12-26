@@ -272,8 +272,11 @@ The dashboard builder needs the published views, because Infinity's backend pars
 column spec and an empty one returns HTTP 500 for the whole panel. It reads them from S3, or from a
 local directory:
 
-The shipped dashboards do not require third-party panel plugins. If you adopt panels that use them,
-these are the minimum versions verified as Grafana 13.3 compatible from their installed manifests:
+The Cost dashboard needs the third-party panel plugin `marcusolsson-treemap-panel` 2.1.1 to render
+its cardinality treemap. Without the plugin, the native **Cardinality outliers** table beside it
+still works.
+
+These are the minimum versions verified as Grafana 13.3 compatible from installed manifests:
 
 | Plugin ID | Minimum verified version |
 |---|---:|
@@ -282,7 +285,7 @@ these are the minimum versions verified as Grafana 13.3 compatible from their in
 | `volkovlabs-variable-panel` | 5.2.0 |
 | `marcusolsson-treemap-panel` | 2.1.1 |
 
-They remain optional unless an adopted panel requires one of them.
+The other plugins are optional unless an adopted panel requires one of them.
 
 ```bash
 ./bin/make_local_views.py --out /tmp/gcinsight-views # compose the committed fixture outside tracked files

@@ -271,11 +271,13 @@ Enable it in three stages, in this order:
 
 The subscription switch cannot stand alone. Failed deliveries have their own encrypted, lifecycle-bound bucket.
 
-## Optional panel plugins
+## Dashboard panel plugins
 
-The Cost dashboard's cardinality treemap uses `marcusolsson-treemap-panel`; its adjacent native table
-provides the ranked values if the plugin is unavailable. These are the minimum versions verified as
-Grafana 13.3 compatible from installed manifests:
+The Cost dashboard needs the third-party panel plugin `marcusolsson-treemap-panel` 2.1.1 to render
+its cardinality treemap. Without the plugin, the native **Cardinality outliers** table beside it
+still works.
+
+These are the minimum versions verified as Grafana 13.3 compatible from installed manifests:
 
 | Plugin ID | Minimum verified version |
 |---|---:|
