@@ -20,13 +20,14 @@ from typing import Any, overload
 from collector import pii
 from collector.httpclient import (
     DeadlineExceeded,
-    NoRedirect,
     ReadOnlyClient,
     Response,
     _basic_auth,
+    bounded_probe_call,
+    label_https_opener,
+    label_probe_connections,
     run_label_probes,
 )
-from collector.netbound import bounded_call
 from collector.sources.loki_read import LOKI_READ_HEADERS
 
 PROFILE_PATHS = frozenset(
@@ -67,28 +68,28 @@ class Bounds:
 
 
 def bounded_transport(cap: int) -> Callable[[urllib.request.Request, float], Response]:
-    opener = urllib.request.build_opener(NoRedirect())
+    open_response = label_https_opener()
 
     def send(req: urllib.request.Request, timeout: float) -> Response:
         stop = time.monotonic() + timeout
+        remaining = lambda: stop - time.monotonic()
         try:
-            fh = opener.open(req, timeout=timeout)
+            with open_response(req, remaining) as fh:
+                body = bytearray()
+                while len(body) <= cap:
+                    if remaining() <= 0:
+                        raise TimeoutError("deadline")
+                    chunk = fh.read1(min(65536, cap + 1 - len(body)))
+                    if not chunk:
+                        break
+                    body.extend(chunk)
+                if len(body) > cap:
+                    raise ValueError("response_byte_cap")
+                return Response(fh.status, bytes(body), "", dict(fh.headers))
         except urllib.error.HTTPError as exc:
             # Never read an error body: it may echo raw values or credentials.
             exc.close()
             return Response(exc.code, b"", "", {})
-        with fh:
-            body = bytearray()
-            while len(body) <= cap:
-                if time.monotonic() >= stop:
-                    raise TimeoutError("deadline")
-                chunk = fh.read1(min(65536, cap + 1 - len(body)))
-                if not chunk:
-                    break
-                body.extend(chunk)
-            if len(body) > cap:
-                raise ValueError("response_byte_cap")
-            return Response(fh.status, bytes(body), "", dict(fh.headers))
 
     return send
 
@@ -129,7 +130,7 @@ def profile_read(
     req.add_header("Content-Type", "application/json")
     req.add_header("Accept", "application/json; allow-utf8-labelnames=true")
     req.add_header("Authorization", _basic_auth(str(stack["hpInstanceId"]), cap))
-    return bounded_call(lambda: transport(req, timeout), timeout)
+    return bounded_probe_call(lambda: transport(req, timeout), timeout)
 
 
 def _failure_reason(exc: Exception) -> str:
@@ -438,13 +439,16 @@ def probe_all(
     """Left-join lookup for the freshly discovered inventory supplied by the T2 runner."""
     if not 0 < max_seconds <= 900:
         raise ValueError("label deadline must be in (0, 900]")
+
+    def probe(bounded, stack, send):
+        with label_probe_connections():
+            return probe_stack(bounded, stack, cap, bounds=bounds, rpc_transport=send)
+
     return run_label_probes(
         client,
         stacks,
         concurrency=concurrency,
         max_seconds=max_seconds,
         transport=bounded_transport(bounds.response_bytes),
-        probe=lambda bounded, stack, send: probe_stack(
-            bounded, stack, cap, bounds=bounds, rpc_transport=send
-        ),
+        probe=probe,
     )

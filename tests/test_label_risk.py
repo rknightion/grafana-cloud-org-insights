@@ -12,6 +12,7 @@ import threading
 import time
 import unittest
 import urllib.parse
+import urllib.request
 from contextlib import ExitStack, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import ClassVar
@@ -35,7 +36,7 @@ for signal, (host, tenant, _prefix) in source.SIGNALS.items():
 
 
 @contextmanager
-def _label_https_backend(context, routes):
+def _label_https_backend(context, routes, *, faults=False):
     class Backend(ThreadingHTTPServer):
         daemon_threads = False
         connections = 0
@@ -62,10 +63,19 @@ def _label_https_backend(context, routes):
             self.rfile.read(int(self.headers.get("Content-Length", 0)))
             path = urllib.parse.urlsplit(self.path).path
             status, body = routes.get((self.command, path), (404, b""))
-            self.wfile.write(
-                f"HTTP/1.1 {status} Synthetic\r\nContent-Length: {len(body)}\r\n\r\n".encode()
-                + body
-            )
+            status_line = f"HTTP/1.1 {status} Synthetic\r\n".encode()
+            if faults and path == "/tempo/api/v2/search/tags":
+                self.wfile.write(
+                    status_line
+                    + f"Transfer-Encoding: chunked\r\n\r\n{len(body):x}\r\n".encode()
+                    + body
+                    + b"\r\n0\r\n\r\n"
+                )
+            else:
+                location = b"Location: /loki/api/v1/labels\r\n" if status == 302 else b""
+                self.wfile.write(
+                    status_line + location + f"Content-Length: {len(body)}\r\n\r\n".encode() + body
+                )
 
         do_GET = read_labels
         do_POST = read_labels
@@ -80,7 +90,7 @@ def _label_https_backend(context, routes):
             thread.join(timeout=3)
 
 
-def _run_https_label_probe(tmp_path, monkeypatch):
+def _run_https_label_probe(tmp_path, monkeypatch, *, faults=False):
     cert, key = tmp_path / "cert.pem", tmp_path / "key.pem"
     subprocess.run(
         [
@@ -126,8 +136,12 @@ def _run_https_label_probe(tmp_path, monkeypatch):
             ("POST", "/querier.v1.QuerierService/LabelValues"): (200, b'{"names":[]}'),
         },
     )
+    private_echo = b"synthetic-upstream-echo"
+    if faults:
+        routes[0]["GET", "/api/prom/api/v1/labels"] = (302, private_echo)
+        routes[1]["POST", "/querier.v1.QuerierService/LabelValues"] = (200, private_echo * 10)
     with ExitStack() as servers:
-        a, b = [servers.enter_context(_label_https_backend(tls, r)) for r in routes]
+        a, b = [servers.enter_context(_label_https_backend(tls, r, faults=faults)) for r in routes]
         stack = {
             "slug": "synthetic",
             "hmInstancePromUrl": f"https://localhost:{a.server_port}",
@@ -140,24 +154,35 @@ def _run_https_label_probe(tmp_path, monkeypatch):
             "hpInstanceId": 4,
         }
         client = ReadOnlyClient(deadline=60)
+        options = {"bounds": source.Bounds(response_bytes=128)} if faults else {}
         start = time.monotonic()
-        result = source.probe_all(client, [stack], "synthetic-cap")
+        result = source.probe_all(client, [stack], "synthetic-cap", **options)
         elapsed = time.monotonic() - start
-        assert {
-            name: row["keys_sampled"] for name, row in result["synthetic"]["signals"].items()
-        } == {
-            "metrics": 1,
+        signals = result["synthetic"]["signals"]
+        assert {name: row["keys_sampled"] for name, row in signals.items()} == {
+            "metrics": 0 if faults else 1,
             "logs": 1,
             "traces": 1,
-            "profiles": 1,
+            "profiles": 0 if faults else 1,
         }
-        assert client.attempts.requests == 8 and client.attempts.by_status == {200: 8}
+        if faults:
+            assert signals["metrics"]["reason"] == "http_error"
+            assert signals["profiles"]["value_failure_reasons"] == {"response_byte_cap": 1}
+            assert private_echo.decode() not in json.dumps(result)
+            assert client.attempts.requests == 7 and client.attempts.by_status == {200: 5, 302: 1}
+        else:
+            assert client.attempts.requests == 8 and client.attempts.by_status == {200: 8}
         return (a.connections, b.connections), elapsed
 
 
 def test_label_probe_reuses_https_connections_per_backend(tmp_path, monkeypatch):
     connections, _ = _run_https_label_probe(tmp_path, monkeypatch)
     assert connections == (1, 1), f"expected one TLS connection per backend, got {connections}"
+
+
+def test_label_probe_keeps_redirect_and_byte_cap_fences_on_https(tmp_path, monkeypatch):
+    connections, _ = _run_https_label_probe(tmp_path, monkeypatch, faults=True)
+    assert connections == (2, 1), "discard the redirect socket rather than reusing it"
 
 
 class LabelRiskContracts(unittest.TestCase):
@@ -341,7 +366,7 @@ class LabelRiskContracts(unittest.TestCase):
             mock.patch("urllib.request.build_opener", return_value=opener) as build,
             self.assertRaisesRegex(ValueError, "response_byte_cap"),
         ):
-            source.bounded_transport(4)(mock.Mock(), 2)
+            source.bounded_transport(4)(urllib.request.Request("https://example.test/labels"), 2)
         self.assertIsInstance(build.call_args.args[0], NoRedirect)
         self.assertIsNone(
             build.call_args.args[0].redirect_request(None, None, 302, "", {}, "https://evil.test")
