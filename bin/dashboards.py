@@ -8381,6 +8381,14 @@ def assemble(
         tabs = list(tabs) + [outcomes.tab()]
         desc += " Includes separate private collector-outcome evidence when explicitly enabled."
 
+    stack = build.stack_variable()
+    if not build.uses_stack_selection(elements):
+        # Keep the variable URL-synced so a hidden control does not interrupt navigation context.
+        stack["spec"]["hide"] = "hideVariable"
+        elements["_banner"]["spec"]["vizConfig"]["spec"]["options"]["content"] += (
+            "\n\n**No panel here uses the stack selection.** Links still carry it to other dashboards."
+        )
+
     time_from = "now-6h"
     if name == "ai":
         # Show the shape of monthly Assistant and token gauges, not just the latest hours.
@@ -8404,10 +8412,7 @@ def assemble(
         elements,
         tabs,
         tags=[DASHBOARD_TAG, f"pillar-{name}"],
-        variables=(
-            [build.stack_variable()]
-            + (cost_dashboard.variables(ai_seat_price) if name == "ai" else [])
-        ),
+        variables=[stack] + (cost_dashboard.variables(ai_seat_price) if name == "ai" else []),
         links=build.cross_links(
             uid, uid_prefix=DASHBOARD_UID_PREFIX, title_prefix=DASHBOARD_TITLE_PREFIX
         ),
