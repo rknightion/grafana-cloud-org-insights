@@ -1384,6 +1384,55 @@ class SharedFurnitureTest(unittest.TestCase):
         self.assertIsInstance(current["value"], str)
         self.assertIsInstance(current["text"], str)
 
+    def test_assembled_stack_selector_hides_only_where_unused(self):
+        from bin import dashboards
+
+        hidden = set()
+        for name in dashboards.BUILDERS:
+            _, artifact = dashboards.assemble(name, "infinity-uid")
+            spec = artifact["spec"]
+            with self.subTest(dashboard=name):
+                (stack,) = [
+                    var["spec"] for var in spec["variables"] if var["spec"]["name"] == "stack"
+                ]
+                self.assertFalse(stack["skipUrlSync"])
+                self.assertTrue(all(link["includeVars"] for link in spec["links"]))
+                if stack["hide"] == "hideVariable":
+                    hidden.add(name)
+                else:
+                    self.assertEqual(stack["hide"], "dontHide")
+        self.assertEqual(hidden, {"commercial", "value", "operations"})
+
+    def test_assembled_stack_selector_checks_transformations(self):
+        from bin import dashboards
+
+        for expression, expected in (
+            ("${stack:regex}", "dontHide"),
+            ("${stack_other:regex}", "hideVariable"),
+        ):
+
+            def commercial(ds, expression=expression):
+                uid, title, desc, elements, tabs = dashboards.d_commercial(ds)
+                data = elements["n_runrate"]["spec"]["data"]["spec"]
+                data["transformations"].append(
+                    {
+                        "kind": "organize",
+                        "spec": {
+                            "id": "organize",
+                            "options": {"renameByName": {"Value": expression}},
+                        },
+                    }
+                )
+                return uid, title, desc, elements, tabs
+
+            with (
+                self.subTest(expression=expression),
+                mock.patch.dict(dashboards.BUILDERS, commercial=commercial),
+            ):
+                _, artifact = dashboards.assemble("commercial", "infinity-uid")
+                stack = artifact["spec"]["variables"][0]["spec"]
+                self.assertEqual(stack["hide"], expected)
+
     # These two READ THE FIELDS THROUGH `["spec"]` UNTIL 2026-08-19, AND THAT IS WHY THE BUG SURVIVED.
     # They asserted against the same wrong assumption the code made, so a row of blank buttons pointing at
     # `about:blank` passed every test. A test written from the implementation cannot catch the
