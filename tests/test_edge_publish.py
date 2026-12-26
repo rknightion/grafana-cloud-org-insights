@@ -51,7 +51,17 @@ def test_edge_publish():
             git("commit", "-qm", "fixture")
             return git("rev-parse", "HEAD")
 
-        def detect(before, head):
+        def detect(
+            before,
+            head,
+            *,
+            latest=None,
+            workflow_sha=None,
+            ref="refs/heads/main",
+            checkout_sha=None,
+        ):
+            git("update-ref", "refs/remotes/origin/main", latest or head)
+            git("checkout", "--quiet", "--detach", checkout_sha or head)
             output.write_text("")
             done = subprocess.run(
                 ["bash", "--noprofile", "--norc", "-c", textwrap.dedent(script[1])],
@@ -60,6 +70,8 @@ def test_edge_publish():
                     **env,
                     "GITHUB_OUTPUT": str(output),
                     "GITHUB_REPOSITORY": "owner/repo",
+                    "GITHUB_REF": ref,
+                    "GITHUB_SHA": workflow_sha or head,
                     "CHECK_SUITE_ID": "42",
                     "HEAD_SHA": head,
                     "CHECK_SUITE": json.dumps(
@@ -90,3 +102,26 @@ def test_edge_publish():
 
         done, result = detect("missing", tip)
         assert done.returncode != 0 and result == "", (done, result)
+
+        git("checkout", "--quiet", "--detach", ignore)
+        later_docs = commit("README.md", "later docs-only push\n")
+        later_image = commit("scan.py", "newer image code\n")
+        done, result = detect(tip, ignore, latest=later_image)
+        assert done.returncode == 0 and result == "changed=false\n", (
+            "Stale CI would publish an older image",
+            done,
+            result,
+        )
+
+        done, result = detect(tip, ignore, latest=later_docs, workflow_sha=later_docs)
+        assert done.returncode == 0 and result == "changed=true\n", (done, result)
+        assert "::warning::" in done.stdout and ignore in done.stdout and later_docs in done.stdout
+
+        for mismatch in (
+            {"ref": "refs/heads/other"},
+            {"checkout_sha": tip},
+            {"latest": tip},
+            {"workflow_sha": tip},
+        ):
+            done, result = detect(tip, ignore, **mismatch)
+            assert done.returncode != 0 and result == "", (mismatch, done, result)
