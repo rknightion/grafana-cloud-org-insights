@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from collector.httpclient import ReadOnlyClient
 from collector.provision import synthetic_datasource_uid
+from collector.sources.fanout import map_stacks
 from collector.sources.stack_catalog import validated_base_url
 
 CHECK_TYPES = (
@@ -104,5 +104,4 @@ def probe_all(
         return slug, record
 
     live = [s for s in stacks if s.get("slug") and s.get("status") != "paused"]
-    with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
-        return dict(pool.map(probe, live))
+    return dict(map_stacks(probe, live, concurrency=concurrency))
