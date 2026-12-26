@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.18.0](https://github.com/rknightion/grafana-cloud-org-insights/compare/v0.17.2...v0.18.0) (2026-12-26)
+
+
+### Features
+
+* **cost:** group measured usage and savings by stack policy ([#676](https://github.com/rknightion/grafana-cloud-org-insights/issues/676)) ([8765e85](https://github.com/rknightion/grafana-cloud-org-insights/commit/8765e85ad7c0dcb6de593a1d4f4788dbca1035a6))
+
+
+### Bug Fixes
+
+* **deps:** update boto3 to v1.45.8 and drop the botocore constraint ([#674](https://github.com/rknightion/grafana-cloud-org-insights/issues/674)) ([2d30914](https://github.com/rknightion/grafana-cloud-org-insights/commit/2d309142e2febc61ffcad4cf8e67ff5ed0e87ac6))
+
+
+### Miscellaneous
+
+* **deps:** update cgr.dev/chainguard/python docker digest to 7a4e243 ([#671](https://github.com/rknightion/grafana-cloud-org-insights/issues/671)) ([9620778](https://github.com/rknightion/grafana-cloud-org-insights/commit/96207787e03a236b7b8e7ce6eafbdc107d364cf1))
+* **deps:** update rknightion/.github action to v1.64.3 ([#666](https://github.com/rknightion/grafana-cloud-org-insights/issues/666)) ([d5ca303](https://github.com/rknightion/grafana-cloud-org-insights/commit/d5ca303a47a44d08ed59797a4089f387a0f560e1))
+* **deps:** update rknightion/.github action to v1.64.4 ([#667](https://github.com/rknightion/grafana-cloud-org-insights/issues/667)) ([8cbff91](https://github.com/rknightion/grafana-cloud-org-insights/commit/8cbff919dba810de0ec45f0a9a5d060e2b9e61ca))
+* **deps:** update rknightion/.github action to v1.65.0 ([#668](https://github.com/rknightion/grafana-cloud-org-insights/issues/668)) ([026e970](https://github.com/rknightion/grafana-cloud-org-insights/commit/026e97040d02f45bd33613ef4022b1086ca67c45))
+* **deps:** update rknightion/.github action to v1.65.1 ([#670](https://github.com/rknightion/grafana-cloud-org-insights/issues/670)) ([ab119db](https://github.com/rknightion/grafana-cloud-org-insights/commit/ab119dba631b710b04932a24ccb86f04af2d8eed))
+
 ## [0.17.2](https://github.com/rknightion/grafana-cloud-org-insights/compare/v0.17.1...v0.17.2) (2026-12-23)
 
 
