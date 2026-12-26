@@ -28,10 +28,6 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-# Longest operator first: `!=` and `!~` both contain a character the shorter forms use, so trying `=`
-# before `!=` parses `a!="b"` as label `a!`.
-_OPERATORS = ("!=", "=~", "!~", "=")
-
 # **Fleet Management accepts UNQUOTED values, and refusing them cost 17 real matchers.** Measured across
 # the estate's 1,180 matchers: 17 on 4 stacks were shapes like `workloadType=daemonset` and
 # `service-discovery=true`, all inside pipelines GRAFANA generated for k8s-monitoring onboarding. So the

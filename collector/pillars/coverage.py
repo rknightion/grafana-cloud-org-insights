@@ -257,32 +257,8 @@ def _names(record: Mapping[str, Any], field: str) -> set[str]:
     return {name for value in raw if (name := _normalise(value))}
 
 
-def _dashboard_services(record: Mapping[str, Any]) -> set[str]:
-    if not record.get("available"):
-        return set()
-    services: set[str] = set()
-    for dashboard in record.get("dashboards") or []:
-        if not isinstance(dashboard, Mapping):
-            continue
-        for tag in dashboard.get("service_tags") or []:
-            if not isinstance(tag, str) or not tag.casefold().startswith("service:"):
-                continue
-            if service := _normalise(tag.split(":", 1)[1]):
-                services.add(service)
-    return services
-
-
 def _tokens(value: Any) -> tuple[str, ...]:
     return tuple(token for token in re.split(r"[^a-z0-9]+", _normalise(value)) if token)
-
-
-def _contiguous_tokens(needle: tuple[str, ...], haystack: tuple[str, ...]) -> bool:
-    if not needle or len(needle) > len(haystack):
-        return False
-    return any(
-        haystack[index : index + len(needle)] == needle
-        for index in range(len(haystack) - len(needle) + 1)
-    )
 
 
 def _name_token_index(

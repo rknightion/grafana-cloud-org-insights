@@ -145,7 +145,6 @@ def selector(*, instance_id: str) -> str:
     return _SEL.format(instance_id=instance_id)
 
 
-_BASE = "%(sel)s"
 _VIEW = '%(sel)s | eventName="dashboard-view"'
 _REQ = '%(sel)s | eventName="data-request"'
 
