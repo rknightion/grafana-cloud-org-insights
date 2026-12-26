@@ -193,7 +193,7 @@ community discussion, not exact producer contracts. The public
 describes the *different* name `grafanacloud_traces_instance_usage` as "Billable trace usage over the last month
 for stacks in the organization"; that cannot qualify its attributed sibling. Search is bounded,
 not proof that documentation cannot exist. Query/output logs and retrieved public passages are
-retained at /Users/rob/repos/grafana-cloud-org-insights/codex/loop24-evidence/showback-docs/lane.md.
+retained at codex/loop24-evidence/showback-docs/lane.md.
 No money conversion, complete-total claim or showback implementation follows from this research.
 
 ## Per-stack reader and usage insights
@@ -857,7 +857,7 @@ sufficient. It validates the frozen minimized input schema itself, and refuses a
 memory, missing artifacts, incomparable scores and less than 48 hours of consecutive
 natural daily observations. This is schema/outcome evidence, not proof of raw-value absence
 in every downstream sink or a universal memory bound. Exact artifact contract and
-caller-chosen score-change tolerance: /Users/rob/repos/grafana-cloud-org-insights/RUNBOOK.md.
+caller-chosen score-change tolerance: [RUNBOOK.md](../RUNBOOK.md).
 
 ### D-LBL12: label inventory must not stop unrelated T2 publication
 
@@ -922,8 +922,8 @@ request limits constrain returned items, not necessarily backend work. Older doc
 500 maximum and later removal of that maximum are version-dependent, not a reason
 to enlarge this witnessed bound. No retention-wide or time-window completeness follows.
 Reference: https://grafana.com/docs/mimir/latest/references/http-api/.
-Evidence: /Users/rob/repos/grafana-cloud-org-insights/codex/loop14-evidence/C1/root-status-scope.json
-and /Users/rob/repos/grafana-cloud-org-insights/codex/loop14-evidence/C1-docs.json.
+Evidence: codex/loop14-evidence/C1/root-status-scope.json
+and codex/loop14-evidence/C1-docs.json.
 
 ### Loki: one-hour service-name selection only
 
@@ -938,8 +938,8 @@ zero rows. Index stats are approximate and exclude ingesters. None of this estab
 whole-stack or whole-estate ingest, exhaustive stream coverage or log-line permission
 for the collector. Empty results measure only the selected window/matcher.
 Reference: https://grafana.com/docs/loki/latest/reference/loki-http-api/.
-Evidence: /Users/rob/repos/grafana-cloud-org-insights/codex/loop14-evidence/C2/root-status-scope.json
-and /Users/rob/repos/grafana-cloud-org-insights/codex/loop14-evidence/C2-docs.log.
+Evidence: codex/loop14-evidence/C2/root-status-scope.json
+and codex/loop14-evidence/C2-docs.log.
 
 ### Loki labels and label values omit `data` on an empty tenant
 
@@ -968,9 +968,9 @@ inferred defaults. The original witness's local PyYAML analysis was not product
 OTLP-subtree support or permission to add YAML features. D-LOKI23 below grants the
 bounded three-field extension separately.
 Reference: https://grafana.com/docs/grafana-cloud/send-data/logs/config-self-serve-api/.
-Evidence: /Users/rob/repos/grafana-cloud-org-insights/codex/loop14-evidence/C3/root-status-scope.json,
-/Users/rob/repos/grafana-cloud-org-insights/codex/loop14-evidence/C3/tenant-reader-status.json
-and /Users/rob/repos/grafana-cloud-org-insights/codex/loop14-evidence/C3-docs.log.
+Evidence: codex/loop14-evidence/C3/root-status-scope.json,
+codex/loop14-evidence/C3/tenant-reader-status.json
+and codex/loop14-evidence/C3-docs.log.
 
 ### D-LOKI23: bounded OTLP promotions, unknown Drilldown prerequisites
 
@@ -980,8 +980,8 @@ YAML contains `otlp_config.resource_attributes.attributes_config`, with an
 `action: index_label` mapping and an indentless list of 21 attribute names,
 including `k8s.pod.name` and `service.instance.id`; `discover_service_name` is an
 indentless 13-name list and `discover_log_levels` is boolean true. Evidence:
-/Users/rob/repos/grafana-cloud-org-insights/codex/loop23-evidence/telemetry/loki-approved-fields.yaml
-and /Users/rob/repos/grafana-cloud-org-insights/codex/loop23-evidence/telemetry/loki-witness.json.
+codex/loop23-evidence/telemetry/loki-approved-fields.yaml
+and codex/loop23-evidence/telemetry/loki-witness.json.
 The names are configuration keys, not observed log values or traffic evidence.
 
 The stdlib parser now accepts only bounded block mappings/sequences, empty `{}`
@@ -1015,8 +1015,8 @@ can withhold scores through the existing floor. Other parked policies stay parke
 Sources: https://grafana.com/docs/loki/latest/send-data/otel/ and
 https://grafana.com/docs/grafana/latest/explore/simplified-exploration/logs/troubleshooting/.
 Retained source passages:
-/Users/rob/repos/grafana-cloud-org-insights/codex/loop23-evidence/telemetry/otlp-docs.md
-and /Users/rob/repos/grafana-cloud-org-insights/codex/loop23-evidence/telemetry/drilldown-docs.md.
+codex/loop23-evidence/telemetry/otlp-docs.md
+and codex/loop23-evidence/telemetry/drilldown-docs.md.
 The rulebook's L7/L9 meaning is unchanged; qualitative published guidance retains
 its existing policy threshold provenance. No ratios, overrides, measured totals,
 customer enablement or live collector/deployment proof follow from this extension.
@@ -1053,10 +1053,10 @@ and exclude override-dependent rules from applicable weight. Earlier probe JSON 
 failed on the 404 body; that failure is not an empty successful override schema.
 References: https://grafana.com/docs/tempo/latest/api_docs/ and
 https://grafana.com/docs/tempo/latest/operations/manage-advanced-systems/user-configurable-overrides/.
-Evidence: /Users/rob/repos/grafana-cloud-org-insights/codex/loop14-evidence/C4/root-status-scope.json,
-/Users/rob/repos/grafana-cloud-org-insights/codex/loop14-evidence/C4/effective-overrides-status.json,
-/Users/rob/repos/grafana-cloud-org-insights/codex/loop14-evidence/C4/probe.log
-and /Users/rob/repos/grafana-cloud-org-insights/codex/loop14-evidence/C4-docs.log.
+Evidence: codex/loop14-evidence/C4/root-status-scope.json,
+codex/loop14-evidence/C4/effective-overrides-status.json,
+codex/loop14-evidence/C4/probe.log
+and codex/loop14-evidence/C4-docs.log.
 
 ## D-VOL20 / D-RULE20 wiring traps
 

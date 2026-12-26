@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import pathlib
 import re
+import subprocess
 
 from collector.httpclient import Response
 from collector.sources import ai_billing, capability_adoption
@@ -67,6 +68,7 @@ LOKI_READ_MODULES = (
 
 REGION_LITERAL_RE = re.compile(r"\bprod-(?:us|eu|ap|au|ca|gb|sa)-[a-z0-9-]+-\d+\b")
 SELECTOR_RE = re.compile(r"grafanacloud_[a-z0-9_]+\{([^}]*)\}")
+HOME_DIR_PATH_RE = re.compile(r"/(?:Users|home)/[A-Za-z0-9._-]+")
 
 
 def _py_files(*dirs: pathlib.Path) -> list[pathlib.Path]:
@@ -299,3 +301,26 @@ def test_ml_jobs_drops_grafana_api_key_before_guard_resource():
         and n.func.id == "guard_resource"
     ]
     assert pop_lines and guard_lines and max(pop_lines) < min(guard_lines)
+
+
+def test_no_absolute_home_directory_paths_in_tracked_files():
+    if not (ROOT / ".git").exists():
+        return
+    tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT)
+    offenders: list[str] = []
+    for raw_rel in tracked.split(b"\0"):
+        if not raw_rel:
+            continue
+        rel = raw_rel.decode("utf-8", "replace")
+        path = ROOT / rel
+        if not path.is_file():
+            continue
+        data = path.read_bytes()
+        if b"\0" in data:
+            continue
+        for lineno, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
+            for match in HOME_DIR_PATH_RE.finditer(line):
+                if rel == "Dockerfile" and match.group(0) == "/" + "home/collector":
+                    continue
+                offenders.append(f"{rel}:{lineno}:{match.group(0)}")
+    assert offenders == []

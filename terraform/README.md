@@ -40,7 +40,7 @@ ECS renders all four fields into the non-secret scan projection. Old consumer di
 remain admissible only for exact canonical new defaults; any changed policy requires
 regenerated digests and explicit matching consumer module wiring. No secret, estate list,
 source scope, IAM grant or deployment enablement is introduced here. See
-/Users/rob/repos/grafana-cloud-org-insights/RUNBOOK.md for config names, privacy boundaries
+[RUNBOOK.md](../RUNBOOK.md) for config names, privacy boundaries
 and the strictly local read-only stability verification recipe. Missing/unreadable inputs
 stay absent; enablement is not a route grant or customer-rollout proof.
 
