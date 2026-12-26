@@ -42,7 +42,16 @@ jobs:
           ref: ${{ inputs.checkout-ref || inputs.release-tag || github.ref }}
           persist-credentials: false
       - id: revision
-        run: echo "value=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        env:
+          CHECKOUT_SHA: ${{ inputs.checkout-ref }}
+        run: |
+          set -euo pipefail
+          revision="$(git rev-parse --verify 'HEAD^{commit}')"
+          if [[ -n "$CHECKOUT_SHA" && "$CHECKOUT_SHA" != "$revision" ]]; then
+            echo '::error::The publish checkout does not match the tested SHA'
+            exit 1
+          fi
+          echo "value=$revision" >> "$GITHUB_OUTPUT"
 
   image:
     name: build and publish
@@ -56,7 +65,9 @@ jobs:
     uses: rknightion/.github/.github/workflows/container-publish.yml@257cc4ef4873e83d71b3f6b764a94ced14d95bc9 # v1.65.1
     with:
       release-tag: ${{ inputs.release-tag || '' }}
-      checkout-ref: ${{ inputs.checkout-ref || '' }}
+      checkout-ref: ${{ inputs.checkout-ref && needs.source.outputs.revision || '' }}
+      # Automatic RCs publish their version tags without moving main. Manual republish is unchanged.
+      publish-branch-tags-on-prerelease: ${{ github.event_name != 'workflow_run' }}
       trivy-ignore-file: .trivyignore.yaml
       # Gate only on findings that have a fix available for the scanned distribution.
       trivy-ignore-unfixed: true
