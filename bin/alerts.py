@@ -1,5 +1,5 @@
 #!/usr/bin/env -S uv run --locked python
-"""Build and publish the platform's own health alerts (PLAN 7.3).
+"""Build and publish health and estate finding alerts (PLAN 7.3).
 
     uv run --locked python bin/alerts.py --list            # what would be built
     uv run --locked python bin/alerts.py --out /tmp/alerts # write JSON, publish nothing
@@ -21,10 +21,10 @@ THE QUERY SHAPE IS NOT INCIDENTAL - `max_over_time` IS LOAD-BEARING
 Module-default scan cadences are T1 hourly, T2 daily, T3 six-hourly and T4 daily; deployments may
 override them. Mimir's lookback-delta is 5 minutes. A
 plain instant query on one of these series therefore returns an EMPTY result at almost any evaluation
-time, which the same trap already cost this project once on the dashboards. Every rule below wraps the
-selector in `max_over_time(...[window])`, so the series has a value at every evaluation regardless of
-how sparsely it is written. **Each window must be longer than that rule's own threshold**, or the series
-disappears exactly when it goes stale and the rule silently degrades to NoData instead of firing on age.
+time, which the same trap already cost this project once on the dashboards. Each rule uses a range
+function to bridge the gaps between samples. **Each staleness window must be longer than its own
+threshold**, or the series disappears exactly when it goes stale. The rule then silently degrades to
+NoData instead of firing on age.
 
 ROUTING IS NEVER LEFT TO THE DEFAULT POLICY
 ------------------------------------------
@@ -89,6 +89,7 @@ RULE_UIDS: dict[str, str] = identity.json_mapping(
         "credential_gap": "gcinsight-credential-gap",
         "fleet_fast_scrape": "gcinsight-fleet-fast-scrape",
     },
+    optional_defaults={"active_series_surge": "gcinsight-active-series-surge"},
 )
 
 # How often the group is evaluated. One minute would be waste: the fastest tier writes hourly, so
@@ -409,7 +410,7 @@ def credential_gap_rule(*, paused: bool = True, receiver: str | None = None) -> 
 def fleet_fast_scrape_rule(*, paused: bool = True, receiver: str | None = None) -> dict:
     """A stack runs an enabled Fleet Management pipeline that scrapes faster than the default (GCI-0046).
 
-    **An estate finding, not platform health**, unlike every other rule here. It exists because a
+    **An estate finding, not platform health.** It exists because a
     high-DPM stack bills across the whole organisation and a faster-than-default scrape interval is one
     of the few DPM drivers visible centrally. Local Alloy and collector configs outside Fleet Management
     are invisible to it, so silence is not proof that no stack over-scrapes.
@@ -462,16 +463,50 @@ def fleet_fast_scrape_rule(*, paused: bool = True, receiver: str | None = None) 
     }
 
 
-def build_all(*, paused: bool = True, receiver: str | None = None) -> list[dict]:
+def active_series_surge_rule(*, paused: bool = True, receiver: str | None = None) -> dict:
+    """Compare each stack's latest observation to the earlier peak, not an estate total."""
+    metric = "gcinsight_stack_active_series"
+    return {
+        "uid": RULE_UIDS["active_series_surge"],
+        "title": alert_title("a stack's active series have surged"),
+        "ruleGroup": RULE_GROUP,
+        "folderUID": FOLDER_UID,
+        "condition": "threshold",
+        "for": "15m",
+        "noDataState": "OK",
+        "execErrState": "OK",
+        "isPaused": paused,
+        "notification_settings": {"receiver": receiver} if receiver else None,
+        "labels": {"service": SERVICE_LABEL, "severity": "warning"},
+        "annotations": {
+            "summary": "A stack's latest active-series count is more than 50% above its earlier peak.",
+            "description": (
+                "Select the stack from this alert's labels in the Cost dashboard and check for "
+                "expected changes to metrics ingestion or cardinality. This is a usage signal, "
+                "not the amount billed."
+            ),
+            **_recovery_links("active-series-surge", "cost", "t_series"),
+        },
+        "data": [
+            # Compare non-overlapping windows so a new high is not already part of its own baseline.
+            # Use the previous peak to avoid diluting it with gaps or inventory's zeros; the floor
+            # both prevents division by zero and ignores small relative jumps on small stacks.
+            _expr_node(
+                f"last_over_time({metric}[3h]) / (max_over_time({metric}[24h] offset 3h) >= 10000)"
+            ),
+            _threshold_node("query", gt=1.5),
+        ],
+    }
+
+
+def build_all(
+    *, paused: bool = True, receiver: str | None = None, include_active_series_surge: bool = False
+) -> list[dict]:
     """Paused by DEFAULT, and that default is a safety property rather than timidity.
 
-    Until the schedules are enabled, every one of these rules is legitimately in breach: no tier has run
-    recently, so each staleness rule either measures a large age or sees no series at all. Publishing
-    them live would put four firing alerts straight into the organisation's notification policy - 662 other rules
-    already route through it and this tool does not own where they go.
-
-    So the rules land paused, and `--activate` is the deliberate go-live step, taken once the schedules
-    are on and one run of each tier has landed.
+    Until the schedules are enabled, the staleness rules are legitimately in breach: no tier has run
+    recently, so they either measure a large age or see no series at all. The rules land paused, and
+    `--activate` is the deliberate go-live step.
     """
     rules = (
         [staleness_rule(t, paused=paused, receiver=receiver) for t in TIERS]
@@ -480,6 +515,8 @@ def build_all(*, paused: bool = True, receiver: str | None = None) -> list[dict]
         + [credential_gap_rule(paused=paused, receiver=receiver)]
         + [fleet_fast_scrape_rule(paused=paused, receiver=receiver)]
     )
+    if include_active_series_surge:
+        rules.append(active_series_surge_rule(paused=paused, receiver=receiver))
     return identity.map_tree(rules)
 
 
@@ -610,7 +647,7 @@ RENAMED_TITLES: dict[str, str] = {
 
 
 # Rules created after the title rename. They never had an old title, so there is nothing to migrate.
-BORN_AFTER_RENAME: frozenset[str] = frozenset({"fleet_fast_scrape"})
+BORN_AFTER_RENAME: frozenset[str] = frozenset({"fleet_fast_scrape", "active_series_surge"})
 
 
 def migrate_titles(token: str, *, dry_run: bool = False) -> int:
@@ -657,8 +694,9 @@ def publish(
     paused: bool = True,
     receiver: str | None = None,
     preserve_live_state: bool = False,
+    only_active_series_surge: bool = False,
 ) -> int:
-    """Create or update every rule. `preserve_live_state` keeps an EXISTING rule's pause and routing.
+    """Publish selected rules. `preserve_live_state` keeps an EXISTING rule's pause and routing.
 
     That flag exists because of a real regression, caused on 2026-08-20 by this tool. A plain
     `--publish` - the thing you run after adding a rule - rebuilds every rule with `paused=True` and
@@ -671,8 +709,18 @@ def publish(
     unpaused rule inherits the stack's notification policy). For an EXISTING rule, changing
     its live state is not this command's job - `--activate` and `--deactivate` are, and they say so.
     """
+    if only_active_series_surge and not paused and not (receiver or "").strip():
+        raise SystemExit("REFUSED: activating the active-series surge rule requires a receiver")
+    if len(set(RULE_UIDS.values())) != len(RULE_UIDS):
+        raise SystemExit("REFUSED: alert-rule uid configuration contains duplicates")
     all_by_uid, have, have_by_title = _rule_indexes(token)
-    rules = build_all(paused=paused, receiver=receiver)
+    surge_uid = RULE_UIDS["active_series_surge"]
+    rules = build_all(
+        paused=paused,
+        receiver=receiver,
+        # A previously opted-in rule is known to preflight even when no update was requested.
+        include_active_series_surge=only_active_series_surge or surge_uid in have,
+    )
 
     # `--migrate-titles` preserves the original live uid by design. A later normal publish must adopt
     # exactly those explicit migrations or it will reject the healthy migrated rule as an orphan. This
@@ -725,10 +773,18 @@ def publish(
             "REFUSED: rule title exists at the wrong uid; explicit adoption required: " + details
         )
 
+    if only_active_series_surge and not paused and surge_uid not in have:
+        raise SystemExit(
+            "REFUSED: publish the active-series surge rule paused before activating it"
+        )
+
     failures = 0
     kept: list[str] = []
     for rule in rules:
         uid = rule["uid"]
+        # Preflight covers the group, but normal rules and the opt-in rule change independently.
+        if only_active_series_surge != (uid == surge_uid):
+            continue
         title = rule["title"]
         if uid in have:
             live = have[uid]
@@ -747,6 +803,8 @@ def publish(
             )
             verb = "updated"
         else:
+            if uid == surge_uid:
+                rule = {**rule, "isPaused": True, "notification_settings": None}
             code, body = _api("POST", "/api/v1/provisioning/alert-rules", token, rule)
             verb = "created"
         if code in (200, 201, 202):
@@ -795,10 +853,15 @@ def main(argv: list[str] | None = None) -> int:
         "--publish", action="store_true", help="create or update the rules on the stack (PAUSED)"
     )
     ap.add_argument(
+        "--active-series-surge",
+        action="store_true",
+        help="select only the opt-in active-series surge rule; publish it paused before activation",
+    )
+    ap.add_argument(
         "--activate",
         action="store_true",
-        help="publish the rules UNPAUSED. Requires --receiver. Only after the schedules are enabled and "
-        "one run of each tier has landed - before that every rule is legitimately in breach.",
+        help="publish the selected rules UNPAUSED. Requires --receiver. Activate health rules only "
+        "after the schedules are enabled and one run of each tier has landed.",
     )
     ap.add_argument(
         "--migrate-titles",
@@ -832,6 +895,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
+    if args.active_series_surge and args.migrate_titles:
+        print(
+            "error: --active-series-surge cannot be combined with --migrate-titles", file=sys.stderr
+        )
+        return 2
     if args.activate and args.deactivate:
         print("error: --activate and --deactivate cannot be combined", file=sys.stderr)
         return 2
@@ -880,7 +948,13 @@ def main(argv: list[str] | None = None) -> int:
             if not value:
                 print(f"error: {var} is not set ({purpose})", file=sys.stderr)
                 return 2
-    rules = build_all(paused=paused, receiver=args.receiver)
+    rules = build_all(
+        paused=paused,
+        receiver=args.receiver,
+        include_active_series_surge=args.active_series_surge,
+    )
+    if args.active_series_surge:
+        rules = [r for r in rules if r["uid"] == RULE_UIDS["active_series_surge"]]
 
     if args.migrate_titles:
         token = os.environ.get("GCINSIGHT_GRAFANA_TOKEN", "").strip()
@@ -911,8 +985,9 @@ def main(argv: list[str] | None = None) -> int:
             cond = r["data"][1]["model"]["conditions"][0]["evaluator"]
             print(f"  condition {cond['type']} {cond['params'][0]}")
         print(f"\n{len(rules)} rules, folder {FOLDER_UID}, group {RULE_GROUP}")
+        warning = "  <-- these will fire immediately if stale"
         print(
-            f"paused: {paused}" + ("" if paused else "  <-- these will fire immediately if stale")
+            f"paused: {paused}" + (warning if not paused and not args.active_series_surge else "")
         )
         return 0
 
@@ -951,8 +1026,17 @@ def main(argv: list[str] | None = None) -> int:
         paused=paused,
         receiver=args.receiver,
         preserve_live_state=paused and not args.deactivate,
+        only_active_series_surge=args.active_series_surge,
     )
-    if paused:
+    if not rc and args.deactivate:
+        print("\nSelected rules are PAUSED and UNROUTED.", file=sys.stderr)
+    elif not rc and paused and args.active_series_surge:
+        print(
+            "\nA new surge rule is PAUSED and UNROUTED; an existing surge rule keeps its live state. "
+            "After verifying it, unpause with `--active-series-surge --activate --receiver <contact point>`.",
+            file=sys.stderr,
+        )
+    elif not rc and paused:
         print(
             "\nNEW rules published PAUSED and UNROUTED; existing rules kept whatever pause and routing "
             "they already had. Unpause with `--activate --receiver <contact point>` once the schedules "

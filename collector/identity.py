@@ -303,10 +303,13 @@ def verify_runtime_projection(kind: str, *, environ: Mapping[str, str] | None = 
     return actual
 
 
-def json_mapping(name: str, default: Mapping[str, str]) -> dict[str, str]:
+def json_mapping(
+    name: str, default: Mapping[str, str], *, optional_defaults: Mapping[str, str] | None = None
+) -> dict[str, str]:
+    optional = optional_defaults or {}
     raw = os.environ.get(name, "").strip()
     if not raw:
-        return dict(default)
+        return {**default, **optional}
     try:
         body = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -315,12 +318,12 @@ def json_mapping(name: str, default: Mapping[str, str]) -> dict[str, str]:
         isinstance(k, str) and isinstance(v, str) for k, v in body.items()
     ):
         raise InvalidIdentity(f"{name} must be a JSON object of string values")
-    if set(body) != set(default):
+    missing, extra = default.keys() - body.keys(), body.keys() - default.keys() - optional.keys()
+    if missing or extra:
         raise InvalidIdentity(
-            f"{name} keys differ: missing={sorted(set(default) - set(body))}, "
-            f"extra={sorted(set(body) - set(default))}"
+            f"{name} keys differ: missing={sorted(missing)}, extra={sorted(extra)}"
         )
-    return dict(body)
+    return {**optional, **body}
 
 
 def externalize_metrics(
