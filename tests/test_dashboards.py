@@ -2740,6 +2740,43 @@ class CrossLinkShapeTest(unittest.TestCase):
             self.assertTrue(link.get("url"), f"no url in {link}  -  renders as about:blank")
             self.assertTrue(link["url"].startswith("/d/"), link["url"])
 
+    def test_assembled_header_links_name_their_destination(self):
+        from bin import dashboards
+
+        labels = {
+            "estate": "Estate",
+            "cost": "Cost",
+            "usage": "Usage",
+            "maturity": "Maturity",
+            "risk": "Risk",
+            "value": "Value",
+            "operations": "Operations",
+            "commercial": "Commercial",
+            "ai": "AI usage",
+            "dashboards": "Dashboard usage",
+            "coverage": "Coverage",
+            "labelling": "Labelling",
+        }
+        for uid_prefix, title_prefix in (
+            ("gcinsight", "Grafana Cloud Org Insights"),
+            ("consumer", "Consumer Insights"),
+        ):
+            with (
+                mock.patch.object(dashboards, "DASHBOARD_UID_PREFIX", uid_prefix),
+                mock.patch.object(dashboards, "DASHBOARD_TITLE_PREFIX", title_prefix),
+            ):
+                specs = {
+                    name: dashboards.assemble(name, "infinity-uid")[1]["spec"] for name in labels
+                }
+            for name, spec in specs.items():
+                siblings = {f"/d/{uid_prefix}-{key}": key for key in labels if key != name}
+                with self.subTest(prefix=uid_prefix, source=name):
+                    self.assertCountEqual([link["url"] for link in spec["links"]], siblings.keys())
+                    for link in spec["links"]:
+                        target = siblings[link["url"]]
+                        self.assertEqual(link["title"], labels[target])
+                        self.assertIn(specs[target]["title"], link["tooltip"])
+
     def test_type_is_link_not_dashboards(self):
         """`dashboards` makes Grafana ignore `url` and list by tag instead  -  a plausible wrong value."""
         for link in self.links:
