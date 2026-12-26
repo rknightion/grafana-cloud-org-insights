@@ -152,12 +152,25 @@ jobs:
       - name: Smoke-test the collector entrypoint with no network
         run: docker run --rm --pull=never --network=none gcinsight:pr --help
 
+  actionlint:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: rknightion/.github/.github/workflows/actionlint.yml@28aeb18a5e015f3a2df873d98bcd2e79659a0ee4 # v1.65.3
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write # post the dependency review summary on same-repository pull requests
+    uses: rknightion/.github/.github/workflows/dependency-review.yml@28aeb18a5e015f3a2df873d98bcd2e79659a0ee4 # v1.65.3
+
   ci-success:
     name: ci-success
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     if: always()
-    needs: [tests, identifiers, terraform, privacy-sweep, zizmor, image-inputs, image-build]
+    needs: [tests, identifiers, terraform, privacy-sweep, zizmor, image-inputs, image-build, actionlint, dependency-review]
     # contents/pull-requests read: the folded backlog freeze step below lists the pull request's files.
     permissions:
       contents: read
@@ -174,6 +187,8 @@ jobs:
           TERRAFORM_RESULT: ${{ needs.terraform.result }}
           ZIZMOR_RESULT: ${{ needs.zizmor.result }}
           PRIVACY_SWEEP_RESULT: ${{ needs.privacy-sweep.result }}
+          ACTIONLINT_RESULT: ${{ needs.actionlint.result }}
+          DEPENDENCY_REVIEW_RESULT: ${{ needs.dependency-review.result }}
           IMAGE_INPUTS_RESULT: ${{ needs.image-inputs.result }}
           IMAGE_CHANGED: ${{ needs.image-inputs.outputs.changed }}
           IMAGE_BUILD_RESULT: ${{ needs.image-build.result }}
@@ -190,6 +205,7 @@ jobs:
           fi
           if [[ "$EVENT_NAME" == pull_request ]]; then
             [[ "$PRIVACY_SWEEP_RESULT" == success && "$IMAGE_INPUTS_RESULT" == success ]] || bad=1
+            [[ "$ACTIONLINT_RESULT" == success && "$DEPENDENCY_REVIEW_RESULT" == success ]] || bad=1
             case "$IMAGE_CHANGED" in
               true) [[ "$IMAGE_BUILD_RESULT" == success ]] || bad=1 ;;
               false) [[ "$IMAGE_BUILD_RESULT" == success || "$IMAGE_BUILD_RESULT" == skipped ]] || bad=1 ;;
@@ -197,11 +213,14 @@ jobs:
             esac
           else
             [[ "$PRIVACY_SWEEP_RESULT" == success || "$PRIVACY_SWEEP_RESULT" == skipped ]] || bad=1
+            [[ "$ACTIONLINT_RESULT" == success || "$ACTIONLINT_RESULT" == skipped ]] || bad=1
+            [[ "$DEPENDENCY_REVIEW_RESULT" == success || "$DEPENDENCY_REVIEW_RESULT" == skipped ]] || bad=1
             [[ "$IMAGE_INPUTS_RESULT" == success || "$IMAGE_INPUTS_RESULT" == skipped ]] || bad=1
             [[ "$IMAGE_BUILD_RESULT" == success || "$IMAGE_BUILD_RESULT" == skipped ]] || bad=1
           fi
           if [[ "$bad" != 0 ]]; then
             echo "Required jobs must succeed: tests=${TESTS_RESULT}, identifiers=${IDENTIFIERS_RESULT}, terraform=${TERRAFORM_RESULT}, zizmor=${ZIZMOR_RESULT}, privacy-sweep=${PRIVACY_SWEEP_RESULT} (event ${EVENT_NAME})"
+            echo "Pull request checks: actionlint=${ACTIONLINT_RESULT}, dependency-review=${DEPENDENCY_REVIEW_RESULT}"
             echo "Image check: image-inputs=${IMAGE_INPUTS_RESULT}, changed=${IMAGE_CHANGED}, image-build=${IMAGE_BUILD_RESULT}"
             exit 1
           fi
