@@ -8381,6 +8381,23 @@ def assemble(
         tabs = list(tabs) + [outcomes.tab()]
         desc += " Includes separate private collector-outcome evidence when explicitly enabled."
 
+    time_from = "now-6h"
+    if name == "ai":
+        # Show the shape of monthly Assistant and token gauges, not just the latest hours.
+        time_from = "now-30d"
+    elif name in {
+        "estate",
+        "cost",
+        "usage",
+        "maturity",
+        "risk",
+        "value",
+        "labelling",
+        "dashboards",
+    }:
+        # A week shows multiple daily and six-hourly scan observations on first load.
+        time_from = "now-7d"
+
     spec = build.dashboard(
         title,
         desc,
@@ -8394,10 +8411,7 @@ def assemble(
         links=build.cross_links(
             uid, uid_prefix=DASHBOARD_UID_PREFIX, title_prefix=DASHBOARD_TITLE_PREFIX
         ),
-        # Assistant and token measures are monthly billing-period gauges. Six hours makes their history
-        # look flat and hides the reset boundary; thirty days shows the period shape by default while the
-        # time picker remains available.
-        time_from=("now-30d" if name == "ai" else "now-7d" if name == "dashboards" else "now-6h"),
+        time_from=time_from,
     )
     if _resolve_canonical_links and canonical:
         targets = {name: (uid, spec)}
