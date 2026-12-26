@@ -65,9 +65,9 @@ resource "aws_cloudwatch_event_rule" "task_failure" {
 }
 
 resource "aws_cloudwatch_event_target" "task_failure" {
-  for_each = aws_cloudwatch_event_rule.task_failure
+  for_each = { for job, rule in aws_cloudwatch_event_rule.task_failure : job => rule.name }
 
-  rule      = each.value.name
+  rule      = each.value
   target_id = "failure-notifications"
   arn       = var.failure_notification_topic_arn
 
