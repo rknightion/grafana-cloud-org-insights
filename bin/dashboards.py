@@ -8686,9 +8686,10 @@ def verify_persisted(uid: str, expected: dict, resource: dict) -> None:
             {"timeSettings": {"from": time_settings["from"]}}, persisted, "dashboard"
         )
     stack = _stack_variable_spec(wanted.get("variables"))
-    if "hide" in stack:
+    expected_stack = {field: stack[field] for field in ("hide", "skipUrlSync") if field in stack}
+    if expected_stack:
         _require_persisted_subset(
-            {"hide": stack["hide"]},
+            expected_stack,
             _stack_variable_spec(persisted.get("variables")),
             "variables.stack",
         )

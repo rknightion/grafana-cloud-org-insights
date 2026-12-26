@@ -17,7 +17,7 @@ not retroactive stable-release content. See [version and evidence boundaries](ht
 The [view reference](views.md) describes every composed publication family.
 
 Scan-fed dashboards include coverage and input-age panels. A blank or missing series is not a
-measured zero. The Stack selector does not filter panels that read the live `grafanacloud-usage`
+measured zero. Stack selection does not filter panels that read the live `grafanacloud-usage`
 datasource, which identifies stacks by numeric id rather than the selector's slug. See
 [source and interpretation traps](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/docs/traps.md)
 before comparing unlike populations.
@@ -118,7 +118,7 @@ A missing or partially priced rate card withholds currency. Capability flags des
 | Logs retention | Which billable log volume and retention shape is reported? | Live `grafanacloud-usage`. |
 | Engagement, Response time, Ownership, Alert flow | Which OnCall groups have recorded acknowledgement, resolution or ownership? | Live `grafanacloud-usage`; rate panels use explicit 24-hour windows. |
 
-These are panels over the existing billing datasource: no collector input or emitted series. Response ratios use only stacks with timing observations. A missing acknowledgement observation does not prove nobody looked. The Stack selector does not filter these panels. [OnCall response traps](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/docs/traps.md#oncall-response-metrics).
+These are panels over the existing billing datasource: no collector input or emitted series. Response ratios use only stacks with timing observations. A missing acknowledgement observation does not prove nobody looked. Stack selection does not filter these panels (the Stack selector is hidden here while links carry any active selection onward). [OnCall response traps](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/docs/traps.md#oncall-response-metrics).
 
 ## Commercial
 
@@ -130,7 +130,7 @@ These are panels over the existing billing datasource: no collector input or emi
 | Run rate | What does current billable consumption imply? | Live `grafanacloud-usage`, current billing period. |
 | Consumption vs term | How does the reported run rate compare with commitment? | Live billing series and their declared periods. |
 
-These panels need no collector credential or series. Money units and period interpretations are stated on the panels; they are derived where the source does not declare them. The Stack selector does not filter them. [Billing datasource traps](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/docs/traps.md#grafanacloud-usage-the-datasource-you-already-have).
+These panels need no collector credential or series. Money units and period interpretations are stated on the panels; they are derived where the source does not declare them. Stack selection does not filter them (the Stack selector is hidden here while links carry any active selection onward). [Billing datasource traps](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/docs/traps.md#grafanacloud-usage-the-datasource-you-already-have).
 
 ## AI usage
 

@@ -33,7 +33,7 @@ DAYS_UNIT = "suffix: d"
 
 _SCOPE = (
     "Estate-wide: grafanacloud-usage identifies numeric stack_id and does not follow the dashboard "
-    "$stack slug selector. The collector tier confirms an individual stack."
+    "$stack selection. The collector tier confirms an individual stack."
 )
 
 
