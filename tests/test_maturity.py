@@ -500,6 +500,23 @@ class OwnershipTest(unittest.TestCase):
         _, views = maturity.build(stacks, coverage, dataplane)
         self.assertNotIn("maturity_owners", views)
 
+    def test_maturity_owners_ignores_departed_stacks(self):
+        stacks, dataplane, coverage = _load()
+        detail = _detail()
+        detail["departed"] = {
+            "slug": "departed",
+            "users": [
+                {"role": "Admin", "login": "ghost@example.test", "email": "ghost@example.test"}
+            ],
+        }
+        _, views = maturity.build(stacks, coverage, dataplane, detail)
+        self.assertEqual({r[" Stack"] for r in views["maturity_owners"]}, {"obs-hub-dev"})
+
+        _, dep_views = maturity.build(
+            stacks, coverage, dataplane, {"departed": detail["departed"]}
+        )
+        self.assertNotIn("maturity_owners", dep_views)
+
 
 class MaturityEmissionTest(unittest.TestCase):
     @classmethod
