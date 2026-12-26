@@ -50,6 +50,20 @@ run "adopted_bucket_config_unmanaged_by_default" {
   }
 }
 
+run "collector_reads_exact_cost_policy_keys" {
+  command = plan
+  assert {
+    condition = length([
+      for s in data.aws_iam_policy_document.task.statement : s
+      if s.effect == "Allow" && s.actions == toset(["s3:GetObject"]) && s.resources == toset([
+        "arn:aws:s3:::synthetic-adopted/config/ratecard.csv",
+        "arn:aws:s3:::synthetic-adopted/config/stack-groups.csv",
+      ])
+    ]) == 1
+    error_message = "The collector must be able to read both exact cost policy objects."
+  }
+}
+
 run "adopted_bucket_config_managed_on_request" {
   command = plan
   variables { manage_adopted_bucket_config = true }

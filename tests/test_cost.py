@@ -816,5 +816,152 @@ class CostWithoutDataplaneTest(unittest.TestCase):
             self.assertIsNone(r["Series per billed user"])
 
 
+def _group_scan(policy, output, patches):
+    from types import SimpleNamespace
+
+    import scan
+    from collector.httpclient import ReadOnlyClient
+    from tests.test_scan import cfg_for
+
+    stacks = [
+        {
+            "slug": slug,
+            "hmInstancePromUrl": "https://prom.example",
+            "hmInstancePromCurrentActiveSeries": series,
+            "billingActiveUsers": users,
+        }
+        for slug, series, users in (("first", 600, 3), ("second", 200, 4), ("third", 50, 1))
+    ]
+
+    def probe(client, stack, cap):
+        slug = stack["slug"]
+        return {
+            "adaptive_metrics": {
+                "available": True,
+                "segment_coverage_state": "segmented" if slug == "third" else "unsegmented",
+                "adopted": False,
+                "rules_applied": 0,
+                "recommendations_pending": 1,
+                "series_counts_complete": True,
+                "remediable_series": {"first": 90, "second": 20, "third": 900}[slug],
+                "sample_recommendations": [{"metric": "example_metric", "remediable_series": 5}],
+            },
+            "cardinality": {
+                "available": True,
+                "label_values_count_total": 50,
+                "label_names_count": 3,
+            },
+        }
+
+    def read(bucket, key, **kwargs):
+        if key == "config/stack-groups.csv" and policy is not None:
+            return scan.awsio.Fetched(policy)
+        if key == "scans/t2/latest.json":
+            return scan.awsio.Fetched(
+                json.dumps(
+                    {
+                        "meta": {
+                            "generated_at": scan.dt.datetime.now(scan.dt.UTC).isoformat(),
+                            "tier": "t2",
+                        },
+                        "data": {
+                            "adaptive_logs": {
+                                "first": {
+                                    "slug": "departed",
+                                    "available": True,
+                                    "recommendations": 1,
+                                    "pending_bytes": 2 * 1024**3,
+                                },
+                                "second": {"available": True, "recommendations": 0},
+                            }
+                        },
+                    }
+                ).encode()
+            )
+        raise scan.awsio.NotFound("GetObject", code="NoSuchKey", status=404)
+
+    def capture(path, key, bucket, dry_run):
+        assert dry_run
+        if key.startswith("views/"):
+            (output / pathlib.Path(key).name).write_bytes(path.read_bytes())
+        return key
+
+    patches.setattr(scan.awsio, "get_object", read)
+    patches.setattr(scan.gcom, "fetch_inventory", lambda *_: stacks)
+    patches.setattr(scan.dataplane, "probe_stack", probe)
+    patches.setattr(scan.s3emit, "_put", capture)
+    return scan.run(ReadOnlyClient(), cfg_for("t3"), SimpleNamespace(out=None))
+
+
+def test_cost_group_policy_reconciles_published_views_and_dashboard(tmp_path, monkeypatch):
+    import shutil
+
+    from bin import dashboards
+    from collector.dashboards import build
+
+    baseline = tmp_path / "baseline"
+    baseline.mkdir()
+    assert _group_scan(None, baseline, monkeypatch) == 0
+    grouped = tmp_path / "grouped"
+    shutil.copytree(TESTDATA / "views", grouped)
+    policy = b"stack,group\nfirst,Platform\nsecond,Platform\ndeparted,Retired\n"
+    assert _group_scan(policy, grouped, monkeypatch) == 0
+
+    def rows(directory, name):
+        return json.loads((directory / f"{name}.json").read_text())["rows"]
+
+    for name in (
+        "cost",
+        "cost_adaptive_headroom",
+        "cost_cardinality_outliers",
+        "cost_adaptive_metric_recommendations",
+        "cost_adaptive_logs",
+    ):
+        previous, actual = rows(baseline, name), rows(grouped, name)
+        assert previous
+        assert all(row.pop("Group") == "Unallocated" for row in previous)
+        for row in actual:
+            assert row.pop("Group") == ("Unallocated" if row[" Stack"] == "third" else "Platform")
+        assert actual == previous
+    assert [r[" Stack"] for r in rows(grouped, "cost_adaptive_logs")] == ["first"]
+
+    monkeypatch.setattr(build, "VIEWS_DIR", str(grouped))
+    _, dashboard = dashboards.assemble("cost", "infinity-offline")
+    assert [var["spec"]["name"] for var in dashboard["spec"]["variables"]] == ["stack"]
+    panel = dashboard["spec"]["elements"]["cost_by_group"]["spec"]
+    query = panel["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]
+    assert query["root_selector"] == "rows"
+    assert "filterExpression" not in query
+    assert {c["selector"]: c["type"] for c in query["columns"]}["Removable series"] == "number"
+    groups = rows(grouped, pathlib.Path(query["url"]).stem)
+    assert rows(baseline, "cost_by_group")[0][" Group"] == "Unallocated"
+    assert [r[" Group"] for r in groups] == ["Platform", "Unallocated"]
+    platform, unallocated = groups
+    for field, total in (("Active series", 800), ("Users (billed)", 7), ("Removable series", 110)):
+        assert platform[field] == total == sum(r[field] for r in rows(grouped, "cost")[:2])
+    assert (
+        platform["Metrics savings measured stacks"] == platform["Logs savings measured stacks"] == 2
+    )
+    assert (
+        platform["Pending GB"]
+        == sum(r["Pending GB"] for r in rows(grouped, "cost_adaptive_logs"))
+        == 2
+    )
+    assert unallocated["Active series"] == 50
+    assert unallocated["Removable series"] is None and unallocated["Pending GB"] is None
+
+
+def test_malformed_cost_group_policy_refuses_publication(tmp_path, monkeypatch, capsys):
+    for policy, problem in (
+        (b"stack,group\nfirst,PrivateGroup\nfirst,other\n", "duplicate stack slug"),
+        (b"stack,group\nfirst,PrivateGroup\nsecond,\xff\n", "expected UTF-8 CSV"),
+    ):
+        assert _group_scan(policy, tmp_path, monkeypatch) == 2
+        error = capsys.readouterr().err
+        assert "config/stack-groups.csv" in error and problem in error
+        assert "PrivateGroup" not in error
+        assert not list(tmp_path.iterdir())
+
+
 if __name__ == "__main__":
     unittest.main()

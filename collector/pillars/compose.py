@@ -16,6 +16,7 @@ sample the encoder wrote last. `guard.check_no_duplicates` enforces it here, at 
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Mapping
 from typing import Any
 
 from collector.coverage import Coverage
@@ -100,6 +101,7 @@ def build_all(
     assistant: dict[str, Any] | None = None,
     gap_first_seen: dict[str, str] | None = None,
     ratecard: Any | None = None,
+    stack_groups: Mapping[str, str] | None = None,
     insights: dict[str, Any] | None = None,
     fleet: dict[str, Any] | None = None,
     adaptive_logs: dict[str, Any] | None = None,
@@ -151,7 +153,7 @@ def build_all(
 
     for pillar_metrics, pillar_views in (
         estate.build(stacks, coverage, now=now),
-        cost.build(stacks, coverage, dataplane, adaptive_logs),
+        cost.build(stacks, coverage, dataplane, adaptive_logs, stack_groups=stack_groups),
         usage.build(stacks, coverage, stack_detail, now=now),
         maturity.build(
             stacks,

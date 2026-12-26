@@ -104,10 +104,13 @@ data "aws_iam_policy_document" "task" {
   }
 
   statement {
-    sid       = "ReadRateCard"
-    effect    = "Allow"
-    actions   = ["s3:GetObject"]
-    resources = ["${local.bucket_arn}/config/ratecard.csv"]
+    sid     = "ReadCostPolicy"
+    effect  = "Allow"
+    actions = ["s3:GetObject"]
+    resources = [
+      "${local.bucket_arn}/config/ratecard.csv",
+      "${local.bucket_arn}/config/stack-groups.csv",
+    ]
   }
 
   statement {

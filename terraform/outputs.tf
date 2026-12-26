@@ -1,5 +1,5 @@
 output "bucket_name" {
-  description = "S3 bucket holding scans/, views/, locks/, state/ and the optional config/ratecard.csv."
+  description = "S3 bucket holding scans/, views/, locks/, state/ and the optional cost policy CSV files under config/."
   value       = local.bucket_name
 }
 
@@ -44,7 +44,7 @@ output "secret_name" {
 }
 
 output "task_role_arn" {
-  description = "Collector task identity: S3 object read/write/delete on scans/, views/, locks/ and state/, bucket listing, read-only config/ratecard.csv access, SSM reader-credential path reads and KMS decrypt scoped by the parameter ARN encryption context. CAP secrets are injected by the execution role, not read by this role."
+  description = "Collector task identity: S3 object read/write/delete on scans/, views/, locks/ and state/, bucket listing, read-only access to config/ratecard.csv and config/stack-groups.csv, SSM reader-credential path reads and KMS decrypt scoped by the parameter ARN encryption context. CAP secrets are injected by the execution role, not read by this role."
   value       = aws_iam_role.task.arn
 }
 

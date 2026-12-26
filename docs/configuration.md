@@ -189,6 +189,34 @@ Currency and billing period come from the card. Metrics-series pricing is per 1,
 - `base_rate_only` excludes DPM;
 - `dpm_aware` applies `max(active_series, total_dpm / included_dpm)` per stack, using live usage inputs and a dedicated dashboard calculation. It never falls back to the two-input base-series saving.
 
+## Stack groups on the Cost dashboard
+
+To group measured usage and Adaptive savings by team or cost centre, upload a UTF-8 CSV to
+`config/stack-groups.csv` in the deployment bucket. The collector task role reads it before gathering
+cost inputs. The file is optional and needs no Terraform input.
+
+```csv
+stack,group
+example-dev,Platform
+example-prod,Platform
+```
+
+Use the exact stack slug and at most one row per slug. A group name is case-sensitive. Use 1 to 64
+characters: ASCII letters, digits, spaces, full stops, underscores or hyphens. Start it with a letter
+or digit. `Unallocated` is reserved. Use group names safe to display to anyone who can see the Cost
+dashboard. Do not put personal data or credentials in the file.
+
+The collector matches only stacks in the current inventory. Unknown slugs are ignored. With no file,
+or no match for a stack, its group is `Unallocated`. If the file is malformed or unreadable, the scan
+reports the policy error and does not replace the last good views. Correct or remove the file before
+running again.
+
+After the Adaptive inputs are available and the dashboard is rebuilt, the **Biggest stacks** tab
+shows an estate-wide table which does not follow the stack selector. It sums active series, billed
+users, and the separate measured Adaptive Metrics and Adaptive Logs savings. Read the measured stack
+counts alongside savings: a blank subtotal means no measurement, not zero. The table is not an
+invoice and reports no currency.
+
 ## Fleet Management default scrape interval
 
 `GCINSIGHT_FLEET_DEFAULT_SCRAPE_INTERVAL` is the organisation's expected scrape cadence, as a Go

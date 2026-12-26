@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated_at": "2026-09-11T12:23:19.047367+00:00",
+    "generated_at": "2026-12-26T16:45:36.106517+00:00",
     "tier": "t3",
     "stacks_total": 44,
     "stacks_scannable": 40,
@@ -43,6 +43,10 @@
         "source": "local",
         "age_seconds": 0.0
       },
+      "adaptive_traces": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
       "public_dashboards": {
         "source": "local",
         "age_seconds": 0.0
@@ -63,10 +67,91 @@
         "source": "local",
         "age_seconds": 0.0
       },
+      "ai_billing": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
       "loki_config": {
         "source": "local",
         "age_seconds": 0.0
+      },
+      "slo_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "synthetic_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "irm_integrations": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "irm_alert_groups": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "faro_apps": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "ml_jobs": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "cloud_accounts": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "pdc_networks": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "reports_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "playlists_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "library_panels_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "label_risk": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "label_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "loki_volume": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "rule_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
       }
+    },
+    "evidence": {
+      "version": 1,
+      "inventory_ref": null,
+      "composition_at": "2026-12-26T16:45:36.106517+00:00",
+      "dependencies": {
+        "inventory": {
+          "observation": null,
+          "completeness": "unknown"
+        }
+      },
+      "view_scope": {
+        "inventory": null,
+        "row_selection": "unknown"
+      },
+      "completeness": "unknown",
+      "storage": null
     },
     "rules_coverage": {
       "measured": 40,
@@ -77,6 +162,7 @@
   "rows": [
     {
       " Stack": "obs-hub",
+      "Group": "Unallocated",
       "Metric": "probe_all_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -87,6 +173,7 @@
     },
     {
       " Stack": "obs-hub",
+      "Group": "Unallocated",
       "Metric": "probe_browser_data_received",
       "Current series": null,
       "Recommended series": null,
@@ -97,6 +184,7 @@
     },
     {
       " Stack": "obs-hub",
+      "Group": "Unallocated",
       "Metric": "probe_browser_data_sent",
       "Current series": null,
       "Recommended series": null,
@@ -107,6 +195,7 @@
     },
     {
       " Stack": "obs-hub",
+      "Group": "Unallocated",
       "Metric": "probe_browser_http_req_duration",
       "Current series": null,
       "Recommended series": null,
@@ -117,6 +206,7 @@
     },
     {
       " Stack": "obs-hub",
+      "Group": "Unallocated",
       "Metric": "probe_browser_http_req_failed",
       "Current series": null,
       "Recommended series": null,
@@ -127,6 +217,7 @@
     },
     {
       " Stack": "obs-hub",
+      "Group": "Unallocated",
       "Metric": "probe_check_success_rate",
       "Current series": null,
       "Recommended series": null,
@@ -137,6 +228,7 @@
     },
     {
       " Stack": "obs-hub",
+      "Group": "Unallocated",
       "Metric": "probe_checks_total",
       "Current series": null,
       "Recommended series": null,
@@ -147,6 +239,7 @@
     },
     {
       " Stack": "obs-hub",
+      "Group": "Unallocated",
       "Metric": "probe_http_error_code",
       "Current series": null,
       "Recommended series": null,
@@ -157,6 +250,7 @@
     },
     {
       " Stack": "obs-hub",
+      "Group": "Unallocated",
       "Metric": "probe_http_ssl",
       "Current series": null,
       "Recommended series": null,
@@ -167,6 +261,7 @@
     },
     {
       " Stack": "obs-hub",
+      "Group": "Unallocated",
       "Metric": "probe_http_version",
       "Current series": null,
       "Recommended series": null,
@@ -177,6 +272,7 @@
     },
     {
       " Stack": "obs-hub-dev",
+      "Group": "Unallocated",
       "Metric": "aws_usage_resource_count_average",
       "Current series": null,
       "Recommended series": null,
@@ -187,6 +283,7 @@
     },
     {
       " Stack": "obs-hub-dev",
+      "Group": "Unallocated",
       "Metric": "aws_usage_resource_count_maximum",
       "Current series": null,
       "Recommended series": null,
@@ -197,6 +294,7 @@
     },
     {
       " Stack": "obs-hub-dev",
+      "Group": "Unallocated",
       "Metric": "aws_usage_resource_count_minimum",
       "Current series": null,
       "Recommended series": null,
@@ -207,6 +305,7 @@
     },
     {
       " Stack": "obs-hub-dev",
+      "Group": "Unallocated",
       "Metric": "aws_usage_resource_count_sample_count",
       "Current series": null,
       "Recommended series": null,
@@ -217,6 +316,7 @@
     },
     {
       " Stack": "obs-hub-dev",
+      "Group": "Unallocated",
       "Metric": "aws_usage_resource_count_sum",
       "Current series": null,
       "Recommended series": null,
@@ -227,6 +327,7 @@
     },
     {
       " Stack": "obs-hub-dev",
+      "Group": "Unallocated",
       "Metric": "probe_all_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -237,6 +338,7 @@
     },
     {
       " Stack": "obs-hub-dev",
+      "Group": "Unallocated",
       "Metric": "probe_check_success_rate",
       "Current series": null,
       "Recommended series": null,
@@ -247,6 +349,7 @@
     },
     {
       " Stack": "obs-hub-dev",
+      "Group": "Unallocated",
       "Metric": "probe_http_error_code",
       "Current series": null,
       "Recommended series": null,
@@ -257,6 +360,7 @@
     },
     {
       " Stack": "obs-hub-dev",
+      "Group": "Unallocated",
       "Metric": "probe_http_ssl",
       "Current series": null,
       "Recommended series": null,
@@ -267,6 +371,7 @@
     },
     {
       " Stack": "obs-hub-dev",
+      "Group": "Unallocated",
       "Metric": "probe_http_version",
       "Current series": null,
       "Recommended series": null,
@@ -277,6 +382,7 @@
     },
     {
       " Stack": "stack001b",
+      "Group": "Unallocated",
       "Metric": "alloy_component_dependencies_wait_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -287,6 +393,7 @@
     },
     {
       " Stack": "stack001b",
+      "Group": "Unallocated",
       "Metric": "alloy_component_evaluation_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -297,6 +404,7 @@
     },
     {
       " Stack": "stack001b",
+      "Group": "Unallocated",
       "Metric": "aws_usage_call_count_average",
       "Current series": null,
       "Recommended series": null,
@@ -307,6 +415,7 @@
     },
     {
       " Stack": "stack001b",
+      "Group": "Unallocated",
       "Metric": "aws_usage_call_count_maximum",
       "Current series": null,
       "Recommended series": null,
@@ -317,6 +426,7 @@
     },
     {
       " Stack": "stack001b",
+      "Group": "Unallocated",
       "Metric": "aws_usage_call_count_minimum",
       "Current series": null,
       "Recommended series": null,
@@ -327,6 +437,7 @@
     },
     {
       " Stack": "stack001b",
+      "Group": "Unallocated",
       "Metric": "aws_usage_call_count_sample_count",
       "Current series": null,
       "Recommended series": null,
@@ -337,6 +448,7 @@
     },
     {
       " Stack": "stack001b",
+      "Group": "Unallocated",
       "Metric": "langsmith_completion_tokens",
       "Current series": null,
       "Recommended series": null,
@@ -347,6 +459,7 @@
     },
     {
       " Stack": "stack001b",
+      "Group": "Unallocated",
       "Metric": "langsmith_error_rate",
       "Current series": null,
       "Recommended series": null,
@@ -357,6 +470,7 @@
     },
     {
       " Stack": "stack001b",
+      "Group": "Unallocated",
       "Metric": "langsmith_prompt_tokens",
       "Current series": null,
       "Recommended series": null,
@@ -367,6 +481,7 @@
     },
     {
       " Stack": "stack001b",
+      "Group": "Unallocated",
       "Metric": "langsmith_streaming_rate",
       "Current series": null,
       "Recommended series": null,
@@ -377,6 +492,7 @@
     },
     {
       " Stack": "stack019",
+      "Group": "Unallocated",
       "Metric": "alloy_component_controller_running_components",
       "Current series": null,
       "Recommended series": null,
@@ -387,6 +503,7 @@
     },
     {
       " Stack": "stack019",
+      "Group": "Unallocated",
       "Metric": "alloy_component_dependencies_wait_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -397,6 +514,7 @@
     },
     {
       " Stack": "stack019",
+      "Group": "Unallocated",
       "Metric": "alloy_component_evaluation_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -407,6 +525,7 @@
     },
     {
       " Stack": "stack019",
+      "Group": "Unallocated",
       "Metric": "alloy_component_evaluation_seconds_count",
       "Current series": null,
       "Recommended series": null,
@@ -417,6 +536,7 @@
     },
     {
       " Stack": "stack019",
+      "Group": "Unallocated",
       "Metric": "alloy_component_evaluation_seconds_sum",
       "Current series": null,
       "Recommended series": null,
@@ -427,6 +547,7 @@
     },
     {
       " Stack": "stack019",
+      "Group": "Unallocated",
       "Metric": "instance_device:node_disk_io_time_seconds:rate5m",
       "Current series": null,
       "Recommended series": null,
@@ -437,6 +558,7 @@
     },
     {
       " Stack": "stack019",
+      "Group": "Unallocated",
       "Metric": "instance_device:node_disk_io_time_weighted_seconds:rate5m",
       "Current series": null,
       "Recommended series": null,
@@ -447,6 +569,7 @@
     },
     {
       " Stack": "stack019",
+      "Group": "Unallocated",
       "Metric": "prometheus_remote_storage_sent_batch_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -457,6 +580,7 @@
     },
     {
       " Stack": "stack019",
+      "Group": "Unallocated",
       "Metric": "remotecfg_hash",
       "Current series": null,
       "Recommended series": null,
@@ -467,6 +591,7 @@
     },
     {
       " Stack": "stack019",
+      "Group": "Unallocated",
       "Metric": "remotecfg_request_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -477,6 +602,7 @@
     },
     {
       " Stack": "stack020",
+      "Group": "Unallocated",
       "Metric": "probe_all_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -487,6 +613,7 @@
     },
     {
       " Stack": "stack020",
+      "Group": "Unallocated",
       "Metric": "probe_dns_lookup_time_seconds",
       "Current series": null,
       "Recommended series": null,
@@ -497,6 +624,7 @@
     },
     {
       " Stack": "stack020",
+      "Group": "Unallocated",
       "Metric": "probe_failed_due_to_regex",
       "Current series": null,
       "Recommended series": null,
@@ -507,6 +635,7 @@
     },
     {
       " Stack": "stack020",
+      "Group": "Unallocated",
       "Metric": "probe_http_all_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -517,6 +646,7 @@
     },
     {
       " Stack": "stack020",
+      "Group": "Unallocated",
       "Metric": "probe_http_content_length",
       "Current series": null,
       "Recommended series": null,
@@ -527,6 +657,7 @@
     },
     {
       " Stack": "stack020",
+      "Group": "Unallocated",
       "Metric": "probe_http_redirects",
       "Current series": null,
       "Recommended series": null,
@@ -537,6 +668,7 @@
     },
     {
       " Stack": "stack020",
+      "Group": "Unallocated",
       "Metric": "probe_http_ssl",
       "Current series": null,
       "Recommended series": null,
@@ -547,6 +679,7 @@
     },
     {
       " Stack": "stack020",
+      "Group": "Unallocated",
       "Metric": "probe_http_version",
       "Current series": null,
       "Recommended series": null,
@@ -557,6 +690,7 @@
     },
     {
       " Stack": "stack020",
+      "Group": "Unallocated",
       "Metric": "probe_ip_addr_hash",
       "Current series": null,
       "Recommended series": null,
@@ -567,6 +701,7 @@
     },
     {
       " Stack": "stack020",
+      "Group": "Unallocated",
       "Metric": "probe_ip_protocol",
       "Current series": null,
       "Recommended series": null,
@@ -577,6 +712,7 @@
     },
     {
       " Stack": "stack035",
+      "Group": "Unallocated",
       "Metric": "alloy_component_dependencies_wait_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -587,6 +723,7 @@
     },
     {
       " Stack": "stack035",
+      "Group": "Unallocated",
       "Metric": "alloy_component_evaluation_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -597,6 +734,7 @@
     },
     {
       " Stack": "stack035",
+      "Group": "Unallocated",
       "Metric": "prometheus_remote_storage_sent_batch_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -607,6 +745,7 @@
     },
     {
       " Stack": "stack035",
+      "Group": "Unallocated",
       "Metric": "windows_diskdrive_status",
       "Current series": null,
       "Recommended series": null,
@@ -617,6 +756,7 @@
     },
     {
       " Stack": "stack035",
+      "Group": "Unallocated",
       "Metric": "windows_exporter_collector_duration_seconds",
       "Current series": null,
       "Recommended series": null,
@@ -627,6 +767,7 @@
     },
     {
       " Stack": "stack035",
+      "Group": "Unallocated",
       "Metric": "windows_exporter_collector_success",
       "Current series": null,
       "Recommended series": null,
@@ -637,6 +778,7 @@
     },
     {
       " Stack": "stack035",
+      "Group": "Unallocated",
       "Metric": "windows_exporter_collector_timeout",
       "Current series": null,
       "Recommended series": null,
@@ -647,6 +789,7 @@
     },
     {
       " Stack": "stack035",
+      "Group": "Unallocated",
       "Metric": "windows_net_nic_operation_status",
       "Current series": null,
       "Recommended series": null,
@@ -657,6 +800,7 @@
     },
     {
       " Stack": "stack035",
+      "Group": "Unallocated",
       "Metric": "windows_service_start_mode",
       "Current series": null,
       "Recommended series": null,
@@ -667,6 +811,7 @@
     },
     {
       " Stack": "stack035",
+      "Group": "Unallocated",
       "Metric": "xcp_vm_cpu_core_usage",
       "Current series": null,
       "Recommended series": null,
@@ -677,6 +822,7 @@
     },
     {
       " Stack": "stack036",
+      "Group": "Unallocated",
       "Metric": "alloy_component_dependencies_wait_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -687,6 +833,7 @@
     },
     {
       " Stack": "stack036",
+      "Group": "Unallocated",
       "Metric": "alloy_component_evaluation_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -697,6 +844,7 @@
     },
     {
       " Stack": "stack036",
+      "Group": "Unallocated",
       "Metric": "loki_write_request_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -707,6 +855,7 @@
     },
     {
       " Stack": "stack036",
+      "Group": "Unallocated",
       "Metric": "net_conntrack_dialer_conn_failed_total",
       "Current series": null,
       "Recommended series": null,
@@ -717,6 +866,7 @@
     },
     {
       " Stack": "stack036",
+      "Group": "Unallocated",
       "Metric": "node_nfsd_requests_total",
       "Current series": null,
       "Recommended series": null,
@@ -727,6 +877,7 @@
     },
     {
       " Stack": "stack036",
+      "Group": "Unallocated",
       "Metric": "node_scrape_collector_duration_seconds",
       "Current series": null,
       "Recommended series": null,
@@ -737,6 +888,7 @@
     },
     {
       " Stack": "stack036",
+      "Group": "Unallocated",
       "Metric": "node_scrape_collector_success",
       "Current series": null,
       "Recommended series": null,
@@ -747,6 +899,7 @@
     },
     {
       " Stack": "stack036",
+      "Group": "Unallocated",
       "Metric": "prometheus_fanout_latency_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -757,6 +910,7 @@
     },
     {
       " Stack": "stack036",
+      "Group": "Unallocated",
       "Metric": "time_to_status_seconds_count",
       "Current series": null,
       "Recommended series": null,
@@ -767,6 +921,7 @@
     },
     {
       " Stack": "stack036",
+      "Group": "Unallocated",
       "Metric": "time_to_status_seconds_sum",
       "Current series": null,
       "Recommended series": null,
@@ -777,6 +932,7 @@
     },
     {
       " Stack": "stack037",
+      "Group": "Unallocated",
       "Metric": "alloy_component_dependencies_wait_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -787,6 +943,7 @@
     },
     {
       " Stack": "stack037",
+      "Group": "Unallocated",
       "Metric": "node_disk_device_mapper_info",
       "Current series": null,
       "Recommended series": null,
@@ -797,6 +954,7 @@
     },
     {
       " Stack": "stack037",
+      "Group": "Unallocated",
       "Metric": "node_disk_filesystem_info",
       "Current series": null,
       "Recommended series": null,
@@ -807,6 +965,7 @@
     },
     {
       " Stack": "stack037",
+      "Group": "Unallocated",
       "Metric": "node_disk_info",
       "Current series": null,
       "Recommended series": null,
@@ -817,6 +976,7 @@
     },
     {
       " Stack": "stack037",
+      "Group": "Unallocated",
       "Metric": "node_nfs_requests_total",
       "Current series": null,
       "Recommended series": null,
@@ -827,6 +987,7 @@
     },
     {
       " Stack": "stack037",
+      "Group": "Unallocated",
       "Metric": "node_nfsd_requests_total",
       "Current series": null,
       "Recommended series": null,
@@ -837,6 +998,7 @@
     },
     {
       " Stack": "stack037",
+      "Group": "Unallocated",
       "Metric": "node_processes_threads_state",
       "Current series": null,
       "Recommended series": null,
@@ -847,6 +1009,7 @@
     },
     {
       " Stack": "stack037",
+      "Group": "Unallocated",
       "Metric": "node_softnet_backlog_len",
       "Current series": null,
       "Recommended series": null,
@@ -857,6 +1020,7 @@
     },
     {
       " Stack": "stack037",
+      "Group": "Unallocated",
       "Metric": "node_softnet_cpu_collision_total",
       "Current series": null,
       "Recommended series": null,
@@ -867,6 +1031,7 @@
     },
     {
       " Stack": "stack037",
+      "Group": "Unallocated",
       "Metric": "node_time_clocksource_available_info",
       "Current series": null,
       "Recommended series": null,
@@ -877,6 +1042,7 @@
     },
     {
       " Stack": "stack038",
+      "Group": "Unallocated",
       "Metric": "alloy_component_dependencies_wait_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -887,6 +1053,7 @@
     },
     {
       " Stack": "stack038",
+      "Group": "Unallocated",
       "Metric": "alloy_component_evaluation_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -897,6 +1064,7 @@
     },
     {
       " Stack": "stack038",
+      "Group": "Unallocated",
       "Metric": "kube_configmap_info",
       "Current series": null,
       "Recommended series": null,
@@ -907,6 +1075,7 @@
     },
     {
       " Stack": "stack038",
+      "Group": "Unallocated",
       "Metric": "kube_configmap_metadata_resource_version",
       "Current series": null,
       "Recommended series": null,
@@ -917,6 +1086,7 @@
     },
     {
       " Stack": "stack038",
+      "Group": "Unallocated",
       "Metric": "kube_pod_restart_policy",
       "Current series": null,
       "Recommended series": null,
@@ -927,6 +1097,7 @@
     },
     {
       " Stack": "stack038",
+      "Group": "Unallocated",
       "Metric": "kube_secret_metadata_resource_version",
       "Current series": null,
       "Recommended series": null,
@@ -937,6 +1108,7 @@
     },
     {
       " Stack": "stack038",
+      "Group": "Unallocated",
       "Metric": "kubelet_cgroup_manager_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -947,6 +1119,7 @@
     },
     {
       " Stack": "stack038",
+      "Group": "Unallocated",
       "Metric": "kubelet_pod_start_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -957,6 +1130,7 @@
     },
     {
       " Stack": "stack038",
+      "Group": "Unallocated",
       "Metric": "kubelet_runtime_operations_total",
       "Current series": null,
       "Recommended series": null,
@@ -967,6 +1141,7 @@
     },
     {
       " Stack": "stack038",
+      "Group": "Unallocated",
       "Metric": "storage_operation_duration_seconds_count",
       "Current series": null,
       "Recommended series": null,
@@ -977,6 +1152,7 @@
     },
     {
       " Stack": "stack049",
+      "Group": "Unallocated",
       "Metric": "container_memory_usage_bytes",
       "Current series": null,
       "Recommended series": null,
@@ -987,6 +1163,7 @@
     },
     {
       " Stack": "stack049",
+      "Group": "Unallocated",
       "Metric": "container_network_receive_packets_total",
       "Current series": null,
       "Recommended series": null,
@@ -997,6 +1174,7 @@
     },
     {
       " Stack": "stack049",
+      "Group": "Unallocated",
       "Metric": "kube_pod_init_container_resource_limits",
       "Current series": null,
       "Recommended series": null,
@@ -1007,6 +1185,7 @@
     },
     {
       " Stack": "stack049",
+      "Group": "Unallocated",
       "Metric": "kubelet_cgroup_manager_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1017,6 +1196,7 @@
     },
     {
       " Stack": "stack049",
+      "Group": "Unallocated",
       "Metric": "kubelet_pod_start_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1027,6 +1207,7 @@
     },
     {
       " Stack": "stack049",
+      "Group": "Unallocated",
       "Metric": "node_namespace_pod_container:container_cpu_usage_seconds_total:sum_irate",
       "Current series": null,
       "Recommended series": null,
@@ -1037,6 +1218,7 @@
     },
     {
       " Stack": "stack049",
+      "Group": "Unallocated",
       "Metric": "node_namespace_pod_container:container_memory_cache",
       "Current series": null,
       "Recommended series": null,
@@ -1047,6 +1229,7 @@
     },
     {
       " Stack": "stack049",
+      "Group": "Unallocated",
       "Metric": "node_namespace_pod_container:container_memory_rss",
       "Current series": null,
       "Recommended series": null,
@@ -1057,6 +1240,7 @@
     },
     {
       " Stack": "stack049",
+      "Group": "Unallocated",
       "Metric": "node_namespace_pod_container:container_memory_swap",
       "Current series": null,
       "Recommended series": null,
@@ -1067,6 +1251,7 @@
     },
     {
       " Stack": "stack049",
+      "Group": "Unallocated",
       "Metric": "storage_operation_duration_seconds_count",
       "Current series": null,
       "Recommended series": null,
@@ -1077,6 +1262,7 @@
     },
     {
       " Stack": "stack050",
+      "Group": "Unallocated",
       "Metric": "probe_all_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1087,6 +1273,7 @@
     },
     {
       " Stack": "stack050",
+      "Group": "Unallocated",
       "Metric": "probe_checks_total",
       "Current series": null,
       "Recommended series": null,
@@ -1097,6 +1284,7 @@
     },
     {
       " Stack": "stack050",
+      "Group": "Unallocated",
       "Metric": "probe_http_duration_seconds",
       "Current series": null,
       "Recommended series": null,
@@ -1107,6 +1295,7 @@
     },
     {
       " Stack": "stack052",
+      "Group": "Unallocated",
       "Metric": "alloy_component_dependencies_wait_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1117,6 +1306,7 @@
     },
     {
       " Stack": "stack052",
+      "Group": "Unallocated",
       "Metric": "alloy_component_evaluation_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1127,6 +1317,7 @@
     },
     {
       " Stack": "stack052",
+      "Group": "Unallocated",
       "Metric": "connect_http_response_size_bytes_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1137,6 +1328,7 @@
     },
     {
       " Stack": "stack052",
+      "Group": "Unallocated",
       "Metric": "kube_secret_metadata_resource_version",
       "Current series": null,
       "Recommended series": null,
@@ -1147,6 +1339,7 @@
     },
     {
       " Stack": "stack052",
+      "Group": "Unallocated",
       "Metric": "kubelet_cgroup_manager_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1157,6 +1350,7 @@
     },
     {
       " Stack": "stack052",
+      "Group": "Unallocated",
       "Metric": "kubelet_pod_start_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1167,6 +1361,7 @@
     },
     {
       " Stack": "stack052",
+      "Group": "Unallocated",
       "Metric": "kubelet_runtime_operations_total",
       "Current series": null,
       "Recommended series": null,
@@ -1177,6 +1372,7 @@
     },
     {
       " Stack": "stack052",
+      "Group": "Unallocated",
       "Metric": "loki_write_request_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1187,6 +1383,7 @@
     },
     {
       " Stack": "stack052",
+      "Group": "Unallocated",
       "Metric": "node_nfs_requests_total",
       "Current series": null,
       "Recommended series": null,
@@ -1197,6 +1394,7 @@
     },
     {
       " Stack": "stack052",
+      "Group": "Unallocated",
       "Metric": "storage_operation_duration_seconds_count",
       "Current series": null,
       "Recommended series": null,
@@ -1207,6 +1405,7 @@
     },
     {
       " Stack": "stack053",
+      "Group": "Unallocated",
       "Metric": "alloy_component_dependencies_wait_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1217,6 +1416,7 @@
     },
     {
       " Stack": "stack053",
+      "Group": "Unallocated",
       "Metric": "alloy_component_evaluation_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1227,6 +1427,7 @@
     },
     {
       " Stack": "stack053",
+      "Group": "Unallocated",
       "Metric": "container_network_receive_packets_total",
       "Current series": null,
       "Recommended series": null,
@@ -1237,6 +1438,7 @@
     },
     {
       " Stack": "stack053",
+      "Group": "Unallocated",
       "Metric": "container_network_transmit_packets_total",
       "Current series": null,
       "Recommended series": null,
@@ -1247,6 +1449,7 @@
     },
     {
       " Stack": "stack053",
+      "Group": "Unallocated",
       "Metric": "kube_secret_metadata_resource_version",
       "Current series": null,
       "Recommended series": null,
@@ -1257,6 +1460,7 @@
     },
     {
       " Stack": "stack053",
+      "Group": "Unallocated",
       "Metric": "kubelet_cgroup_manager_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1267,6 +1471,7 @@
     },
     {
       " Stack": "stack053",
+      "Group": "Unallocated",
       "Metric": "kubelet_pod_start_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1277,6 +1482,7 @@
     },
     {
       " Stack": "stack053",
+      "Group": "Unallocated",
       "Metric": "kubelet_runtime_operations_total",
       "Current series": null,
       "Recommended series": null,
@@ -1287,6 +1493,7 @@
     },
     {
       " Stack": "stack053",
+      "Group": "Unallocated",
       "Metric": "loki_write_request_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1297,6 +1504,7 @@
     },
     {
       " Stack": "stack053",
+      "Group": "Unallocated",
       "Metric": "storage_operation_duration_seconds_count",
       "Current series": null,
       "Recommended series": null,
@@ -1307,6 +1515,7 @@
     },
     {
       " Stack": "stack055",
+      "Group": "Unallocated",
       "Metric": "probe_all_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1317,6 +1526,7 @@
     },
     {
       " Stack": "stack055",
+      "Group": "Unallocated",
       "Metric": "probe_all_duration_seconds_count",
       "Current series": null,
       "Recommended series": null,
@@ -1327,6 +1537,7 @@
     },
     {
       " Stack": "stack055",
+      "Group": "Unallocated",
       "Metric": "probe_all_duration_seconds_sum",
       "Current series": null,
       "Recommended series": null,
@@ -1337,6 +1548,7 @@
     },
     {
       " Stack": "stack055",
+      "Group": "Unallocated",
       "Metric": "probe_all_success_count",
       "Current series": null,
       "Recommended series": null,
@@ -1347,6 +1559,7 @@
     },
     {
       " Stack": "stack055",
+      "Group": "Unallocated",
       "Metric": "probe_all_success_sum",
       "Current series": null,
       "Recommended series": null,
@@ -1357,6 +1570,7 @@
     },
     {
       " Stack": "stack055",
+      "Group": "Unallocated",
       "Metric": "probe_dns_lookup_time_seconds",
       "Current series": null,
       "Recommended series": null,
@@ -1367,6 +1581,7 @@
     },
     {
       " Stack": "stack055",
+      "Group": "Unallocated",
       "Metric": "probe_duration_seconds",
       "Current series": null,
       "Recommended series": null,
@@ -1377,6 +1592,7 @@
     },
     {
       " Stack": "stack055",
+      "Group": "Unallocated",
       "Metric": "probe_failed_due_to_regex",
       "Current series": null,
       "Recommended series": null,
@@ -1387,6 +1603,7 @@
     },
     {
       " Stack": "stack055",
+      "Group": "Unallocated",
       "Metric": "probe_http_content_length",
       "Current series": null,
       "Recommended series": null,
@@ -1397,6 +1614,7 @@
     },
     {
       " Stack": "stack055",
+      "Group": "Unallocated",
       "Metric": "probe_http_duration_seconds",
       "Current series": null,
       "Recommended series": null,
@@ -1407,6 +1625,7 @@
     },
     {
       " Stack": "stack072",
+      "Group": "Unallocated",
       "Metric": "gitlab_runner_api_request_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1417,6 +1636,7 @@
     },
     {
       " Stack": "stack072",
+      "Group": "Unallocated",
       "Metric": "gitlab_runner_job_queue_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1427,6 +1647,7 @@
     },
     {
       " Stack": "stack072",
+      "Group": "Unallocated",
       "Metric": "maas_http_request_latency_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1437,6 +1658,7 @@
     },
     {
       " Stack": "stack072",
+      "Group": "Unallocated",
       "Metric": "maas_http_request_query_latency_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1447,6 +1669,7 @@
     },
     {
       " Stack": "stack072",
+      "Group": "Unallocated",
       "Metric": "maas_http_response_size_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1457,6 +1680,7 @@
     },
     {
       " Stack": "stack072",
+      "Group": "Unallocated",
       "Metric": "maas_websocket_call_latency_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1467,6 +1691,7 @@
     },
     {
       " Stack": "stack072",
+      "Group": "Unallocated",
       "Metric": "node_cpu_guest_seconds_total",
       "Current series": null,
       "Recommended series": null,
@@ -1477,6 +1702,7 @@
     },
     {
       " Stack": "stack072",
+      "Group": "Unallocated",
       "Metric": "node_cpu_scaling_governor",
       "Current series": null,
       "Recommended series": null,
@@ -1487,6 +1713,7 @@
     },
     {
       " Stack": "stack072",
+      "Group": "Unallocated",
       "Metric": "node_scrape_collector_duration_seconds",
       "Current series": null,
       "Recommended series": null,
@@ -1497,6 +1724,7 @@
     },
     {
       " Stack": "stack072",
+      "Group": "Unallocated",
       "Metric": "node_scrape_collector_success",
       "Current series": null,
       "Recommended series": null,
@@ -1507,6 +1735,7 @@
     },
     {
       " Stack": "stack111",
+      "Group": "Unallocated",
       "Metric": "probe_all_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1517,6 +1746,7 @@
     },
     {
       " Stack": "stack111",
+      "Group": "Unallocated",
       "Metric": "probe_checks_total",
       "Current series": null,
       "Recommended series": null,
@@ -1527,6 +1757,7 @@
     },
     {
       " Stack": "stack113",
+      "Group": "Unallocated",
       "Metric": "grafanacloud_feo11y_app_info",
       "Current series": null,
       "Recommended series": null,
@@ -1537,6 +1768,7 @@
     },
     {
       " Stack": "stack158",
+      "Group": "Unallocated",
       "Metric": "django_http_requests_latency_seconds_by_view_method_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1547,6 +1779,7 @@
     },
     {
       " Stack": "stack158",
+      "Group": "Unallocated",
       "Metric": "http_server_request_duration_seconds_sum",
       "Current series": null,
       "Recommended series": null,
@@ -1557,6 +1790,7 @@
     },
     {
       " Stack": "stack158",
+      "Group": "Unallocated",
       "Metric": "http_server_requests_max_seconds",
       "Current series": null,
       "Recommended series": null,
@@ -1567,6 +1801,7 @@
     },
     {
       " Stack": "stack158",
+      "Group": "Unallocated",
       "Metric": "http_server_requests_seconds_sum",
       "Current series": null,
       "Recommended series": null,
@@ -1577,6 +1812,7 @@
     },
     {
       " Stack": "stack158",
+      "Group": "Unallocated",
       "Metric": "kafka_consumer_incoming_byte_rate",
       "Current series": null,
       "Recommended series": null,
@@ -1587,6 +1823,7 @@
     },
     {
       " Stack": "stack158",
+      "Group": "Unallocated",
       "Metric": "kafka_consumer_incoming_byte_total",
       "Current series": null,
       "Recommended series": null,
@@ -1597,6 +1834,7 @@
     },
     {
       " Stack": "stack158",
+      "Group": "Unallocated",
       "Metric": "kafka_consumer_outgoing_byte_rate",
       "Current series": null,
       "Recommended series": null,
@@ -1607,6 +1845,7 @@
     },
     {
       " Stack": "stack158",
+      "Group": "Unallocated",
       "Metric": "kafka_consumer_outgoing_byte_total",
       "Current series": null,
       "Recommended series": null,
@@ -1617,6 +1856,7 @@
     },
     {
       " Stack": "stack158",
+      "Group": "Unallocated",
       "Metric": "kafka_consumer_response_total",
       "Current series": null,
       "Recommended series": null,
@@ -1627,6 +1867,7 @@
     },
     {
       " Stack": "stack158",
+      "Group": "Unallocated",
       "Metric": "redis_commands_latencies_usec_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1637,6 +1878,7 @@
     },
     {
       " Stack": "stack170",
+      "Group": "Unallocated",
       "Metric": "http_client_requests_milliseconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1647,6 +1889,7 @@
     },
     {
       " Stack": "stack170",
+      "Group": "Unallocated",
       "Metric": "http_client_requests_milliseconds_count",
       "Current series": null,
       "Recommended series": null,
@@ -1657,6 +1900,7 @@
     },
     {
       " Stack": "stack170",
+      "Group": "Unallocated",
       "Metric": "http_server_requests_active_milliseconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1667,6 +1911,7 @@
     },
     {
       " Stack": "stack170",
+      "Group": "Unallocated",
       "Metric": "http_server_requests_active_milliseconds_count",
       "Current series": null,
       "Recommended series": null,
@@ -1677,6 +1922,7 @@
     },
     {
       " Stack": "stack170",
+      "Group": "Unallocated",
       "Metric": "http_server_requests_active_milliseconds_sum",
       "Current series": null,
       "Recommended series": null,
@@ -1687,6 +1933,7 @@
     },
     {
       " Stack": "stack170",
+      "Group": "Unallocated",
       "Metric": "http_server_requests_milliseconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1697,6 +1944,7 @@
     },
     {
       " Stack": "stack170",
+      "Group": "Unallocated",
       "Metric": "http_server_requests_milliseconds_sum",
       "Current series": null,
       "Recommended series": null,
@@ -1707,6 +1955,7 @@
     },
     {
       " Stack": "stack170",
+      "Group": "Unallocated",
       "Metric": "spring_data_repository_invocations_milliseconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1717,6 +1966,7 @@
     },
     {
       " Stack": "stack170",
+      "Group": "Unallocated",
       "Metric": "spring_data_repository_invocations_milliseconds_count",
       "Current series": null,
       "Recommended series": null,
@@ -1727,6 +1977,7 @@
     },
     {
       " Stack": "stack170",
+      "Group": "Unallocated",
       "Metric": "spring_data_repository_invocations_milliseconds_sum",
       "Current series": null,
       "Recommended series": null,
@@ -1737,6 +1988,7 @@
     },
     {
       " Stack": "stack177",
+      "Group": "Unallocated",
       "Metric": "db_client_connections_use_time_milliseconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1747,6 +1999,7 @@
     },
     {
       " Stack": "stack177",
+      "Group": "Unallocated",
       "Metric": "http_client_request_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1757,6 +2010,7 @@
     },
     {
       " Stack": "stack177",
+      "Group": "Unallocated",
       "Metric": "http_server_request_duration_seconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1767,6 +2021,7 @@
     },
     {
       " Stack": "stack177",
+      "Group": "Unallocated",
       "Metric": "system_disk_io_bytes_total",
       "Current series": null,
       "Recommended series": null,
@@ -1777,6 +2032,7 @@
     },
     {
       " Stack": "stack177",
+      "Group": "Unallocated",
       "Metric": "system_disk_io_time_seconds_total",
       "Current series": null,
       "Recommended series": null,
@@ -1787,6 +2043,7 @@
     },
     {
       " Stack": "stack177",
+      "Group": "Unallocated",
       "Metric": "system_disk_merged_total",
       "Current series": null,
       "Recommended series": null,
@@ -1797,6 +2054,7 @@
     },
     {
       " Stack": "stack177",
+      "Group": "Unallocated",
       "Metric": "system_disk_operation_time_seconds_total",
       "Current series": null,
       "Recommended series": null,
@@ -1807,6 +2065,7 @@
     },
     {
       " Stack": "stack177",
+      "Group": "Unallocated",
       "Metric": "system_disk_operations_total",
       "Current series": null,
       "Recommended series": null,
@@ -1817,6 +2076,7 @@
     },
     {
       " Stack": "stack177",
+      "Group": "Unallocated",
       "Metric": "system_disk_pending_operations",
       "Current series": null,
       "Recommended series": null,
@@ -1827,6 +2087,7 @@
     },
     {
       " Stack": "stack177",
+      "Group": "Unallocated",
       "Metric": "system_disk_weighted_io_time_seconds_total",
       "Current series": null,
       "Recommended series": null,
@@ -1837,6 +2098,7 @@
     },
     {
       " Stack": "stack193",
+      "Group": "Unallocated",
       "Metric": "temporal_long_request_failure_total",
       "Current series": null,
       "Recommended series": null,
@@ -1847,6 +2109,7 @@
     },
     {
       " Stack": "stack193",
+      "Group": "Unallocated",
       "Metric": "temporal_long_request_latency_milliseconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1857,6 +2120,7 @@
     },
     {
       " Stack": "stack193",
+      "Group": "Unallocated",
       "Metric": "temporal_long_request_latency_milliseconds_count",
       "Current series": null,
       "Recommended series": null,
@@ -1867,6 +2131,7 @@
     },
     {
       " Stack": "stack193",
+      "Group": "Unallocated",
       "Metric": "temporal_long_request_latency_milliseconds_sum",
       "Current series": null,
       "Recommended series": null,
@@ -1877,6 +2142,7 @@
     },
     {
       " Stack": "stack193",
+      "Group": "Unallocated",
       "Metric": "temporal_long_request_total",
       "Current series": null,
       "Recommended series": null,
@@ -1887,6 +2153,7 @@
     },
     {
       " Stack": "stack193",
+      "Group": "Unallocated",
       "Metric": "temporal_request_latency_milliseconds_bucket",
       "Current series": null,
       "Recommended series": null,
@@ -1897,6 +2164,7 @@
     },
     {
       " Stack": "stack193",
+      "Group": "Unallocated",
       "Metric": "temporal_request_latency_milliseconds_count",
       "Current series": null,
       "Recommended series": null,
@@ -1907,6 +2175,7 @@
     },
     {
       " Stack": "stack193",
+      "Group": "Unallocated",
       "Metric": "temporal_request_latency_milliseconds_sum",
       "Current series": null,
       "Recommended series": null,
@@ -1917,6 +2186,7 @@
     },
     {
       " Stack": "stack193",
+      "Group": "Unallocated",
       "Metric": "temporal_request_total",
       "Current series": null,
       "Recommended series": null,
@@ -1927,6 +2197,7 @@
     },
     {
       " Stack": "stack193",
+      "Group": "Unallocated",
       "Metric": "temporal_worker_start_total",
       "Current series": null,
       "Recommended series": null,

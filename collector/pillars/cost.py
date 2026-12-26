@@ -25,10 +25,12 @@ absent rather than becoming a zero or an inferred total.
 from __future__ import annotations
 
 import json
+from collections import defaultdict
 from collections.abc import Mapping
 from typing import Any
 
 from collector.coverage import Coverage
+from collector.stack_groups import UNALLOCATED
 
 # Inventory field pairs per billable signal. Graphite is included because 2 stacks genuinely use it;
 # it is absent from usage-insights `instance_type`, which is a different thing entirely.
@@ -46,8 +48,33 @@ SIGNAL_USAGE = {
 USAGE_FLOOR = 1000
 
 VIEW_SCHEMAS: dict[str, tuple[tuple[str, str], ...]] = {
+    "cost": (
+        (" Stack", "string"),
+        ("Group", "string"),
+        ("Region", "string"),
+        ("Active series", "number"),
+        ("Users (billed)", "number"),
+        ("Series per billed user", "number"),
+        ("Adaptive rules applied", "number"),
+        ("Adaptive recs pending", "number"),
+        ("Adaptive adopted", "boolean"),
+        ("Label values", "number"),
+        ("Label names", "number"),
+        ("Removable series", "number"),
+    ),
+    "cost_by_group": (
+        (" Group", "string"),
+        ("Stacks", "number"),
+        ("Active series", "number"),
+        ("Users (billed)", "number"),
+        ("Removable series", "number"),
+        ("Metrics savings measured stacks", "number"),
+        ("Pending GB", "number"),
+        ("Logs savings measured stacks", "number"),
+    ),
     "cost_adaptive_headroom": (
         (" Stack", "string"),
+        ("Group", "string"),
         ("Active series", "number"),
         ("Recs pending", "number"),
         ("Rules applied", "number"),
@@ -55,6 +82,7 @@ VIEW_SCHEMAS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "cost_cardinality_outliers": (
         (" Stack", "string"),
+        ("Group", "string"),
         ("Label values", "number"),
         ("Label names", "number"),
         ("Active series", "number"),
@@ -63,6 +91,7 @@ VIEW_SCHEMAS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "cost_adaptive_metric_recommendations": (
         (" Stack", "string"),
+        ("Group", "string"),
         ("Metric", "string"),
         ("Current series", "number"),
         ("Recommended series", "number"),
@@ -73,6 +102,7 @@ VIEW_SCHEMAS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "cost_adaptive_logs": (
         (" Stack", "string"),
+        ("Group", "string"),
         ("Recommendations", "number"),
         ("Pending", "number"),
         ("Applied", "number"),
@@ -165,15 +195,45 @@ def _cardinality(dataplane: dict[str, Any], slug: str) -> dict[str, Any] | None:
     return card if card.get("available") else None
 
 
+def _by_group(rows: list[dict[str, Any]], pending_gb: dict[str, float]) -> list[dict[str, Any]]:
+    members: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        members[row["Group"]].append(row)
+    result = []
+    for group, group_rows in sorted(members.items()):
+        metrics = [r["Removable series"] for r in group_rows if r["Removable series"] is not None]
+        logs = [pending_gb[r[" Stack"]] for r in group_rows if r[" Stack"] in pending_gb]
+        result.append(
+            {
+                " Group": group,
+                "Stacks": len(group_rows),
+                "Active series": sum(r["Active series"] for r in group_rows),
+                "Users (billed)": sum(r["Users (billed)"] for r in group_rows),
+                "Removable series": sum(metrics) if metrics else None,
+                "Metrics savings measured stacks": len(metrics),
+                "Pending GB": round(sum(logs), 6) if logs else None,
+                "Logs savings measured stacks": len(logs),
+            }
+        )
+    return result
+
+
 def build(
     stacks: list[dict[str, Any]],
     coverage: Coverage,
     dataplane: dict[str, Any] | None = None,
     adaptive_logs: dict[str, Any] | None = None,
+    *,
+    stack_groups: Mapping[str, str] | None = None,
 ) -> tuple[list[tuple[str, dict[str, str], float]], dict[str, list[dict[str, Any]]]]:
     """Inventory is required; `dataplane` (T3) and `adaptive_logs` (T2) each add an optional half."""
     dataplane = dataplane or {}
     adaptive_logs = adaptive_logs or {}
+    groups = stack_groups or {}
+
+    def group_for(slug: str) -> str:
+        return groups.get(slug, UNALLOCATED)
+
     rows: list[dict[str, Any]] = []
     metrics: list[tuple[str, dict[str, str], float]] = []
 
@@ -187,6 +247,7 @@ def build(
         rows.append(
             {
                 " Stack": slug,
+                "Group": group_for(slug),
                 "Region": s.get("regionSlug"),
                 "Active series": int(series),
                 "Users (billed)": int(billed),
@@ -198,6 +259,16 @@ def build(
                 "Adaptive adopted": am["adopted"] if am else None,
                 "Label values": card["label_values_count_total"] if card else None,
                 "Label names": card["label_names_count"] if card else None,
+                # Same qualification as Pillar F: never sum the bounded action queue or segment marginals.
+                "Removable series": am.get("remediable_series")
+                if (
+                    am
+                    and s.get("status") != "paused"
+                    and s.get("hmInstancePromUrl")
+                    and am.get("rules_applied") is not None
+                    and am.get("series_counts_complete") is True
+                )
+                else None,
             }
         )
 
@@ -295,13 +366,13 @@ def build(
     # `grafanacloud_logs_instance_adaptivelogs_bytes_dropped_
     # per_second` on the usage datasource, which needs no credential and no series of ours. Panel, not
     # pipeline.
-    logs_ok = [
-        v
-        for v in (adaptive_logs.get(str(s["slug"])) for s in stacks)
-        if isinstance(v, dict) and v.get("available")
-    ]
+    logs_ok = {
+        slug: v
+        for s in stacks
+        if isinstance(v := adaptive_logs.get(slug := str(s["slug"])), dict) and v.get("available")
+    }
     if logs_ok:
-        with_recs = [v for v in logs_ok if v.get("recommendations")]
+        with_recs = [v for v in logs_ok.values() if v.get("recommendations")]
         metrics.append(("gcinsight_cost_adaptivelogs_stacks_measured", {}, float(len(logs_ok))))
         metrics.append(
             ("gcinsight_cost_adaptivelogs_stacks_with_recommendations", {}, float(len(with_recs)))
@@ -318,21 +389,21 @@ def build(
             (
                 "gcinsight_cost_adaptivelogs_recommendations_total",
                 {},
-                float(sum(v.get("recommendations") or 0 for v in logs_ok)),
+                float(sum(v.get("recommendations") or 0 for v in logs_ok.values())),
             )
         )
         metrics.append(
             (
                 "gcinsight_cost_adaptivelogs_pending_total",
                 {},
-                float(sum(v.get("pending") or 0 for v in logs_ok)),
+                float(sum(v.get("pending") or 0 for v in logs_ok.values())),
             )
         )
         metrics.append(
             (
                 "gcinsight_cost_adaptivelogs_pending_bytes_total",
                 {},
-                float(sum(v.get("pending_bytes") or 0 for v in logs_ok)),
+                float(sum(v.get("pending_bytes") or 0 for v in logs_ok.values())),
             )
         )
         # The subset needing no review conversation, because nothing has queried those lines.
@@ -340,17 +411,18 @@ def build(
             (
                 "gcinsight_cost_adaptivelogs_pending_bytes_unqueried",
                 {},
-                float(sum(v.get("pending_bytes_unqueried") or 0 for v in logs_ok)),
+                float(sum(v.get("pending_bytes_unqueried") or 0 for v in logs_ok.values())),
             )
         )
-        for v in with_recs:
-            metrics.append(
-                (
-                    "gcinsight_cost_adaptivelogs_pending_bytes",
-                    {"stack": str(v["slug"])},
-                    float(v.get("pending_bytes") or 0),
+        for slug, v in logs_ok.items():
+            if v.get("recommendations"):
+                metrics.append(
+                    (
+                        "gcinsight_cost_adaptivelogs_pending_bytes",
+                        {"stack": slug},
+                        float(v.get("pending_bytes") or 0),
+                    )
                 )
-            )
 
     views: dict[str, list[dict[str, Any]]] = {
         "cost": sorted(rows, key=lambda r: -(r["Active series"] or 0)),
@@ -362,7 +434,8 @@ def build(
         # block above for why the bytes cannot be recovered.
         views["cost_adaptive_logs"] = [
             {
-                " Stack": str(v["slug"]),
+                " Stack": slug,
+                "Group": group_for(slug),
                 "Recommendations": v.get("recommendations"),
                 "Pending": v.get("pending"),
                 "Applied": v.get("applied"),
@@ -372,11 +445,15 @@ def build(
                 ),
                 "Levels": ", ".join(v.get("levels") or []) or None,
             }
-            for v in sorted(
-                (record for record in logs_ok if record.get("recommendations")),
-                key=lambda record: -(record.get("pending_bytes") or 0),
+            for slug, v in sorted(
+                ((slug, v) for slug, v in logs_ok.items() if v.get("recommendations")),
+                key=lambda item: -(item[1].get("pending_bytes") or 0),
             )
         ]
+    # A successful Logs read without recommendations is measured zero, even when absent from the queue.
+    pending_gb = dict.fromkeys(logs_ok, 0.0)
+    pending_gb.update({r[" Stack"]: r["Pending GB"] for r in views.get("cost_adaptive_logs", ())})
+    views["cost_by_group"] = _by_group(rows, pending_gb)
     # Emit ONLY with the data plane. Every tier writes every view it returns, so a T1 run would
     # overwrite T3's 106-row headroom table with an empty one and the panel would read "nothing to fix".
     if measured:
@@ -387,6 +464,7 @@ def build(
             [
                 {
                     " Stack": str(s["slug"]),
+                    "Group": group_for(str(s["slug"])),
                     "Metric": recommendation.get("metric"),
                     "Current series": recommendation.get("current_series"),
                     "Recommended series": recommendation.get("recommended_series"),
@@ -410,6 +488,7 @@ def build(
                 [
                     {
                         " Stack": str(s["slug"]),
+                        "Group": group_for(str(s["slug"])),
                         "Active series": int(_num(s, "hmInstancePromCurrentActiveSeries")),
                         "Recs pending": am["recommendations_pending"],
                         "Rules applied": am["rules_applied"],
@@ -428,6 +507,7 @@ def build(
             [
                 {
                     " Stack": str(s["slug"]),
+                    "Group": group_for(str(s["slug"])),
                     "Label values": card["label_values_count_total"],
                     "Label names": card["label_names_count"],
                     "Active series": int(_num(s, "hmInstancePromCurrentActiveSeries")),

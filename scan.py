@@ -32,7 +32,15 @@ import urllib.request  # noqa: F401 - Retain the transport patch seam used by th
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, NoReturn, TypedDict, cast
 
-from collector import awsio, config, credentials, outcome_events, ratecard, runtime_identity
+from collector import (
+    awsio,
+    config,
+    credentials,
+    outcome_events,
+    ratecard,
+    runtime_identity,
+    stack_groups,
+)
 from collector.coverage import FAILURE_ABORT_RATIO, Coverage
 from collector.emit import (
     ai_history,
@@ -90,6 +98,8 @@ RATECARD_KEY = "config/ratecard.csv"
 # The card is a small CSV. A bound keeps a misconfigured key from pulling an arbitrarily large
 # object into a Fargate task's memory.
 MAX_RATECARD_BYTES = 8 * 1024 * 1024
+STACK_GROUPS_KEY = "config/stack-groups.csv"
+MAX_STACK_GROUPS_BYTES = 1024 * 1024
 # D-LBL12: only label_inventory health uses this floor; shared coverage stays at 0.10 failures.
 LABEL_INVENTORY_FLOOR = 0.80
 # Concrete exception names on the public gcom/data-plane accounting paths, plus a residual
@@ -222,6 +232,19 @@ def load_ratecard(*, bucket: str = s3emit.BUCKET) -> ratecard.RateCard | None:
         return ratecard.loads(fetched.body.decode())
     except ratecard.InvalidRateCard as exc:
         raise ratecard.InvalidRateCard(f"{uri}: {exc}") from exc
+
+
+def load_stack_groups(*, bucket: str = s3emit.BUCKET) -> dict[str, str]:
+    """Read the optional grouping policy from the deployment bucket, not from scan state."""
+    try:
+        fetched = awsio.get_object(
+            bucket, STACK_GROUPS_KEY, region=s3emit.REGION, max_bytes=MAX_STACK_GROUPS_BYTES
+        )
+    except awsio.NotFound:
+        return {}
+    except awsio.AwsError as exc:
+        raise stack_groups.InvalidStackGroups(f"could not read the object: {exc}") from exc
+    return stack_groups.loads(fetched.body)
 
 
 def envelope(
@@ -1541,6 +1564,7 @@ def _fetch_inventory(client: ReadOnlyClient, cfg: config.Config):
 
 def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     stacks = _fetch_inventory(client, cfg)
+    groups = load_stack_groups(bucket=s3emit.BUCKET) if stacks else {}
     inventory_evidence = getattr(stacks, "evidence", None)
     coverage = Coverage(tier=cfg.tier, total=len(stacks))
     for s in stacks:
@@ -1614,6 +1638,7 @@ def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
         coverage,
         gap_first_seen=assistant_gaps(cfg, stacks, inputs.get("assistant"), gathered=False),
         ratecard=rate_card,
+        stack_groups=groups,
         score_weights=getattr(cfg, "coverage_score_weights", None),
         expected_retention_policy=getattr(cfg, "expected_retention_policy", ()),
         fleet_default_scrape_interval_seconds=getattr(
@@ -1713,6 +1738,7 @@ def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
 
 def run_t2(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     stacks = _fetch_inventory(client, cfg)
+    groups = load_stack_groups(bucket=s3emit.BUCKET) if stacks else {}
     inventory_evidence = getattr(stacks, "evidence", None)
     slugs = [str(s["slug"]) for s in stacks]
     if cfg.stack:
@@ -2104,6 +2130,7 @@ def run_t2(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
             ),
         ),
         ratecard=rate_card,
+        stack_groups=groups,
         score_weights=getattr(cfg, "coverage_score_weights", None),
         expected_retention_policy=getattr(cfg, "expected_retention_policy", ()),
         fleet_default_scrape_interval_seconds=getattr(
@@ -2142,6 +2169,7 @@ def run_t2(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
 def run_t3(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     """Six-hourly: cardinality, Adaptive Metrics recommendations, Fleet Management inventory."""
     stacks = _fetch_inventory(client, cfg)
+    groups = load_stack_groups(bucket=s3emit.BUCKET) if stacks else {}
     inventory_evidence = getattr(stacks, "evidence", None)
     if cfg.stack:
         stacks = [s for s in stacks if str(s["slug"]) == cfg.stack]
@@ -2172,6 +2200,7 @@ def run_t3(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
         coverage,
         gap_first_seen=assistant_gaps(cfg, stacks, inputs.get("assistant"), gathered=False),
         ratecard=rate_card,
+        stack_groups=groups,
         score_weights=getattr(cfg, "coverage_score_weights", None),
         expected_retention_policy=getattr(cfg, "expected_retention_policy", ()),
         fleet_default_scrape_interval_seconds=getattr(
@@ -2329,6 +2358,9 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
         return 2
     except RateCardReadFailed as exc:
         console_log("error", f"error: rate card could not be read  -  {exc}")
+        return 2
+    except stack_groups.InvalidStackGroups as exc:
+        console_log("error", f"error: {STACK_GROUPS_KEY}: {exc}")
         return 2
     finished = dt.datetime.now(dt.UTC)
     coverage_ratio = scan["meta"]["coverage_ratio"]
