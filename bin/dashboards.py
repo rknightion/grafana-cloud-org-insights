@@ -8264,6 +8264,25 @@ BUILDERS = {
     "labelling": d_labelling,
 }
 
+# Match each dashboard's first-load window to its underlying data cadence and review horizon:
+# 30d for monthly billing/contract views, 24h for live operational rates, and 7d for multi-day
+# scan-fed views (daily T2/T4 and 6-hourly T3). Sibling links keep `keepTime: True` so a user's
+# chosen incident range still carries across navigation.
+DEFAULT_TIME_FROM = {
+    "estate": "now-7d",
+    "cost": "now-7d",
+    "usage": "now-7d",
+    "maturity": "now-7d",
+    "risk": "now-7d",
+    "value": "now-7d",
+    "operations": "now-24h",
+    "commercial": "now-30d",
+    "ai": "now-30d",
+    "dashboards": "now-7d",
+    "coverage": "now-7d",
+    "labelling": "now-7d",
+}
+
 
 def assemble(
     name: str,
@@ -8399,22 +8418,7 @@ def assemble(
             "\n\n**No panel here uses the stack selection.** Links still carry it to other dashboards."
         )
 
-    time_from = "now-6h"
-    if name == "ai":
-        # Show the shape of monthly Assistant and token gauges, not just the latest hours.
-        time_from = "now-30d"
-    elif name in {
-        "estate",
-        "cost",
-        "usage",
-        "maturity",
-        "risk",
-        "value",
-        "labelling",
-        "dashboards",
-    }:
-        # A week shows multiple daily and six-hourly scan observations on first load.
-        time_from = "now-7d"
+    time_from = DEFAULT_TIME_FROM[name]
 
     spec = build.dashboard(
         title,

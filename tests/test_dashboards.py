@@ -1238,6 +1238,12 @@ class PanelShapeTest(unittest.TestCase):
         self.assertEqual(build.SCHEMA, "dashboard.grafana.app/v2")
         self.assertNotIn("alpha", build.SCHEMA)
 
+    def test_dashboard_builder_defaults_to_multi_day_window(self):
+        dash = build.dashboard(
+            "t", "d", {"a": build.text_panel("x", "y")}, [build.tab("One", ["a"])]
+        )
+        self.assertEqual(dash["spec"]["timeSettings"]["from"], "now-7d")
+
     def test_week_start_is_omitted_from_time_settings(self):
         """Setting `weekStart` has crashed renders."""
         dash = build.dashboard(
@@ -2384,17 +2390,45 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
             "maturity": "now-7d",
             "risk": "now-7d",
             "value": "now-7d",
-            "operations": "now-6h",
-            "commercial": "now-6h",
+            "operations": "now-24h",
+            "commercial": "now-30d",
             "ai": "now-30d",
             "dashboards": "now-7d",
-            "coverage": "now-6h",
+            "coverage": "now-7d",
             "labelling": "now-7d",
         }
+        self.assertEqual(set(expected), set(dashboards.BUILDERS))
         for name, time_from in expected.items():
             with self.subTest(dashboard=name):
                 _, artifact = dashboards.assemble(name, "infinity-uid")
-                self.assertEqual(artifact["spec"]["timeSettings"]["from"], time_from)
+                actual = artifact["spec"]["timeSettings"]["from"]
+                self.assertEqual(actual, time_from)
+                self.assertNotEqual(actual, "now-6h")
+                if build.DASHBOARD_INPUTS[name]:
+                    self.assertIn(actual, {"now-7d", "now-30d"})
+
+    def test_headline_stats_remain_interpretable_over_wider_windows(self):
+        from bin import dashboards
+
+        for name in dashboards.BUILDERS:
+            _, artifact = dashboards.assemble(name, "infinity-uid")
+            for key, element in artifact["spec"]["elements"].items():
+                viz = element["spec"]["vizConfig"]
+                if viz["group"] != "stat":
+                    continue
+                with self.subTest(dashboard=name, panel=key):
+                    calcs = viz["spec"]["options"]["reduceOptions"]["calcs"]
+                    self.assertEqual(calcs, ["lastNotNull"])
+                    queries = element["spec"]["data"]["spec"]["queries"]
+                    for query in queries:
+                        inner = query["spec"].get("query", {}).get("spec", {})
+                        if query["spec"]["query"]["group"] == "__expr__":
+                            if inner.get("type") == "reduce":
+                                self.assertEqual(inner.get("reducer"), "last")
+                            continue
+                        if not inner.get("range"):
+                            self.assertTrue(inner.get("instant"))
+                            self.assertTrue(key.startswith("ai_cost_"))
 
     # --- tabs and layout ---------------------------------------------------------------------------
     def test_the_new_tabs_exist(self):

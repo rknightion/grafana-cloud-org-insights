@@ -1342,7 +1342,7 @@ def dashboard(
     tags: Sequence[str] = (),
     variables: Sequence[dict[str, Any]] = (),
     links: Sequence[dict[str, Any]] = (),
-    time_from: str = "now-6h",
+    time_from: str = "now-7d",
 ) -> dict[str, Any]:
     """Assemble a v2 dashboard and assert the layout is complete before returning it."""
     placed: list[str] = []
