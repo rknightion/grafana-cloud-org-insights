@@ -2127,6 +2127,121 @@ class T3CarryPublicationOrderTest(unittest.TestCase):
         runner.assert_not_called()
 
 
+class T2CredentialSnapshotTest(unittest.TestCase):
+    optional_sources = (
+        "slo_inventory",
+        "synthetic_inventory",
+        "irm_integrations",
+        "irm_alert_groups",
+        "faro_apps",
+        "ml_jobs",
+        "cloud_accounts",
+        "pdc_networks",
+        "reports_inventory",
+        "playlists_inventory",
+        "library_panels_inventory",
+        "label_inventory",
+        "loki_volume",
+        "rule_inventory",
+        "ai_billing",
+    )
+
+    def run_scan(self, sweep, *, enabled):
+        from collector.httpclient import ReadOnlyClient, Response
+
+        stack = {"slug": "target", "status": "active"}
+        detail = {"target": {"slug": "target", "users": [], "plugins": []}}
+
+        def fetch_detail(_client, _cfg, selected, coverage, *, on_error):
+            coverage.record_ok("target")
+            return detail
+
+        def transport(request, timeout):
+            if request.full_url.split("?")[0].endswith("/usage/hero-stats"):
+                return Response(200, b'{"data":{"totalUserMessages":7}}', request.full_url)
+            return Response(404, b"{}", request.full_url)
+
+        env = {
+            "GCINSIGHT_READ_TOKEN": "read",
+            "GCINSIGHT_ORG_ID": "1",
+            "GCINSIGHT_WRITE_STACK": "target",
+            "GCINSIGHT_MIMIR_URL": "https://mimir.invalid",
+            "GCINSIGHT_MIMIR_TENANT": "1",
+            "GCINSIGHT_LOKI_URL": "https://loki.invalid",
+            "GCINSIGHT_LOKI_TENANT": "2",
+        }
+        if enabled:
+            env.update(
+                GCINSIGHT_READER_PRODUCT_READS=(
+                    "slo,synthetic-monitoring,synthetic-monitoring-query,irm-integrations,"
+                    "irm-alert-groups,faro-apps,ml-jobs,cloud-accounts,pdc-networks,reports,"
+                    "playlists,library-panels"
+                ),
+                GCINSIGHT_DASHBOARD_DETAIL_ENABLED="1",
+                GCINSIGHT_LABEL_INVENTORY_ENABLED="1",
+                GCINSIGHT_LOKI_VOLUME_ENABLED="1",
+                GCINSIGHT_RULE_INVENTORY_ENABLED="1",
+                GCINSIGHT_AI_BILLING_ENABLED="1",
+            )
+        with (
+            mock.patch.dict("os.environ", env, clear=True),
+            mock.patch.object(scan.gcom, "fetch_inventory", return_value=[stack]),
+            mock.patch.object(scan.gcom, "fetch_all_stack_detail", side_effect=fetch_detail),
+            mock.patch.object(scan.awsio, "get_parameters_by_path", sweep),
+            mock.patch.object(
+                scan.awsio, "get_object", side_effect=scan.awsio.NotFound("GetObject")
+            ),
+            mock.patch.object(
+                scan.urllib.request, "urlopen", side_effect=AssertionError("network")
+            ),
+        ):
+            cfg = config.load(tier="t2", dry_run=True, concurrency=1)
+            return scan.run_t2(ReadOnlyClient(transport=transport, max_attempts=1), cfg)
+
+    def test_one_sweep_even_for_an_empty_store_and_a_fresh_sweep_on_the_next_run(self):
+        sweep = mock.Mock(return_value=[])
+        result = self.run_scan(sweep, enabled=True)
+        self.assertEqual(sweep.call_count, 1, "a T2 run should make one SSM sweep")
+        for name in self.optional_sources:
+            self.assertNotEqual(result["meta"]["sources"][name].get("state"), "disabled", name)
+        self.run_scan(sweep, enabled=True)
+        self.assertEqual(sweep.call_count, 2, "the next T2 run needs its own snapshot")
+
+    def test_a_store_failure_is_unavailable_then_the_next_source_retries(self):
+        record = {"Name": "/test/target", "Value": '{"token":"fixture-reader"}'}
+        sweep = mock.Mock()
+
+        def get_parameters(*args, **kwargs):
+            if sweep.call_count == 1:
+                raise scan.awsio.AwsError("GetParametersByPath", code="AccessDenied")
+            return [record]
+
+        sweep.side_effect = get_parameters
+        result = self.run_scan(sweep, enabled=True)
+        self.assertNotIn("service_accounts", result["data"])
+        self.assertIn("service_accounts", result["meta"]["source_failures"])
+        reports = result["meta"]["sources"]
+        self.assertEqual(reports["service_accounts"]["available"], 0)
+        self.assertIn("credential store:", reports["service_accounts"]["error_samples"][0])
+        self.assertEqual(result["data"]["assistant"]["target"]["messages"], 7)
+        self.assertEqual(sweep.call_count, 2, "retry once, then reuse the recovered snapshot")
+
+    def test_optional_sources_still_produce_no_data_when_disabled(self):
+        result = self.run_scan(mock.Mock(return_value=[]), enabled=False)
+        self.assertEqual(
+            result["data"]["stack_detail"],
+            {"target": {"slug": "target", "users": [], "plugins": []}},
+        )
+        for name in self.optional_sources:
+            self.assertEqual(result["data"][name], {}, name)
+            source = result["meta"]["sources"][name]
+            self.assertEqual(
+                (source["state"], source["reason"], source["expected"]),
+                ("disabled", "not_selected", 0),
+                name,
+            )
+
+
 class T2SourceHealthTest(unittest.TestCase):
     def test_loki_retention_uses_org_cap_and_stack_reader_store_independently(self):
         client = object()
