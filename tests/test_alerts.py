@@ -17,6 +17,8 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stderr
+from io import StringIO
 from unittest import mock
 
 from bin import alerts
@@ -650,6 +652,57 @@ class TestPublishPreservesLiveState(unittest.TestCase):
             with self.subTest(rule=rule["title"]):
                 self.assertTrue(rule["isPaused"])
                 self.assertIsNone(rule["notification_settings"])
+
+    def test_publish_summary_matches_routing_in_write_payloads(self):
+        receiver = "new-contact"
+        writes: dict[str, list[dict]] = {"POST": [], "PUT": []}
+
+        def fake_api(method, path, token, body=None):
+            if path.endswith("/contact-points"):
+                return 200, [{"name": receiver}]
+            if method == "GET":
+                return 200, [live]
+            if "isPaused" in body:
+                writes[method].append(body)
+            return 200, {}
+
+        live = {**self.LIVE, "folderUID": "folder"}
+        with (
+            mock.patch.object(alerts, "BASE", "https://example.invalid"),
+            mock.patch.object(alerts, "FOLDER_UID", "folder"),
+            mock.patch.object(alerts, "_api", side_effect=fake_api),
+            mock.patch.dict("os.environ", {"GCINSIGHT_GRAFANA_TOKEN": "synthetic"}),
+        ):
+            for contact in (None, receiver):
+                with self.subTest(contact=contact), redirect_stderr(StringIO()) as stderr:
+                    writes["POST"].clear()
+                    writes["PUT"].clear()
+                    args = (
+                        ["--publish"] if contact is None else ["--publish", "--receiver", contact]
+                    )
+                    self.assertEqual(alerts.main(args), 0)
+
+                    (existing,) = writes["PUT"]
+                    self.assertEqual(existing["uid"], live["uid"])
+                    self.assertEqual(existing["isPaused"], live["isPaused"])
+                    self.assertEqual(
+                        existing["notification_settings"], live["notification_settings"]
+                    )
+                    self.assertTrue(writes["POST"])
+                    for created in writes["POST"]:
+                        self.assertTrue(created["isPaused"])
+                        self.assertEqual(
+                            created["notification_settings"],
+                            {"receiver": contact} if contact else None,
+                        )
+
+                    summary = stderr.getvalue()
+                    self.assertIn("existing rules kept", summary)
+                    if contact is None:
+                        self.assertIn("PAUSED and UNROUTED", summary)
+                    else:
+                        self.assertNotIn("UNROUTED", summary, "POSTs used receiver 'new-contact'")
+                        self.assertIn("PAUSED and routed to 'new-contact'", summary)
 
     def test_deactivate_really_does_pause_a_live_rule(self):
         """Otherwise there would be no way back down, and preservation would be a trap of its own."""
