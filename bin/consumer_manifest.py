@@ -1499,9 +1499,19 @@ def command_env(args: argparse.Namespace) -> int:
     validate(manifest)
     try:
         # The environment the module renders, omitted keys included as their defaults.
-        values = effective(manifest)["runtime"][args.kind]
+        runtime = effective(manifest)["runtime"]
+        values = runtime[args.kind]
     except KeyError as exc:
         raise ManifestError(f"unknown runtime projection {args.kind!r}") from exc
+    if args.kind == "alerts":
+        # The alert links target the dashboards projection. Pass its validated identity without
+        # making the shared value a second manifest key or changing existing projection digests.
+        values = {
+            **values,
+            "GCINSIGHT_DASHBOARD_UID_PREFIX": runtime["dashboards"][
+                "GCINSIGHT_DASHBOARD_UID_PREFIX"
+            ],
+        }
     for name, value in values.items():
         if "\n" in value or "\x00" in value:
             raise ManifestError(f"runtime value {name} is not shell-environment safe")

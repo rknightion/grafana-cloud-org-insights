@@ -322,6 +322,16 @@ data "aws_iam_policy_document" "scheduler" {
     }
   }
 
+  dynamic "statement" {
+    for_each = aws_sqs_queue.scheduler_dlq
+    content {
+      sid       = "SendFailedInvocationsToDlq"
+      effect    = "Allow"
+      actions   = ["sqs:SendMessage"]
+      resources = [statement.value.arn]
+    }
+  }
+
   statement {
     sid       = "TagStartedTasks"
     effect    = "Allow"

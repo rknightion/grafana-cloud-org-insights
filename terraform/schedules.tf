@@ -12,6 +12,9 @@
 resource "aws_scheduler_schedule" "scan" {
   for_each = local.tiers
 
+  # Scheduler must have its RunTask and optional DLQ grant before installing targets.
+  depends_on = [aws_iam_role_policy.scheduler]
+
   name        = "${local.inputs.name_prefix}-${each.key}"
   description = each.value.description != "" ? each.value.description : "${local.inputs.name_prefix} ${each.key} scan"
   group_name  = "default"
@@ -56,6 +59,13 @@ resource "aws_scheduler_schedule" "scan" {
         subnets          = var.subnet_ids
         security_groups  = local.security_group_ids
         assign_public_ip = local.inputs.assign_public_ip
+      }
+    }
+
+    dynamic "dead_letter_config" {
+      for_each = aws_sqs_queue.scheduler_dlq
+      content {
+        arn = dead_letter_config.value.arn
       }
     }
 

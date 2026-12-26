@@ -434,6 +434,17 @@ variable "schedule_retry_attempts" {
   default     = 2
 }
 
+variable "failure_notification_topic_arn" {
+  description = "Existing standard SNS topic ARN in the module's account and region for Scheduler delivery failures and non-zero ECS task stops. Null disables notifications. The caller owns the topic policy and subscriptions."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.failure_notification_topic_arn == null || can(regex("^arn:aws[a-z-]*:sns:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]{1,256}$", var.failure_notification_topic_arn))
+    error_message = "failure_notification_topic_arn must be null or a standard SNS topic ARN."
+  }
+}
+
 variable "log_retention_days" {
   description = "CloudWatch Logs retention for task output."
   type        = number
