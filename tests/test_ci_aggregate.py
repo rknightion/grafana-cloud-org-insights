@@ -13,8 +13,16 @@ import unittest
 from pathlib import Path
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml"
-REQUIRED = ("tests", "identifiers", "terraform", "zizmor", "privacy-sweep")
-PR_ONLY = ("privacy-sweep",)
+REQUIRED = (
+    "tests",
+    "identifiers",
+    "terraform",
+    "zizmor",
+    "privacy-sweep",
+    "image-inputs",
+    "image-build",
+)
+PR_ONLY = ("privacy-sweep", "image-inputs", "image-build")
 # The backlog freeze is not a job: it is a gated step of ci-success (folded in to save a runner start).
 FREEZE_MARKER = "      # The Backlog.md board is retired"
 REPO = "owner/repo"
@@ -29,6 +37,9 @@ def aggregate():
     needs = re.search(r"^    needs: \[([^\]]+)\]$", block, re.MULTILINE)
     assert needs is not None
     leaves = tuple(part.strip() for part in needs[1].split(","))
+    assert not (missing := sorted(set(REQUIRED) - set(leaves))), (
+        f"Missing ci-success needs: {', '.join(missing)}"
+    )
     assert set(leaves) == set(REQUIRED) == set(jobs) - {"ci-success"}
     assert len(leaves) == len(REQUIRED)
     assert "backlog-freeze" not in jobs
@@ -114,7 +125,7 @@ def enabled(condition, results):
     return any(state in results.values() for state in states)
 
 
-def run_aggregate(results, event="pull_request", head_repo=REPO):
+def run_aggregate(results, event="pull_request", head_repo=REPO, image_changed="true"):
     leaves, steps = aggregate()
     context = {
         "${{ github.event_name }}": event,
@@ -122,6 +133,9 @@ def run_aggregate(results, event="pull_request", head_repo=REPO):
         if event == "pull_request"
         else "",
         "${{ github.repository }}": REPO,
+        "${{ needs.image-inputs.outputs.changed }}": image_changed
+        if event == "pull_request"
+        else "",
     }
     output = []
     for condition, expressions, script in steps:
@@ -225,6 +239,23 @@ class CIAggregateTests(unittest.TestCase):
                 with self.subTest(leaf=leaf, state=state):
                     code, output = run_aggregate(with_state(scenario("pull_request"), leaf, state))
                     self.assertNotEqual(code, 0, f"Accepted {leaf}={state!r}: {output}")
+
+    def test_unrelated_pull_request_can_skip_only_the_image_build(self):
+        results = scenario("pull_request", **{"image-build": "skipped"})
+        code, output = run_aggregate(results, image_changed="false")
+        self.assertEqual(code, 0, output)
+        for leaf, state in (("image-build", "failure"), ("image-inputs", "skipped")):
+            with self.subTest(leaf=leaf, state=state):
+                code, output = run_aggregate(
+                    with_state(results, leaf, state), image_changed="false"
+                )
+                self.assertNotEqual(code, 0, output)
+
+    def test_pull_request_rejects_missing_or_unknown_image_scope(self):
+        for scope in ("", "unknown"):
+            with self.subTest(scope=scope):
+                code, output = run_aggregate(scenario("pull_request"), image_changed=scope)
+                self.assertNotEqual(code, 0, output)
 
     def test_push_and_dispatch_accept_skipped_pull_request_checks_only(self):
         for event in ("push", "workflow_dispatch"):
