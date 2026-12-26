@@ -47,8 +47,8 @@ default, with deployment overrides possible; see the [operator timetable](https:
 ## Named optional receipt risks
 
 Default-off product families are not blanket secret-free credentials. IRM integrations read also
-reaches secret-bearing configuration, but the collector calls counters only; its HTTP 206
-count-integrity acceptance is parked. ML job items can contain job-top-level `grafanaApiKey`, which
+reaches secret-bearing configuration, but the collector calls counters only; count-integrity
+acceptance remains parked. ML job items can contain job-top-level `grafanaApiKey`, which
 is dropped before the unchanged structural credential guard; nested/other known credentials still
 reject input. These owner-approved named risks do not admit lists, schedules, expressions or other
 product routes. AWS credential backend write isolation remains unknown despite GET-only collection.

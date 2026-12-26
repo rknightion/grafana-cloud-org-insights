@@ -52,6 +52,10 @@ The conditional DPM-aware calculation requires that billing basis, not a fixture
 
 Potential savings sum positive marginal reductions for add and update recommendations; active series is not the saving. Monetary estimates are absent without a complete rate card. Live billing panels have their own window and are not filtered by Stack. [Adaptive and pricing traps](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/docs/traps.md#adaptive-recommendations-and-rate-cards).
 
+The optional group table on **Biggest stacks** is an estate-wide snapshot, independent of the Stack
+selector. See [Stack groups](configuration.md#stack-groups-on-the-cost-dashboard) for the policy,
+input requirements and interpretation.
+
 ## Usage
 
 ![Usage dashboard screenshot](assets/screenshots/gcinsight-usage.png)
@@ -61,7 +65,7 @@ Potential savings sum positive marginal reductions for add and update recommenda
 | Overview, Adoption, Engagement | Which datasource types and capabilities are provisioned, and where is there recorded use? | Daily stack inventory and collector signals. |
 | Protocol adoption, Unread telemetry, Workload | What telemetry arrives, through which protocol, and which resources carry it? | Explicitly windowed signal inventory and data-plane measurements. |
 | Configured Faro apps, Configured forecast jobs, Configured AWS accounts, Configured PDC private networks, Configured reports | What optional configured objects were measured? | Default-off T2 counts, with per-input age; reports include disabled objects, AWS excludes unknown other providers, and PDC requires complete realm/page reads. |
-| Configured IRM integrations | What counter implementation is present? | Acceptance is parked on HTTP 206 partial-response handling; this tab is not an accepted delivered inventory. |
+| Configured IRM integrations | How many integrations are configured? | Default-off daily counter; HTTP 206 is unavailable and count-integrity acceptance remains parked. |
 
 Provisioning and production are distinct from human use. A sentinel detects its declared technology from a curated metric-name registry; the unmatched share remains visible and generic names are not treated as proof. [Signal classification traps](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/docs/traps.md#signal-label-inventory-mimir-loki-tempo-pyroscope).
 
@@ -220,4 +224,4 @@ missing-object exemptions. Metadata-only coverage selectors guard missing fields
 not fabricated zero coverage. Offline assembly and the upstream jsonframer API proof do not establish
 installed-plugin, browser or deployed-binary behaviour. Legitimately empty finding views use explicit schemas. See [Getting started](getting-started.md#build-the-dashboards-without-deploying-anything) for a synthetic local build. Publishing writes dashboards to the chosen stack and reads them back to verify the v2 resource envelopes.
 
-New alert rules publish paused and unrouted. Activation requires an explicit receiver; a plain publish preserves an existing rule's pause and routing. See [Operations](operations.md) before activating a rule on a live write stack.
+New alert rules publish paused and unrouted. Activation requires an explicit receiver; a plain publish preserves an existing rule's pause and routing. Each rule links to its recovery runbook and a dashboard panel. Check both links after publishing, including the [dashboard UID prefix](configuration.md#immutable-consumer-identity). See [Operations](operations.md) before activating a rule on a live write stack.

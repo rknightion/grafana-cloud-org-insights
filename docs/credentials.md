@@ -118,8 +118,8 @@ legacy-correct roles make no reconciliation discovery calls. Unsetting the query
 bounded discovery only for a held extra query that could be the Synthetic pair; other arbitrary
 queries stay dangerous. Pair repairs must not replace a working token.
 
-Faro, ML, AWS accounts, PDC and reports require HTTP 200 and complete validated envelopes. IRM
-implementation still admits HTTP 206; count-integrity acceptance is parked, not delivered. Its
+Faro, ML, AWS accounts, PDC, IRM integrations and reports require HTTP 200 and complete validated
+envelopes. IRM count-integrity acceptance remains parked. Its
 integrations read permission also reaches secret-bearing configuration, although only counters
 are called. ML job-top-level `grafanaApiKey` is dropped before the unchanged generic credential
 guard; nested/other credential fields remain rejected. All other identities and detail are dropped

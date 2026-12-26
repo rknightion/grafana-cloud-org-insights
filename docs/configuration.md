@@ -86,9 +86,9 @@ across four tiers, not a product-count time series or a stack multiplier.
 | `pdc-networks` | Policies matching exactly the current stack realm and `set:pdc-signing`, after complete reads of live inventory regions unioned with control realms and every validated page. Private-networks read plus PDC plugin access; server realm filtering is not trusted. Continuations are reconstructed on the fixed proxy, never fetched as supplied credential-bearing URLs. No tokens GET, connections POST or policy write is called. |
 | `library-panels` | Configured library panel counts only, not usage or rendered instances. Requires `library.panels:read@folders:*` plus existing baseline `folders:read@folders:*`, verified using the same token's effective permissions GET before exact-200 paged library collection. No model, target, creator or element ID is retained; unavailable wildcard coverage or incomplete pages are absent, never zero. No customer grant follows selection or default-off shipping. |
 | `reports` | Configured report objects, including disabled reports. Only `reports:read` at `reports:*`; no executions, delivery or scheduling activity. |
-| `irm-integrations` | Implementation exists for counters only, but acceptance is parked: its current transport still accepts HTTP 206. Do not enable it as an accepted delivered counter. Its permission also reaches secret-bearing integration configuration; lists, schedules and alert groups are not admitted. |
+| `irm-integrations` | Counter route only; requires exact HTTP 200. Count-integrity acceptance remains parked. Its permission also reaches secret-bearing integration configuration; lists and schedules are not admitted. |
 
-Faro, ML, AWS, PDC and reports require exact HTTP 200 and complete validated envelopes; valid empty
+Faro, ML, AWS, PDC, IRM integrations and reports require exact HTTP 200 and complete validated envelopes; valid empty
 collections measure zero, partial or unsupported responses are unavailable. General `Response.ok`
 is not this contract. All raw identities and details are discarded from these count outputs, not
 guaranteed erased from memory. ML transient-key receipt and IRM credential breadth are named owner
@@ -167,6 +167,10 @@ Generic identity defaults live in `collector.identity`, `collector.provision`, `
 output identity affects dashboard queries and alerts. Treat either as a reviewed consumer change,
 not cosmetic renaming.
 
+Alert recovery links use `GCINSIGHT_DASHBOARD_UID_PREFIX` to find the published panels. Outside
+manifest mode, set it to the same value for alert and dashboard builds; the default is `gcinsight`.
+Manifest mode supplies the dashboard projection's prefix to the alert environment.
+
 ## The rate card
 
 Optional, and read from `config/ratecard.csv` in the deployment bucket by the task role. Absence means volume-only panels, which is a supported state rather than a degraded one.
@@ -193,7 +197,9 @@ Currency and billing period come from the card. Metrics-series pricing is per 1,
 
 To group measured usage and Adaptive savings by team or cost centre, upload a UTF-8 CSV to
 `config/stack-groups.csv` in the deployment bucket. The collector task role reads it before gathering
-cost inputs. The file is optional and needs no Terraform input.
+cost inputs. The file is optional and needs no Terraform input. If you manage the task role outside
+the module, grant it `s3:GetObject` on this exact object when upgrading; a read failure stops T1, T2
+and T3 before publication, including when the policy is intended to be absent.
 
 ```csv
 stack,group
@@ -201,21 +207,25 @@ example-dev,Platform
 example-prod,Platform
 ```
 
-Use the exact stack slug and at most one row per slug. A group name is case-sensitive. Use 1 to 64
+The file must be at most 1048576 bytes and start with the exact header `stack,group`. Use the exact
+stack slug and at most one row per slug. A group name is case-sensitive. Use 1 to 64
 characters: ASCII letters, digits, spaces, full stops, underscores or hyphens. Start it with a letter
 or digit. `Unallocated` is reserved. Use group names safe to display to anyone who can see the Cost
 dashboard. Do not put personal data or credentials in the file.
 
-The collector matches only stacks in the current inventory. Unknown slugs are ignored. With no file,
+T1, T2 and T3 read the policy when live inventory is non-empty. The collector matches only stacks in
+the current inventory. Unknown slugs are ignored. With no file,
 or no match for a stack, its group is `Unallocated`. If the file is malformed or unreadable, the scan
 reports the policy error and does not replace the last good views. Correct or remove the file before
 running again.
 
-After the Adaptive inputs are available and the dashboard is rebuilt, the **Biggest stacks** tab
+After both the data-plane and Adaptive Logs inputs are available and the dashboard is rebuilt, the **Biggest stacks** tab
 shows an estate-wide table which does not follow the stack selector. It sums active series, billed
 users, and the separate measured Adaptive Metrics and Adaptive Logs savings. Read the measured stack
 counts alongside savings: a blank subtotal means no measurement, not zero. The table is not an
-invoice and reports no currency.
+invoice and reports no currency. Pending Logs GB has no stated window and is not a rate. A successful
+Logs read with no recommendations counts as measured zero. If either input is unavailable, the
+collector withholds the group view and retains its last-good object.
 
 ## Fleet Management default scrape interval
 
@@ -263,7 +273,9 @@ The subscription switch cannot stand alone. Failed deliveries have their own enc
 
 ## Optional panel plugins
 
-The shipped dashboards need no third-party panel plugins. If you adopt panels that use them, these are the minimum versions verified as Grafana 13.3 compatible from their installed manifests:
+The Cost dashboard's cardinality treemap uses `marcusolsson-treemap-panel`; its adjacent native table
+provides the ranked values if the plugin is unavailable. These are the minimum versions verified as
+Grafana 13.3 compatible from installed manifests:
 
 | Plugin ID | Minimum verified version |
 |---|---:|
@@ -272,4 +284,4 @@ The shipped dashboards need no third-party panel plugins. If you adopt panels th
 | `volkovlabs-variable-panel` | 5.2.0 |
 | `marcusolsson-treemap-panel` | 2.1.1 |
 
-They remain optional unless an adopted panel requires one of them.
+The other plugins are optional unless an adopted panel requires one of them.
