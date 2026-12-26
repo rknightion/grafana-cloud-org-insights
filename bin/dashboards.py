@@ -8508,6 +8508,15 @@ def _require_persisted_subset(expected: Any, actual: Any, path: str) -> None:
         raise ValueError(f"{path} changed from {expected!r} to {actual!r} while being persisted")
 
 
+def _stack_variable_spec(variables: object) -> dict[str, Any]:
+    if isinstance(variables, list):
+        for variable in variables:
+            spec = variable.get("spec") if isinstance(variable, dict) else None
+            if isinstance(spec, dict) and spec.get("name") == "stack":
+                return spec
+    return {}
+
+
 def verify_persisted(uid: str, expected: dict, resource: dict) -> None:
     """Refuse a write that Grafana accepted but normalised into a broken dashboard.
 
@@ -8660,6 +8669,20 @@ def verify_persisted(uid: str, expected: dict, resource: dict) -> None:
 
     _require_persisted_subset(wanted.get("layout"), persisted.get("layout"), "layout")
 
+    # Compare the authored settings, not surrounding defaults or the variable order.
+    time_settings = wanted.get("timeSettings")
+    if isinstance(time_settings, dict) and "from" in time_settings:
+        _require_persisted_subset(
+            {"timeSettings": {"from": time_settings["from"]}}, persisted, "dashboard"
+        )
+    stack = _stack_variable_spec(wanted.get("variables"))
+    if "hide" in stack:
+        _require_persisted_subset(
+            {"hide": stack["hide"]},
+            _stack_variable_spec(persisted.get("variables")),
+            "variables.stack",
+        )
+
     links = persisted.get("links")
     expected_links = wanted.get("links")
     if not isinstance(links, list) or not isinstance(expected_links, list):
@@ -8676,7 +8699,7 @@ def verify_persisted(uid: str, expected: dict, resource: dict) -> None:
             raise ValueError(f"link {index} has no usable title/url/type")
         if not isinstance(link.get("tags"), list):
             raise ValueError(f"link {index} tags is not a list")  # noqa: TRY004 - Saved spec verification reports ValueError for any contract mismatch.
-        for field in ("title", "url", "type", "includeVars", "keepTime"):
+        for field in ("title", "url", "type", "tooltip", "includeVars", "keepTime"):
             if link.get(field) != expected_link.get(field):
                 raise ValueError(f"link {index} changed {field!r} while being persisted")
 
