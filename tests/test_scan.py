@@ -2924,6 +2924,97 @@ class RateCardLoadingTest(unittest.TestCase):
         self.assertIn("config/ratecard.csv", message)
 
 
+class DryRunWithoutTargetsTest(unittest.TestCase):
+    read_env: ClassVar = {"GCINSIGHT_READ_TOKEN": "fixture-read", "GCINSIGHT_ORG_ID": "1"}
+
+    def run_cli(self, *args):
+        from collector.httpclient import ReadOnlyClient, Response
+
+        def transport(request, timeout):
+            path = request.full_url.split("?")[0]
+            self.assertEqual(request.method, "GET")
+            if path.endswith("/instances"):
+                items = [{"slug": "fixture-stack", "status": "active"}]
+            elif path.endswith(("/members", "/accesspolicies")):
+                items = []
+            else:
+                self.fail(f"unexpected source request: {path}")
+            return Response(200, json.dumps({"items": items}).encode(), request.full_url)
+
+        def read_client(**kwargs):
+            return ReadOnlyClient(**kwargs, transport=transport, max_attempts=1)
+
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.dict("os.environ", self.read_env, clear=True),
+            mock.patch.object(scan.s3emit, "BUCKET", ""),
+            mock.patch.object(scan.config, "HOST_RATE_LIMITS", {}),
+            mock.patch.object(scan, "ReadOnlyClient", side_effect=read_client),
+            mock.patch.object(scan, "_verified_ecs_runtime") as runtime,
+            mock.patch.object(scan.awsio, "_client", side_effect=AssertionError("AWS access")),
+            mock.patch.object(scan.mimir, "open_https", side_effect=AssertionError("Mimir write")),
+            mock.patch.object(scan.loki, "open_https", side_effect=AssertionError("Loki write")),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            rc = scan.main(["--tier", "t1", *args])
+        runtime.assert_not_called()
+        return (
+            rc,
+            stdout.getvalue(),
+            [json.loads(line)["message"] for line in stderr.getvalue().splitlines()],
+        )
+
+    def test_t1_with_only_read_credentials_validates_both_payloads(self):
+        rc, stdout, logs = self.run_cli("--dry-run")
+        self.assertEqual(rc, 0, logs)
+        summary = json.loads(stdout)
+        self.assertEqual(summary["event"], "scan_complete")
+        self.assertEqual(summary["stacks_scanned"], 1)
+        self.assertGreater(summary["series_emitted"], 0)
+        self.assertRegex("\n".join(logs), r"mimir: [1-9][0-9]* samples .*\(DRY-RUN\)")
+        self.assertRegex("\n".join(logs), r"loki: [1-9][0-9]* lines .*\(DRY-RUN\)")
+
+    def test_live_command_still_requires_write_settings_before_runtime_check(self):
+        rc, stdout, logs = self.run_cli()
+        self.assertEqual(rc, 2)
+        self.assertEqual(stdout, "")
+        self.assertIn("GCINSIGHT_WRITE_STACK is not set", logs[0])
+
+    def test_writers_still_reject_invalid_payloads_without_a_target(self):
+        mimir = scan.mimir.RemoteWriter("", "", "fixture-read", dry_run=True)
+        with self.assertRaises(scan.mimir.InvalidSeries):
+            mimir.push([("", {"stack": "fixture-stack"}, 1.0)])
+        loki = scan.loki.LokiWriter("", "", "fixture-read", dry_run=True)
+        with self.assertRaises(scan.loki.UnboundedStream):
+            loki.push([({"stack": "fixture-stack"}, {"value": 1})])
+
+    def test_writers_still_reject_missing_live_and_non_https_targets(self):
+        for writer, refused in (
+            (scan.mimir.RemoteWriter, scan.mimir.RemoteWriteRefused),
+            (scan.loki.LokiWriter, scan.loki.LokiPushRefused),
+        ):
+            for url, dry_run in (("", False), ("http://example.invalid", True), ("/", True)):
+                with self.subTest(writer=writer.__name__, url=url), self.assertRaises(refused):
+                    writer(url, "1", "fixture-read", dry_run=dry_run)
+
+    def test_missing_write_stack_reports_unavailable_without_a_store_read(self):
+        cfg = config.Config(**{**cfg_for().__dict__, "write_stack": "", "ai_billing_enabled": True})
+        stacks = [{"slug": "fixture-stack", "status": "active"}]
+        with mock.patch.object(
+            scan.awsio,
+            "get_parameters_by_path",
+            side_effect=scan.awsio.AwsError("GetParametersByPath"),
+        ) as sweep:
+            ai, ai_errors = scan.gather_ai_billing(FakeClient(), cfg, stacks)
+            adoption, adoption_errors = scan.gather_capability_adoption(FakeClient(), cfg, stacks)
+        self.assertFalse(ai.get("available"))
+        self.assertFalse(adoption.get("available"))
+        self.assertEqual(ai_errors, ["write_stack_missing"])
+        self.assertEqual(adoption_errors, ["write_stack_missing"])
+        sweep.assert_not_called()
+
+
 class LocalPublicationGuardTest(unittest.TestCase):
     def test_local_publication_is_refused_after_configuration_is_validated(self):
         with (
