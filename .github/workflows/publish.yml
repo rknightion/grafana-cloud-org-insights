@@ -62,7 +62,7 @@ jobs:
       id-token: write        # obtain keyless signing credentials
       attestations: write    # publish build provenance
       security-events: write # upload the Trivy SARIF report
-    uses: rknightion/.github/.github/workflows/container-publish.yml@97bf28985eafdc3d0eeddeff9c639e27c7a04ecf # v1.67.2
+    uses: rknightion/.github/.github/workflows/container-publish.yml@2a7445a6d28b0e02e7cc315ec42d1e670746f35e # v1.68.0
     with:
       release-tag: ${{ inputs.release-tag || '' }}
       checkout-ref: ${{ inputs.checkout-ref && needs.source.outputs.revision || '' }}
