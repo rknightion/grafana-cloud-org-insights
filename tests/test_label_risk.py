@@ -6,8 +6,14 @@ import datetime as dt
 import io
 import json
 import pathlib
+import ssl
+import subprocess
+import threading
+import time
 import unittest
 import urllib.parse
+from contextlib import ExitStack, contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import ClassVar
 from unittest import mock
 
@@ -26,6 +32,132 @@ NOW = dt.datetime(2026, 9, 30, 12, tzinfo=dt.UTC)
 STACK = {"slug": "obs-hub", "status": "active"}
 for signal, (host, tenant, _prefix) in source.SIGNALS.items():
     STACK.update({host: f"https://{signal}.example.test", tenant: 123})
+
+
+@contextmanager
+def _label_https_backend(context, routes):
+    class Backend(ThreadingHTTPServer):
+        daemon_threads = False
+        connections = 0
+
+        def get_request(self):
+            conn, address = super().get_request()
+            conn.settimeout(3)
+            try:
+                secure = context.wrap_socket(conn, server_side=True)
+            except OSError:
+                conn.close()
+                raise
+            self.connections += 1
+            return secure, address
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        disable_nagle_algorithm = True
+
+        def log_message(self, format, *args):
+            pass
+
+        def read_labels(self):
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            path = urllib.parse.urlsplit(self.path).path
+            status, body = routes.get((self.command, path), (404, b""))
+            self.wfile.write(
+                f"HTTP/1.1 {status} Synthetic\r\nContent-Length: {len(body)}\r\n\r\n".encode()
+                + body
+            )
+
+        do_GET = read_labels
+        do_POST = read_labels
+
+    with Backend(("localhost", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
+        thread.start()
+        try:
+            yield server
+        finally:
+            server.shutdown()
+            thread.join(timeout=3)
+
+
+def _run_https_label_probe(tmp_path, monkeypatch):
+    cert, key = tmp_path / "cert.pem", tmp_path / "key.pem"
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=localhost",
+            "-addext",
+            "subjectAltName=DNS:localhost",
+            "-out",
+            str(cert),
+            "-keyout",
+            str(key),
+        ],
+        check=True,
+        capture_output=True,
+        timeout=15,
+    )
+    monkeypatch.setenv("SSL_CERT_FILE", str(cert))
+    monkeypatch.setenv("no_proxy", "localhost")
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(cert, key)
+    routes = (
+        {
+            ("GET", "/api/prom/api/v1/labels"): (200, b'{"status":"success","data":["job"]}'),
+            ("GET", "/api/prom/api/v1/label/job/values"): (200, b'{"status":"success","data":[]}'),
+            ("GET", "/loki/api/v1/labels"): (200, b'{"status":"success","data":["job"]}'),
+            ("GET", "/loki/api/v1/label/job/values"): (200, b'{"status":"success","data":[]}'),
+        },
+        {
+            ("GET", "/tempo/api/v2/search/tags"): (
+                200,
+                b'{"scopes":[{"name":"resource","tags":["job"]}]}',
+            ),
+            ("GET", "/tempo/api/v2/search/tag/resource.job/values"): (200, b'{"tagValues":[]}'),
+            ("POST", "/querier.v1.QuerierService/LabelNames"): (200, b'{"names":["job"]}'),
+            ("POST", "/querier.v1.QuerierService/LabelValues"): (200, b'{"names":[]}'),
+        },
+    )
+    with ExitStack() as servers:
+        a, b = [servers.enter_context(_label_https_backend(tls, r)) for r in routes]
+        stack = {
+            "slug": "synthetic",
+            "hmInstancePromUrl": f"https://localhost:{a.server_port}",
+            "hmInstancePromId": 1,
+            "hlInstanceUrl": f"https://localhost:{a.server_port}",
+            "hlInstanceId": 2,
+            "htInstanceUrl": f"https://localhost:{b.server_port}",
+            "htInstanceId": 3,
+            "hpInstanceUrl": f"https://localhost:{b.server_port}",
+            "hpInstanceId": 4,
+        }
+        client = ReadOnlyClient(deadline=60)
+        start = time.monotonic()
+        result = source.probe_all(client, [stack], "synthetic-cap")
+        elapsed = time.monotonic() - start
+        assert {
+            name: row["keys_sampled"] for name, row in result["synthetic"]["signals"].items()
+        } == {
+            "metrics": 1,
+            "logs": 1,
+            "traces": 1,
+            "profiles": 1,
+        }
+        assert client.attempts.requests == 8 and client.attempts.by_status == {200: 8}
+        return (a.connections, b.connections), elapsed
+
+
+def test_label_probe_reuses_https_connections_per_backend(tmp_path, monkeypatch):
+    connections, _ = _run_https_label_probe(tmp_path, monkeypatch)
+    assert connections == (1, 1), f"expected one TLS connection per backend, got {connections}"
 
 
 class LabelRiskContracts(unittest.TestCase):
