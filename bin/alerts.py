@@ -1037,9 +1037,10 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
     elif not rc and paused:
+        new_routing = f"routed to {args.receiver!r}" if args.receiver else "UNROUTED"
         print(
-            "\nNEW rules published PAUSED and UNROUTED; existing rules kept whatever pause and routing "
-            "they already had. Unpause with `--activate --receiver <contact point>` once the schedules "
+            f"\nAny new rules were published PAUSED and {new_routing}; existing rules kept their pause and "
+            "routing. Unpause with `--activate --receiver <contact point>` once the schedules "
             "are enabled and one run of each tier has landed - until then the staleness rules are "
             "correctly in breach.",
             file=sys.stderr,
