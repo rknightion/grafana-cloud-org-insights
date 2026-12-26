@@ -386,6 +386,7 @@ def hydrate(
     inputs: dict[str, Any] = {}
     prov = Provenance()
     unavailable = unavailable or {}
+    scans_by_owner: dict[str, dict[str, Any] | None] = {}
 
     for name, owner in sorted(INPUT_OWNER.items()):
         if name in unavailable:
@@ -417,7 +418,9 @@ def hydrate(
             }
             continue
 
-        scan = loader(owner, bucket) if owner != tier else None
+        if owner != tier and owner not in scans_by_owner:
+            scans_by_owner[owner] = loader(owner, bucket)
+        scan = scans_by_owner.get(owner)
         if not scan:
             # A tier cannot hydrate from ITSELF: if this run did not gather the input, its own
             # latest.json does not have it either, and reading last run's copy back would make a

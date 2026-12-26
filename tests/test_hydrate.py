@@ -69,6 +69,30 @@ class HydrationSourcesTest(unittest.TestCase):
         self.assertEqual(prov["dataplane"]["age_seconds"], 2 * 3600)
         self.assertEqual(prov["access_policies"]["source"], "own")
 
+    def test_foreign_owner_is_loaded_once_per_hydration(self):
+        reads: list[str] = []
+        scans = {"t1": _scan("t1", "access_policies", [{"p": 1}])}
+
+        def load(owner: str, bucket: str):
+            reads.append(owner)
+            return scans.get(owner)
+
+        inputs, prov = hydrate.hydrate("t3", {}, now=NOW, loader=load)
+        self.assertCountEqual(reads, ["t1", "t2"], "load each foreign owner once")
+        self.assertEqual(inputs, {"access_policies": [{"p": 1}]})
+        self.assertTrue(prov.satisfied("access_policies"))
+        self.assertFalse(prov.satisfied("org_members"))  # Same scan, different input.
+        self.assertFalse(prov.satisfied("stack_detail"))  # Unreadable owner scan.
+
+        reads.clear()
+        scans["t1"] = _scan("t1", "access_policies", [{"p": 2}])
+        scans["t2"] = _scan("t2", "stack_detail", {"s": 1})
+
+        inputs, prov = hydrate.hydrate("t3", {}, now=NOW, loader=load)
+        self.assertCountEqual(reads, ["t1", "t2"], "read both owners again on the next call")
+        self.assertEqual(inputs, {"access_policies": [{"p": 2}], "stack_detail": {"s": 1}})
+        self.assertTrue(prov.satisfied("stack_detail"))
+
     def test_the_age_recorded_is_the_inputs_age_not_the_running_tiers(self):
         """The whole point of the provenance record. T1 runs hourly; a dataplane it hydrated can be
         hours old, and a dashboard reading T1's own timestamp would call that data minutes old."""
