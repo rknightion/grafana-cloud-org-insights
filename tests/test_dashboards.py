@@ -2279,6 +2279,28 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
         _uid, spec = self.dash.assemble("ai", "infinity-uid")
         self.assertEqual(spec["spec"]["timeSettings"]["from"], "now-30d")
 
+    def test_default_time_ranges_match_dashboard_cadences(self):
+        from bin import dashboards
+
+        expected = {
+            "estate": "now-7d",
+            "cost": "now-7d",
+            "usage": "now-7d",
+            "maturity": "now-7d",
+            "risk": "now-7d",
+            "value": "now-7d",
+            "operations": "now-6h",
+            "commercial": "now-6h",
+            "ai": "now-30d",
+            "dashboards": "now-7d",
+            "coverage": "now-6h",
+            "labelling": "now-7d",
+        }
+        for name, time_from in expected.items():
+            with self.subTest(dashboard=name):
+                _, artifact = dashboards.assemble(name, "infinity-uid")
+                self.assertEqual(artifact["spec"]["timeSettings"]["from"], time_from)
+
     # --- tabs and layout ---------------------------------------------------------------------------
     def test_the_new_tabs_exist(self):
         self.assertIn("Data loss", self._tabs("risk"))
