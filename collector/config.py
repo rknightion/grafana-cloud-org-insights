@@ -346,12 +346,17 @@ def load(
         )
     except observability_score.InvalidWeights as exc:
         raise MissingConfig(f"GCINSIGHT_COVERAGE_SCORE_WEIGHTS is invalid ({exc})") from exc
+    org_id = _require(*REQUIRED_ENV[0])
+    write_stack, mimir_url, mimir_tenant, loki_url, loki_tenant = (
+        os.environ.get(name, "").strip() if dry_run else _require(name, purpose)
+        for name, purpose in REQUIRED_ENV[1:]
+    )
     return Config(
         cap=cap,
         # Falls back to the read credential so a one-token interactive run still works. Deployment sets
         # both, and the runbook says so.
         write_token=os.environ.get("GCINSIGHT_WRITE_TOKEN", "").strip() or cap,
-        org_id=_require(*REQUIRED_ENV[0]),
+        org_id=org_id,
         tier=tier,
         dry_run=dry_run,
         limit=limit,
@@ -362,11 +367,11 @@ def load(
         # strictly shorter than the interval, and 21600 WAS the new interval. Observed runtime is 22s.
         deadline_seconds=deadline_seconds
         or {"t1": 900, "t2": 3600, "t3": 3600, "t4": 900}.get(tier, 900),
-        write_stack=_require(*REQUIRED_ENV[1]),
-        mimir_url=_require(*REQUIRED_ENV[2]),
-        mimir_tenant=_require(*REQUIRED_ENV[3]),
-        loki_url=_require(*REQUIRED_ENV[4]),
-        loki_tenant=_require(*REQUIRED_ENV[5]),
+        write_stack=write_stack,
+        mimir_url=mimir_url,
+        mimir_tenant=mimir_tenant,
+        loki_url=loki_url,
+        loki_tenant=loki_tenant,
         opt_out=tuple(s.strip() for s in os.environ.get(OPT_OUT_ENV, "").split(",") if s.strip()),
         coverage_score_weights=score_weights,
         dashboard_detail_enabled=_optional_bool(DASHBOARD_DETAIL_ENV),

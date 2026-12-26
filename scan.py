@@ -30,6 +30,7 @@ import os
 import sys
 import urllib.request  # noqa: F401 - Retain the transport patch seam used by the offline CLI tests.
 from collections.abc import Callable, Iterable, Mapping
+from functools import cache, partial
 from typing import Any, NoReturn, TypedDict, cast
 
 from collector import (
@@ -357,7 +358,11 @@ def publication_inputs(
 
 
 def gather_assistant(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]]
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Per-stack Assistant reads (PLAN 17E). T2 only  -  it is T2's second gatherer.
 
@@ -372,7 +377,7 @@ def gather_assistant(
     """
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable as exc:
         # NOT "the whole estate is missing its credential". That would fire the coverage alert on 273
         # stacks and publish an estate of zeros, from what is really one IAM or network failure.
@@ -403,7 +408,11 @@ def gather_assistant(
 
 
 def gather_adaptive_logs(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]]
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """T2's fourth gatherer: Adaptive Logs recommendations (PLAN 18.16).
 
@@ -417,7 +426,7 @@ def gather_adaptive_logs(
     """
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable as exc:
         console_log(
             "error",
@@ -446,18 +455,26 @@ def gather_adaptive_logs(
 
 
 def gather_adaptive_traces(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]]
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """T2 count-only plugin inventory; no raw fields or exception text in scan/log output."""
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable:
         return {}, ["adaptive_traces: credential store unavailable"]
     return adaptive_traces_src.probe_all(client, stacks, creds), []
 
 
 def gather_public_dashboards(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]]
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """T2's fifth gatherer: public-dashboard ENUMERATION (PLAN 18.17).
 
@@ -470,7 +487,7 @@ def gather_public_dashboards(
     """
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable as exc:
         console_log(
             "error",
@@ -495,7 +512,11 @@ def gather_public_dashboards(
 
 
 def gather_alert_routing(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]]
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """T2 stack-local alert-rule to contact-point routing inventory.
 
@@ -504,7 +525,7 @@ def gather_alert_routing(
     """
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable as exc:
         console_log(
             "error",
@@ -562,6 +583,8 @@ def gather_service_accounts(
     client: ReadOnlyClient,
     cfg: config.Config,
     stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """T2's service-account input, kept separate from `stack_detail` (PLAN 18.13).
 
@@ -575,7 +598,7 @@ def gather_service_accounts(
     """
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable as exc:
         # One IAM or network failure is not "the estate has no service accounts". Leave every record at
         # `not_gathered` so Pillar E says so, rather than publishing an inventory of zero.
@@ -598,7 +621,11 @@ def gather_service_accounts(
 
 
 def gather_insights(
-    client: ReadOnlyClient, cfg: config.Config, stacks: list[dict[str, Any]]
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Per-stack usage-insights reads (Pillar J). T2 only  -  T2's third gatherer.
 
@@ -613,7 +640,7 @@ def gather_insights(
     """
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable as exc:
         # One IAM or network failure, not an estate with no credentials. Publishing the latter would
         # blank every Pillar J panel and read as "nobody looks at any dashboard".
@@ -652,13 +679,15 @@ def gather_slo_inventory(
     client: ReadOnlyClient,
     cfg: config.Config,
     stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Daily count-only SLO definition inventory using the existing approved reader."""
     if not slo_reads_enabled():
         return {}, []
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable:
         return {}, ["slo_inventory: credential_store_unavailable"]
     data = slo_src.probe_all(
@@ -698,13 +727,15 @@ def gather_synthetic_inventory(
     client: ReadOnlyClient,
     cfg: config.Config,
     stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off count-only lists. Legacy product policy performs no HTTP or store read."""
     if not synthetic_reads_enabled():
         return {}, []
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable:
         return {}, ["synthetic_inventory: credential_store_unavailable"]
     data = synthetic_src.probe_all(
@@ -729,13 +760,15 @@ def gather_reports_inventory(
     client: ReadOnlyClient,
     cfg: config.Config,
     stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off configured reports; not execution or delivery activity."""
     if not reports_reads_enabled():
         return {}, []
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable:
         return {}, ["reports_inventory: credential_store_unavailable"]
     data = reports_src.probe_all(
@@ -756,13 +789,15 @@ def gather_library_panels_inventory(
     client: ReadOnlyClient,
     cfg: config.Config,
     stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off counts after same-token folder-wide coverage; private models stay transient."""
     if not library_panels_reads_enabled():
         return {}, []
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable:
         return {}, ["library_panels_inventory: credential_store_unavailable"]
     data = library_panels_src.probe_all(
@@ -783,13 +818,15 @@ def gather_playlists_inventory(
     client: ReadOnlyClient,
     cfg: config.Config,
     stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off configured playlist count only; no item or playlist content is retained."""
     if not playlists_reads_enabled():
         return {}, []
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable:
         return {}, ["playlists_inventory: credential_store_unavailable"]
     data = playlists_src.probe_all(
@@ -812,13 +849,14 @@ def gather_pdc_networks(
     stacks: list[dict[str, Any]],
     *,
     inventory: list[dict[str, Any]] | None = None,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off daily attributed private-network policy count only."""
     if not pdc_networks_reads_enabled():
         return {}, []
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable:
         return {}, ["pdc_networks: credential_store_unavailable"]
     data = pdc_networks_src.probe_all(
@@ -840,13 +878,15 @@ def gather_cloud_accounts(
     client: ReadOnlyClient,
     cfg: config.Config,
     stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off daily configured AWS account count only."""
     if not cloud_accounts_reads_enabled():
         return {}, []
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable:
         return {}, ["cloud_accounts: credential_store_unavailable"]
     data = cloud_accounts_src.probe_all(
@@ -867,13 +907,15 @@ def gather_ml_jobs(
     client: ReadOnlyClient,
     cfg: config.Config,
     stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off daily configured forecast job count only."""
     if not ml_jobs_reads_enabled():
         return {}, []
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable:
         return {}, ["ml_jobs: credential_store_unavailable"]
     data = ml_jobs_src.probe_all(
@@ -894,13 +936,15 @@ def gather_faro_apps(
     client: ReadOnlyClient,
     cfg: config.Config,
     stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off daily count-only app inventory."""
     if not faro_apps_reads_enabled():
         return {}, []
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable:
         return {}, ["faro_apps: credential_store_unavailable"]
     data = faro_apps_src.probe_all(
@@ -921,13 +965,15 @@ def gather_irm_integrations(
     client: ReadOnlyClient,
     cfg: config.Config,
     stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off daily configured integration count; no activity data leaves the source."""
     if not irm_integrations_reads_enabled():
         return {}, []
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable:
         return {}, ["irm_integrations: credential_store_unavailable"]
     data = irm_integrations_src.probe_all(
@@ -948,13 +994,15 @@ def gather_irm_alert_groups(
     client: ReadOnlyClient,
     cfg: config.Config,
     stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off API-default-window IRM alert-group count only."""
     if not irm_alert_groups_reads_enabled():
         return {}, []
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable:
         return {}, ["irm_alert_groups: credential_store_unavailable"]
     data = irm_alert_groups_src.probe_all(
@@ -1251,12 +1299,20 @@ def gather_signal_inventory(
     return data, errors
 
 
-def gather_ai_billing(client: ReadOnlyClient, cfg: config.Config, stacks):
+def gather_ai_billing(
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks,
+    *,
+    load_credentials: credentials.Loader | None = None,
+):
     """Aggregate upstream; no identity-bearing billing result enters the collector."""
     if not getattr(cfg, "ai_billing_enabled", False):
         return {}, []
+    if not cfg.write_stack:
+        return {"available": False, "reason": "write_stack_missing"}, ["write_stack_missing"]
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable:
         return {}, ["credential_store_unavailable"]
     record = ai_billing_src.probe(
@@ -1279,10 +1335,15 @@ def gather_capability_adoption(
     client: ReadOnlyClient,
     cfg: config.Config,
     stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """One bounded org-usage read through the write stack's narrowly scoped reader."""
+    if not cfg.write_stack:
+        reason = capability_adoption_src.WRITE_STACK_MISSING
+        return {"available": False, "reason": reason}, [reason]
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable as exc:
         console_log(
             "error",
@@ -1314,11 +1375,13 @@ def gather_loki_config(
     client: ReadOnlyClient,
     cfg: config.Config,
     stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Daily effective Loki limits and independent self-serve retention requests."""
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable as exc:
         # The org CAP can still read effective limits. Preserve that evidence in the in-memory record;
         # source health below prevents this failed owner run from replacing the last good T2 envelope.
@@ -1365,11 +1428,13 @@ def gather_dashboard_inventory(
     client: ReadOnlyClient,
     cfg: config.Config,
     stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Complete dashboard catalogue joined to the independently measured 31-day opening set."""
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable as exc:
         return {}, [f"credential store: {exc}"]
     catalog = stack_catalog.probe_dashboards_all(
@@ -1433,11 +1498,13 @@ def gather_datasource_query_cost(
     client: ReadOnlyClient,
     cfg: config.Config,
     stacks: list[dict[str, Any]],
+    *,
+    load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Bounded per-stack query cost joined to the read-only datasource catalogue."""
     errors: list[str] = []
     try:
-        creds = credentials.load_all()
+        creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable as exc:
         return {}, [f"credential store: {exc}"]
     catalog = stack_catalog.probe_datasources_all(
@@ -1564,7 +1631,9 @@ def _fetch_inventory(client: ReadOnlyClient, cfg: config.Config):
 
 def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     stacks = _fetch_inventory(client, cfg)
-    groups = load_stack_groups(bucket=s3emit.BUCKET) if stacks else {}
+    bucket = s3emit.BUCKET
+    read_s3 = bool(bucket) or not cfg.dry_run
+    groups = load_stack_groups(bucket=bucket) if stacks and read_s3 else {}
     inventory_evidence = getattr(stacks, "evidence", None)
     coverage = Coverage(tier=cfg.tier, total=len(stacks))
     for s in stacks:
@@ -1625,14 +1694,17 @@ def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     # publishes a COMPLETE view set rather than flattening nine views it cannot compute (PLAN 16.1).
     # Leaving them as None here was not a safe default: the pillars' honest `None` was overwritten onto
     # the bucket on top of T3's real figures every hour.
-    inputs, prov = hydrate.hydrate(
+    hydrate_inputs = (
+        hydrate.hydrate if read_s3 else partial(hydrate.hydrate, loader=lambda _tier, _bucket: None)
+    )
+    inputs, prov = hydrate_inputs(
         cfg.tier,
         {"access_policies": policies, **publishable},
         unavailable={**unavailable_inputs, **disabled_inputs(cfg)},
         enabled=set(hydrate.INPUT_OWNER) - disabled_inputs(cfg).keys(),
-        bucket=s3emit.BUCKET,
+        bucket=bucket,
     )
-    rate_card = load_ratecard(bucket=s3emit.BUCKET)
+    rate_card = load_ratecard(bucket=bucket) if read_s3 else None
     metrics, views, view_coverage = compose.build_all(
         stacks,
         coverage,
@@ -1654,7 +1726,7 @@ def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     carried: list[tuple[str, dict[str, str], float]] = []
     report: dict[str, Any] = {"available": False, "carried": 0, "age_seconds": None}
     try:
-        state = carry.load_state("t3", bucket=s3emit.BUCKET)
+        state = carry.load_state("t3", bucket=bucket) if read_s3 else {}
     except carry.StateUnavailable as exc:
         console_log("warn", f"carry-forward: no t3 state ({exc})  -  run `./scan.py --tier t3`")
     else:
@@ -1774,59 +1846,88 @@ def run_t2(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
                 if isinstance(counts, dict)
                 else {}
             )
-    service_accounts, service_account_errors = gather_service_accounts(client, cfg, selected)
+    # Share one lazy snapshot across this run only. A failed sweep raises without populating
+    # the cache, so the next eligible source can retry after the current source reports its gap.
+    load_credentials = cache(credentials.load_all)
+    service_accounts, service_account_errors = gather_service_accounts(
+        client, cfg, selected, load_credentials=load_credentials
+    )
     errors += service_account_errors
-    assistant, assistant_errors = gather_assistant(client, cfg, selected)
+    assistant, assistant_errors = gather_assistant(
+        client, cfg, selected, load_credentials=load_credentials
+    )
     errors += assistant_errors
-    insights_data, insights_errors = gather_insights(client, cfg, selected)
+    insights_data, insights_errors = gather_insights(
+        client, cfg, selected, load_credentials=load_credentials
+    )
     errors += insights_errors
     dashboard_inventory, dashboard_inventory_errors = gather_dashboard_inventory(
-        client, cfg, selected
+        client, cfg, selected, load_credentials=load_credentials
     )
     errors += dashboard_inventory_errors
     datasource_query_cost, datasource_query_cost_errors = gather_datasource_query_cost(
-        client,
-        cfg,
-        selected,
+        client, cfg, selected, load_credentials=load_credentials
     )
     errors += datasource_query_cost_errors
-    adaptive_logs, adaptive_logs_errors = gather_adaptive_logs(client, cfg, selected)
+    adaptive_logs, adaptive_logs_errors = gather_adaptive_logs(
+        client, cfg, selected, load_credentials=load_credentials
+    )
     errors += adaptive_logs_errors
-    adaptive_traces, adaptive_traces_errors = gather_adaptive_traces(client, cfg, selected)
+    adaptive_traces, adaptive_traces_errors = gather_adaptive_traces(
+        client, cfg, selected, load_credentials=load_credentials
+    )
     errors += adaptive_traces_errors
-    pubdash, pubdash_errors = gather_public_dashboards(client, cfg, selected)
+    pubdash, pubdash_errors = gather_public_dashboards(
+        client, cfg, selected, load_credentials=load_credentials
+    )
     errors += pubdash_errors
-    alert_routing, alert_routing_errors = gather_alert_routing(client, cfg, selected)
+    alert_routing, alert_routing_errors = gather_alert_routing(
+        client, cfg, selected, load_credentials=load_credentials
+    )
     errors += alert_routing_errors
-    slo_inventory, slo_inventory_errors = gather_slo_inventory(client, cfg, selected)
+    slo_inventory, slo_inventory_errors = gather_slo_inventory(
+        client, cfg, selected, load_credentials=load_credentials
+    )
     errors += slo_inventory_errors
     synthetic_inventory, synthetic_inventory_errors = gather_synthetic_inventory(
-        client, cfg, selected
+        client, cfg, selected, load_credentials=load_credentials
     )
     errors += synthetic_inventory_errors
-    irm_integrations, irm_integrations_errors = gather_irm_integrations(client, cfg, selected)
+    irm_integrations, irm_integrations_errors = gather_irm_integrations(
+        client, cfg, selected, load_credentials=load_credentials
+    )
     errors += irm_integrations_errors
-    irm_alert_groups, irm_alert_groups_errors = gather_irm_alert_groups(client, cfg, selected)
+    irm_alert_groups, irm_alert_groups_errors = gather_irm_alert_groups(
+        client, cfg, selected, load_credentials=load_credentials
+    )
     errors += irm_alert_groups_errors
-    ml_jobs, ml_jobs_errors = gather_ml_jobs(client, cfg, selected)
+    ml_jobs, ml_jobs_errors = gather_ml_jobs(
+        client, cfg, selected, load_credentials=load_credentials
+    )
     errors += ml_jobs_errors
-    pdc_networks, pdc_networks_errors = gather_pdc_networks(client, cfg, selected, inventory=stacks)
+    pdc_networks, pdc_networks_errors = gather_pdc_networks(
+        client, cfg, selected, inventory=stacks, load_credentials=load_credentials
+    )
     errors += pdc_networks_errors
-    reports_inventory, reports_inventory_errors = gather_reports_inventory(client, cfg, selected)
+    reports_inventory, reports_inventory_errors = gather_reports_inventory(
+        client, cfg, selected, load_credentials=load_credentials
+    )
     errors += reports_inventory_errors
     playlists_inventory, playlists_inventory_errors = gather_playlists_inventory(
-        client, cfg, selected
+        client, cfg, selected, load_credentials=load_credentials
     )
     errors += playlists_inventory_errors
     library_panels_inventory, library_panels_inventory_errors = gather_library_panels_inventory(
-        client,
-        cfg,
-        selected,
+        client, cfg, selected, load_credentials=load_credentials
     )
     errors += library_panels_inventory_errors
-    cloud_accounts, cloud_accounts_errors = gather_cloud_accounts(client, cfg, selected)
+    cloud_accounts, cloud_accounts_errors = gather_cloud_accounts(
+        client, cfg, selected, load_credentials=load_credentials
+    )
     errors += cloud_accounts_errors
-    faro_apps, faro_apps_errors = gather_faro_apps(client, cfg, selected)
+    faro_apps, faro_apps_errors = gather_faro_apps(
+        client, cfg, selected, load_credentials=load_credentials
+    )
     errors += faro_apps_errors
     signal_inventory, signal_inventory_errors = gather_signal_inventory(client, cfg, selected)
     errors += signal_inventory_errors
@@ -1837,11 +1938,16 @@ def run_t2(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
         client,
         cfg,
         stacks,
+        load_credentials=load_credentials,
     )
     errors += capability_adoption_errors
-    ai_billing, ai_billing_errors = gather_ai_billing(client, cfg, stacks)
+    ai_billing, ai_billing_errors = gather_ai_billing(
+        client, cfg, stacks, load_credentials=load_credentials
+    )
     errors += ai_billing_errors
-    loki_config, loki_config_errors = gather_loki_config(client, cfg, selected)
+    loki_config, loki_config_errors = gather_loki_config(
+        client, cfg, selected, load_credentials=load_credentials
+    )
     errors += loki_config_errors
 
     # Decide publication eligibility BEFORE hydration or composition. A non-empty per-stack mapping is
@@ -2522,6 +2628,7 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
 
     # Native remote_write to the target stack. Never the OTLP gateway (SPEC §5.3).
     # The WRITE credential, not the scanning one (PLAN 0.3). Scoped to obs-hub's stack realm.
+    write_target = cfg.write_stack or "(no write stack)"
     writer = mimir.RemoteWriter(
         cfg.mimir_url, cfg.mimir_tenant, cfg.write_token, dry_run=cfg.dry_run
     )
@@ -2529,7 +2636,7 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
         written = writer.push(emit["metrics"])
         console_log(
             "info",
-            f"mimir: {written} samples → {cfg.write_stack} "
+            f"mimir: {written} samples → {write_target} "
             f"({'DRY-RUN' if cfg.dry_run else writer.url})",
         )
     except (mimir.RemoteWriteFailed, mimir.InvalidSeries) as exc:
@@ -2564,7 +2671,7 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
         lines = lokiw.push(events)
         console_log(
             "info",
-            f"loki: {lines} lines → {cfg.write_stack} ({'DRY-RUN' if cfg.dry_run else lokiw.url})",
+            f"loki: {lines} lines → {write_target} ({'DRY-RUN' if cfg.dry_run else lokiw.url})",
         )
     except (loki.LokiPushFailed, loki.UnboundedStream) as exc:
         console_log("error", f"loki: PUSH FAILED  -  {exc}")

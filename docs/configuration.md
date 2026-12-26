@@ -9,10 +9,10 @@ Everything is supplied through the process environment. **No deployment identifi
 
 ## Required scan configuration
 
-`collector.config.load()` requires the org, write stack, both endpoints and both tenants even with
-`--dry-run`. The bucket is required for S3-backed hydration, rate-card and diff reads and for
-publication. A dry run suppresses writes, not reads. Local publishing is refused; use deployed ECS
-task definitions for production or manual publishing.
+A scan requires the org ID and a read token. Publishing also requires the write stack, both
+endpoints and both tenants. The bucket is required for S3-backed hydration, rate-card and diff
+reads and for publication. See [Getting started](getting-started.md) for a T1 dry run without
+publication settings. Local publishing is refused; use deployed ECS task definitions.
 
 | Variable | Meaning |
 |---|---|

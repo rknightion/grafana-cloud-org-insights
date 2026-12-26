@@ -234,9 +234,9 @@ class RemoteWriter:
         timeout: float = 60.0,
     ) -> None:
         base = base_url.rstrip("/")
-        if not base.startswith("https://"):
+        if (base_url or not dry_run) and not base.startswith("https://"):
             raise RemoteWriteRefused(f"remote_write must be https, got {base_url!r}")
-        if not base.endswith(WRITE_PATH):
+        if base and not base.endswith(WRITE_PATH):
             base = base + WRITE_PATH
         self.url = base
         self.tenant = str(tenant)
