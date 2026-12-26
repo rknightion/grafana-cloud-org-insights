@@ -633,6 +633,27 @@ On the Risk dashboard's Collectors tab, use the scrape interval table to identif
 behind the trend. Review the intended cadence with the pipeline owner before raising the interval or
 recording an exception. Unparsed intervals are unknown, not compliant.
 
+### Active-series surge
+
+The surge rule is off by default. Add `--active-series-surge` to `--list` to preview it, then to
+`--publish` to create it paused and unrouted. Verify the rule and its Cost dashboard link before
+using the flag with `--activate --receiver <contact-point-name>`. Use it with `--deactivate` to pause
+and unroute the rule. The flag selects this rule alone, so these commands do not change health rule
+routing. Commands without the flag leave an installed surge rule alone. Existing
+`GCINSIGHT_ALERT_RULE_UIDS_JSON` mappings still work; add the optional `active_series_surge` key only
+to override its default UID.
+
+The rule checks `gcinsight_stack_active_series` per stack. It compares the latest observation in
+3 hours to the peak in the preceding 24 hours. A peak below 10,000, a missing window or a query error
+does not alert. A count more than 50% above the peak must remain above it for 15 minutes. Sparse
+scans can miss short spikes, and sustained growth eventually becomes part of the baseline. The rule
+cannot distinguish expected growth from a problem, and silence does not mean full scan coverage.
+
+Use the stack label to filter the Cost dashboard's Active series panel. Check for changes in
+workloads and metric cardinality. The signal is active-series volume, not billed usage or cost. It
+does not cover DPM-only changes, other signals, digests or showback. Review the threshold against
+your stack history before unpausing it.
+
 ### AWS task failure notifications
 
 The [optional SNS destination](terraform/README.md#optional-aws-task-failure-notifications) works

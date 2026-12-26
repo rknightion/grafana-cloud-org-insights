@@ -17,6 +17,8 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stderr
+from io import StringIO
 from unittest import mock
 
 from bin import alerts
@@ -355,7 +357,7 @@ class TestBlastRadius(unittest.TestCase):
 
     def test_uids_are_declared_and_unique(self):
         """Normal updates key on uid, so every rule needs one stable identity from its first POST."""
-        rules = alerts.build_all()
+        rules = alerts.build_all(include_active_series_surge=True)
         uids = [r["uid"] for r in rules]
         self.assertTrue(all(uids))
         self.assertEqual(len(uids), len(set(uids)))
@@ -411,6 +413,7 @@ class TestNotificationRouting(unittest.TestCase):
             paused=True,
             receiver=None,
             preserve_live_state=False,
+            only_active_series_surge=False,
         )
 
     def test_dry_run_is_refused_for_every_write_mode_except_title_migration(self):
@@ -458,6 +461,70 @@ class TestNotificationRouting(unittest.TestCase):
             self.assertEqual(alerts.main(["--contact-points"]), 0)
 
 
+class TestActiveSeriesSurge(unittest.TestCase):
+    FLAG = "--active-series-surge"
+    UID = "gcinsight-active-series-surge"
+
+    def setUp(self):
+        self.live: dict[str, dict] = {}
+        self.writes: list[str] = []
+        self.enterContext(mock.patch.object(alerts, "BASE", "https://example.invalid"))
+        self.enterContext(mock.patch.object(alerts, "FOLDER_UID", "folder"))
+        self.enterContext(mock.patch.dict("os.environ", {"GCINSIGHT_GRAFANA_TOKEN": "synthetic"}))
+        self.enterContext(mock.patch.object(alerts, "_api", side_effect=self._api))
+
+    def _api(self, method, path, token, body=None):
+        if method == "GET":
+            if path.endswith("/contact-points"):
+                return 200, [{"name": "cost"}, {"name": "health"}]
+            return 200, list(self.live.values())
+        if "uid" in body:
+            self.writes.append(body["uid"])
+            self.live[body["uid"]] = body
+        return 200, {}
+
+    def test_opt_in_creation_and_later_republishes_keep_safe_routing(self):
+        self.assertEqual(alerts.main(["--publish"]), 0)
+        self.assertNotIn(self.UID, self.writes)
+
+        self.assertEqual(alerts.main(["--publish", self.FLAG, "--receiver", "cost"]), 0)
+        new = self.live[self.UID]
+        self.assertTrue(new["isPaused"])
+        self.assertIsNone(new["notification_settings"])
+        self.assertEqual(new["noDataState"], "OK")
+        self.assertEqual(new["execErrState"], "OK")
+
+        self.writes.clear()
+        self.assertEqual(alerts.main(["--activate", self.FLAG, "--receiver", "cost"]), 0)
+        self.assertEqual(self.writes, [self.UID])
+        active = self.live[self.UID]
+        self.assertFalse(active["isPaused"])
+        self.assertEqual(active["notification_settings"], {"receiver": "cost"})
+        self.assertEqual(alerts.main(["--publish", self.FLAG]), 0)
+        self.assertEqual(self.live[self.UID], active)
+
+        self.writes.clear()
+        self.assertEqual(alerts.main(["--activate", "--receiver", "health"]), 0)
+        self.assertNotIn(self.UID, self.writes)
+        self.assertEqual(self.live[self.UID], active)
+
+        self.assertEqual(alerts.main(["--deactivate", self.FLAG]), 0)
+        self.assertTrue(self.live[self.UID]["isPaused"])
+        self.assertIsNone(self.live[self.UID]["notification_settings"])
+
+    def test_cannot_activate_before_publish_or_without_a_named_contact_point(self):
+        with self.assertRaisesRegex(SystemExit, "publish the active-series surge rule paused"):
+            alerts.main(["--activate", self.FLAG, "--receiver", "cost"])
+        self.assertEqual(self.writes, [])
+
+        self.assertEqual(alerts.main(["--publish", self.FLAG]), 0)
+        self.writes.clear()
+        self.assertEqual(alerts.main(["--activate", self.FLAG]), 2)
+        self.assertEqual(alerts.main(["--activate", self.FLAG, "--receiver", "absent"]), 2)
+        self.assertEqual(self.writes, [])
+        self.assertTrue(self.live[self.UID]["isPaused"])
+
+
 class TestJsonOutput(unittest.TestCase):
     def test_rule_filenames_drop_the_title_separator(self):
         with tempfile.TemporaryDirectory() as output:
@@ -479,6 +546,7 @@ class TestJsonOutput(unittest.TestCase):
             "gcinsight-input": ("estate", "t_input_avail"),
             "gcinsight-credential-gap": ("ai", "tbl_ai_coverage"),
             "gcinsight-fleet-fast-scrape": ("risk", "t_scrape_fast"),
+            "gcinsight-active-series-surge": ("cost", "t_series"),
         }
         with (
             mock.patch.dict("os.environ", {"GCINSIGHT_DASHBOARD_UID_PREFIX": "synthetic"}),
@@ -486,10 +554,11 @@ class TestJsonOutput(unittest.TestCase):
             tempfile.TemporaryDirectory() as output,
         ):
             self.assertEqual(alerts.main(["--out", output]), 0)
+            self.assertEqual(alerts.main(["--out", output, "--active-series-surge"]), 0)
             rules = [json.loads(path.read_text()) for path in pathlib.Path(output).glob("*.json")]
             rendered = {
                 name: dashboards.assemble(name, "synthetic-ds", _resolve_canonical_links=False)
-                for name in ("estate", "ai", "risk")
+                for name in ("estate", "ai", "risk", "cost")
             }
 
         self.assertEqual({rule["uid"] for rule in rules}, set(targets))
@@ -583,6 +652,57 @@ class TestPublishPreservesLiveState(unittest.TestCase):
             with self.subTest(rule=rule["title"]):
                 self.assertTrue(rule["isPaused"])
                 self.assertIsNone(rule["notification_settings"])
+
+    def test_publish_summary_matches_routing_in_write_payloads(self):
+        receiver = "new-contact"
+        writes: dict[str, list[dict]] = {"POST": [], "PUT": []}
+
+        def fake_api(method, path, token, body=None):
+            if path.endswith("/contact-points"):
+                return 200, [{"name": receiver}]
+            if method == "GET":
+                return 200, [live]
+            if "isPaused" in body:
+                writes[method].append(body)
+            return 200, {}
+
+        live = {**self.LIVE, "folderUID": "folder"}
+        with (
+            mock.patch.object(alerts, "BASE", "https://example.invalid"),
+            mock.patch.object(alerts, "FOLDER_UID", "folder"),
+            mock.patch.object(alerts, "_api", side_effect=fake_api),
+            mock.patch.dict("os.environ", {"GCINSIGHT_GRAFANA_TOKEN": "synthetic"}),
+        ):
+            for contact in (None, receiver):
+                with self.subTest(contact=contact), redirect_stderr(StringIO()) as stderr:
+                    writes["POST"].clear()
+                    writes["PUT"].clear()
+                    args = (
+                        ["--publish"] if contact is None else ["--publish", "--receiver", contact]
+                    )
+                    self.assertEqual(alerts.main(args), 0)
+
+                    (existing,) = writes["PUT"]
+                    self.assertEqual(existing["uid"], live["uid"])
+                    self.assertEqual(existing["isPaused"], live["isPaused"])
+                    self.assertEqual(
+                        existing["notification_settings"], live["notification_settings"]
+                    )
+                    self.assertTrue(writes["POST"])
+                    for created in writes["POST"]:
+                        self.assertTrue(created["isPaused"])
+                        self.assertEqual(
+                            created["notification_settings"],
+                            {"receiver": contact} if contact else None,
+                        )
+
+                    summary = stderr.getvalue()
+                    self.assertIn("existing rules kept", summary)
+                    if contact is None:
+                        self.assertIn("PAUSED and UNROUTED", summary)
+                    else:
+                        self.assertNotIn("UNROUTED", summary, "POSTs used receiver 'new-contact'")
+                        self.assertIn("PAUSED and routed to 'new-contact'", summary)
 
     def test_deactivate_really_does_pause_a_live_rule(self):
         """Otherwise there would be no way back down, and preservation would be a trap of its own."""
@@ -693,7 +813,8 @@ class TestFreshInstallIdentity(unittest.TestCase):
             for method, path, body in calls
             if method == "POST" and path.endswith("/alert-rules")
         ]
-        self.assertEqual({rule["uid"] for rule in posted}, set(alerts.RULE_UIDS.values()))
+        expected = {uid for key, uid in alerts.RULE_UIDS.items() if key != "active_series_surge"}
+        self.assertEqual({rule["uid"] for rule in posted}, expected)
 
 
 class TestCoverageFloor(unittest.TestCase):
@@ -749,7 +870,7 @@ class TestTitleMigration(unittest.TestCase):
         born_after = {alerts.RULE_UIDS[key] for key in alerts.BORN_AFTER_RENAME}
         built = {
             r["title"]
-            for r in alerts.build_all(paused=True, receiver=None)
+            for r in alerts.build_all(include_active_series_surge=True)
             if r["uid"] not in born_after
         }
         self.assertEqual(set(alerts.RENAMED_TITLES.values()), built)
