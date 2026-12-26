@@ -153,17 +153,3 @@ jobs:
     uses: ./.github/workflows/publish.yml
     with:
       release-tag: ${{ needs.release-please.outputs.tag-name }}
-
-  edge-image:
-    name: publish edge image
-    needs: release-please
-    if: needs.release-please.outputs.release-created != 'true'
-    permissions:
-      contents: write        # attach release artifacts if applicable
-      packages: write        # push the edge image to GHCR
-      id-token: write        # obtain keyless signing credentials
-      attestations: write    # publish build provenance
-      security-events: write # upload the Trivy SARIF report
-    uses: ./.github/workflows/publish.yml
-    with:
-      release-tag: ""
