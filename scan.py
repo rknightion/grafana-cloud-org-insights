@@ -30,7 +30,7 @@ import os
 import sys
 import urllib.request  # noqa: F401 - Retain the transport patch seam used by the offline CLI tests.
 from collections.abc import Callable, Iterable, Mapping
-from functools import cache
+from functools import cache, partial
 from typing import Any, NoReturn, TypedDict, cast
 
 from collector import (
@@ -1309,6 +1309,8 @@ def gather_ai_billing(
     """Aggregate upstream; no identity-bearing billing result enters the collector."""
     if not getattr(cfg, "ai_billing_enabled", False):
         return {}, []
+    if not cfg.write_stack:
+        return {"available": False, "reason": "write_stack_missing"}, ["write_stack_missing"]
     try:
         creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable:
@@ -1337,6 +1339,9 @@ def gather_capability_adoption(
     load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """One bounded org-usage read through the write stack's narrowly scoped reader."""
+    if not cfg.write_stack:
+        reason = capability_adoption_src.WRITE_STACK_MISSING
+        return {"available": False, "reason": reason}, [reason]
     try:
         creds = (load_credentials or credentials.load_all)()
     except credentials.StoreUnavailable as exc:
@@ -1626,7 +1631,9 @@ def _fetch_inventory(client: ReadOnlyClient, cfg: config.Config):
 
 def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     stacks = _fetch_inventory(client, cfg)
-    groups = load_stack_groups(bucket=s3emit.BUCKET) if stacks else {}
+    bucket = s3emit.BUCKET
+    read_s3 = bool(bucket) or not cfg.dry_run
+    groups = load_stack_groups(bucket=bucket) if stacks and read_s3 else {}
     inventory_evidence = getattr(stacks, "evidence", None)
     coverage = Coverage(tier=cfg.tier, total=len(stacks))
     for s in stacks:
@@ -1687,14 +1694,17 @@ def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     # publishes a COMPLETE view set rather than flattening nine views it cannot compute (PLAN 16.1).
     # Leaving them as None here was not a safe default: the pillars' honest `None` was overwritten onto
     # the bucket on top of T3's real figures every hour.
-    inputs, prov = hydrate.hydrate(
+    hydrate_inputs = (
+        hydrate.hydrate if read_s3 else partial(hydrate.hydrate, loader=lambda _tier, _bucket: None)
+    )
+    inputs, prov = hydrate_inputs(
         cfg.tier,
         {"access_policies": policies, **publishable},
         unavailable={**unavailable_inputs, **disabled_inputs(cfg)},
         enabled=set(hydrate.INPUT_OWNER) - disabled_inputs(cfg).keys(),
-        bucket=s3emit.BUCKET,
+        bucket=bucket,
     )
-    rate_card = load_ratecard(bucket=s3emit.BUCKET)
+    rate_card = load_ratecard(bucket=bucket) if read_s3 else None
     metrics, views, view_coverage = compose.build_all(
         stacks,
         coverage,
@@ -1716,7 +1726,7 @@ def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     carried: list[tuple[str, dict[str, str], float]] = []
     report: dict[str, Any] = {"available": False, "carried": 0, "age_seconds": None}
     try:
-        state = carry.load_state("t3", bucket=s3emit.BUCKET)
+        state = carry.load_state("t3", bucket=bucket) if read_s3 else {}
     except carry.StateUnavailable as exc:
         console_log("warn", f"carry-forward: no t3 state ({exc})  -  run `./scan.py --tier t3`")
     else:
@@ -2618,6 +2628,7 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
 
     # Native remote_write to the target stack. Never the OTLP gateway (SPEC §5.3).
     # The WRITE credential, not the scanning one (PLAN 0.3). Scoped to obs-hub's stack realm.
+    write_target = cfg.write_stack or "(no write stack)"
     writer = mimir.RemoteWriter(
         cfg.mimir_url, cfg.mimir_tenant, cfg.write_token, dry_run=cfg.dry_run
     )
@@ -2625,7 +2636,7 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
         written = writer.push(emit["metrics"])
         console_log(
             "info",
-            f"mimir: {written} samples → {cfg.write_stack} "
+            f"mimir: {written} samples → {write_target} "
             f"({'DRY-RUN' if cfg.dry_run else writer.url})",
         )
     except (mimir.RemoteWriteFailed, mimir.InvalidSeries) as exc:
@@ -2660,7 +2671,7 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
         lines = lokiw.push(events)
         console_log(
             "info",
-            f"loki: {lines} lines → {cfg.write_stack} ({'DRY-RUN' if cfg.dry_run else lokiw.url})",
+            f"loki: {lines} lines → {write_target} ({'DRY-RUN' if cfg.dry_run else lokiw.url})",
         )
     except (loki.LokiPushFailed, loki.UnboundedStream) as exc:
         console_log("error", f"loki: PUSH FAILED  -  {exc}")

@@ -264,9 +264,9 @@ class LokiWriter:
         timeout: float = 60.0,
     ) -> None:
         base = base_url.rstrip("/")
-        if not base.startswith("https://"):
+        if (base_url or not dry_run) and not base.startswith("https://"):
             raise LokiPushRefused(f"Loki push must be https, got {base_url!r}")
-        if not base.endswith(PUSH_PATH):
+        if base and not base.endswith(PUSH_PATH):
             base = base + PUSH_PATH
         self.url = base
         self.tenant = str(tenant)

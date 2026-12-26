@@ -6,9 +6,9 @@ reader: operator
 # Getting started
 
 The quickest useful live diagnostic is a dry-run T1 scan against your own org. It makes read-only
-source calls, prints a bounded completion record, and publishes nothing. Dry-run does not mean
-offline: hydration and rate-card reads can require S3 access. Start with the synthetic dashboard
-build below if no live reads have been authorised.
+source calls, validates the Mimir and Loki payloads locally, and prints a bounded completion record.
+It publishes nothing. Start with the synthetic dashboard build below if no live reads have been
+authorised.
 
 ## What the first run tells you
 
@@ -25,35 +25,28 @@ using its numbers.
   `just setup` installs the locked dependencies for local use.
 - A Grafana Cloud access policy token with the **org realm** and the read scopes in `collector.config.READER_SCOPES`. [Credentials and permissions](credentials.md) lists them and what each one reaches.
 - Your numeric org id.
-- Even for a dry run: one nominated write stack and its Mimir and Loki endpoints and tenant ids.
-- An S3 bucket and AWS read access for S3-backed inputs. Publishing is allowed only through a verified
-  deployed ECS task definition, not a local process.
 
 ## A dry-run scan
-
-Nothing here has a default. A default org id or tenant would be one deployment's identifiers baked into everyone else's collector, and the failure mode is silent rather than loud: the scan authenticates, succeeds, and writes a plausible set of series into somebody else's tenant.
 
 ```bash
 export GCINSIGHT_READ_TOKEN=...   # access policy token, org realm
 export GCINSIGHT_ORG_ID=...       # the org to scan
-export GCINSIGHT_WRITE_STACK=...
-export GCINSIGHT_MIMIR_URL=...
-export GCINSIGHT_MIMIR_TENANT=...
-export GCINSIGHT_LOKI_URL=...
-export GCINSIGHT_LOKI_TENANT=...
-export GCINSIGHT_S3_BUCKET=...
 
 ./scan.py --tier t1 --dry-run     # inventory, org identities and Fleet; no publication
 ```
 
+You do not need a write stack, publishing endpoints or tenant ids for this diagnostic. Without an
+S3 bucket, T1 leaves inputs from S3 unavailable. To include them, set `GCINSIGHT_S3_BUCKET` and
+supply AWS read access. Dry-run suppresses writes, not reads.
+
 ## Other local diagnostics
 
+These tiers can require S3 and per-stack SSM reader credentials. Set `GCINSIGHT_WRITE_STACK` if you
+want T2 to read capability adoption or AI billing. Without it, those reads are unavailable and T2
+can exit below its coverage floor. You still do not need Mimir or Loki publishing endpoints.
+
 ```bash
-export GCINSIGHT_WRITE_STACK=...        # the ONE stack results are published to
-export GCINSIGHT_MIMIR_URL=...          # https://prometheus-prod-NN-<region>.grafana.net
-export GCINSIGHT_MIMIR_TENANT=...       # the write stack's hmInstancePromId
-export GCINSIGHT_LOKI_URL=...           # https://logs-prod-NNN.grafana.net
-export GCINSIGHT_LOKI_TENANT=...        # the write stack's hlInstanceId
+export GCINSIGHT_WRITE_STACK=...        # used by T2 org-usage reads
 export GCINSIGHT_S3_BUCKET=...
 export GCINSIGHT_STACK_TOKEN_PREFIX=/gcinsight/stack-token   # per-stack reader tokens in SSM
 
@@ -65,8 +58,9 @@ export GCINSIGHT_STACK_TOKEN_PREFIX=/gcinsight/stack-token   # per-stack reader 
 
 `GCINSIGHT_WRITE_TOKEN` publishes, and falls back to the read token when unset, so a single-credential interactive run works. A real deployment sets both, and the write token's realm should be the write stack alone.
 
-Production and manual publishing use deployed ECS task definitions; see
-[Running scans](operations.md). Do not remove `--dry-run` from a local command to publish.
+Production and manual publishing require the write settings in [Configuration](configuration.md)
+and use deployed ECS task definitions. See [Running scans](operations.md). Do not remove
+`--dry-run` from a local command to publish.
 
 The opt-in provisioner (daily by module default) uses a third org-realm token carrying only `stacks:read` and `stack-service-accounts:write`. The collector never receives it. Deployment cadence overrides may differ; see the
 [operator timetable](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/RUNBOOK.md#scheduled-jobs)
