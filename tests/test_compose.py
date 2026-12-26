@@ -317,6 +317,32 @@ class ComposeContractTest(unittest.TestCase):
         undeclared = {(n, tuple(sorted(l))) for n, l, _ in metrics} - declared
         self.assertEqual(undeclared, set(), f"undeclared: {sorted(undeclared)}")
 
+    def test_compose_ignores_departed_stacks_in_stack_detail(self):
+        stacks, dataplane, detail = _load()
+        detail["departed"] = {
+            "slug": "departed",
+            "users": [
+                {
+                    "role": "Admin",
+                    "login": "ghost@example.test",
+                    "email": "ghost@example.test",
+                    "lastSeenAt": "2026-08-16T00:00:00+00:00",
+                }
+            ],
+            "plugins": [
+                {"pluginSlug": "ghost-plugin", "version": "1.0.0", "latestVersion": "2.0.0"}
+            ],
+        }
+        metrics, views, _ = compose.build_all(
+            stacks, _coverage(stacks, "t3"), dataplane=dataplane, stack_detail=detail
+        )
+        self.assertNotIn("departed", {r[" Stack"] for r in views["usage_user_recency"]})
+        self.assertNotIn("departed", {r[" Stack"] for r in views["risk_plugin_drift"]})
+        self.assertNotIn("departed", {r[" Stack"] for r in views["maturity_owners"]})
+        self.assertIn("1 of 267", str(views["usage_summary"][0]["Value"]))
+        drift_metric = next(v for n, _, v in metrics if n == "gcinsight_risk_plugin_drift_stacks")
+        self.assertEqual(drift_metric, 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()
