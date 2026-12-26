@@ -5,10 +5,10 @@ Opaque IDs and activity counters are transient and discarded at this boundary.
 """
 
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from collector.httpclient import ReadOnlyClient
+from collector.sources.fanout import map_stacks
 from collector.sources.stack_catalog import validated_base_url
 
 PATH = "/api/plugins/grafana-irm-app/resources/alert_receive_channels/counters/"
@@ -62,5 +62,4 @@ def probe_all(
         return slug, result
 
     selected = [s for s in stacks if s.get("slug") and s.get("status") != "paused"]
-    with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
-        return dict(pool.map(probe, selected))
+    return dict(map_stacks(probe, selected, concurrency=concurrency))

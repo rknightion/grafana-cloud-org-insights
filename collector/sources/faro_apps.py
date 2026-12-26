@@ -1,10 +1,10 @@
 """Count the approved bare Faro app array; discard all app details at parse."""
 
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from collector.httpclient import ReadOnlyClient
+from collector.sources.fanout import map_stacks
 from collector.sources.stack_catalog import validated_base_url
 
 PATH = "/api/plugin-proxy/grafana-kowalski-app/api-proxy/api/v1/app"
@@ -59,5 +59,4 @@ def probe_all(
         return slug, result
 
     selected = [s for s in stacks if s.get("slug") and s.get("status") != "paused"]
-    with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
-        return dict(pool.map(probe, selected))
+    return dict(map_stacks(probe, selected, concurrency=concurrency))

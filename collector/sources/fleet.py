@@ -39,6 +39,10 @@ from typing import Any, TypedDict
 from collector.sources import matchers as M
 from collector.sources import scrape_intervals as SI
 from collector.sources.dataplane import _connect_rpc, auth_for
+from collector.sources.fanout import map_stacks
+
+# Fleet RPCs bypass ReadOnlyClient's per-host limiter.
+_MAX_CONCURRENCY = 4
 
 LIST_COLLECTORS = "collector.v1.CollectorService/ListCollectors"
 LIST_PIPELINES = "pipeline.v1.PipelineService/ListPipelines"
@@ -238,20 +242,25 @@ def probe_all(
     stacks: Sequence[Mapping[str, Any]],
     cap: str,
     *,
+    concurrency: int = _MAX_CONCURRENCY,
     on_error: Callable[[str, str], None] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Sweep the LIVE inventory (CLAUDE.md golden rule), never a stored list of FM-enabled stacks."""
-    out: dict[str, dict[str, Any]] = {}
-    for stack in stacks:
-        slug = str(stack.get("slug") or "")
-        if not slug:
-            continue
-        if stack.get("status") == "paused":
-            continue
+
+    def probe(stack: Mapping[str, Any]) -> tuple[str, dict[str, Any], str | None]:
+        slug = str(stack["slug"])
         try:
-            out[slug] = probe_stack(stack, cap)
+            return slug, probe_stack(stack, cap), None
         except Exception as exc:  # noqa: BLE001 - one stack must never fail the sweep
-            out[slug] = {"available": False, "reason": type(exc).__name__}
-            if on_error:
-                on_error(slug, f"fleet: {type(exc).__name__}")
+            reason = type(exc).__name__
+            return slug, {"available": False, "reason": reason}, f"fleet: {reason}"
+
+    live = (s for s in stacks if str(s.get("slug") or "") and s.get("status") != "paused")
+    out: dict[str, dict[str, Any]] = {}
+    for slug, result, error in map_stacks(
+        probe, live, concurrency=min(concurrency, _MAX_CONCURRENCY)
+    ):
+        out[slug] = result
+        if error and on_error:
+            on_error(slug, error)
     return out

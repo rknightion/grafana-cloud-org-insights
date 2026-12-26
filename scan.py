@@ -499,6 +499,7 @@ def gather_public_dashboards(
         client,
         stacks,
         creds,
+        concurrency=cfg.concurrency,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     ok = [r for r in data.values() if r.get("available")]
@@ -537,6 +538,7 @@ def gather_alert_routing(
         client,
         stacks,
         creds,
+        concurrency=cfg.concurrency,
         on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     ok = [record for record in data.values() if record.get("available")]
@@ -565,7 +567,10 @@ def gather_fleet(
     """
     errors: list[str] = []
     data = fleet_src.probe_all(
-        stacks, cfg.cap, on_error=lambda slug, msg: errors.append(f"{slug}: {msg}")
+        stacks,
+        cfg.cap,
+        concurrency=cfg.concurrency,
+        on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
     )
     live = [d for d in data.values() if d.get("available")]
     collectors = sum(d.get("collectors") or 0 for d in live)
@@ -1169,7 +1174,10 @@ def gather_loki_volume(client, cfg, stacks):
     if not getattr(cfg, "loki_volume_enabled", False):
         return {}, []
     live = [s for s in stacks if str(s.get("status", "")).lower() != "paused"]
-    return loki_volume_src.probe_all(client, live, cfg.cap, enabled=True), []
+    return (
+        loki_volume_src.probe_all(client, live, cfg.cap, enabled=True, concurrency=cfg.concurrency),
+        [],
+    )
 
 
 def gather_rule_inventory(client, cfg, stacks):
@@ -1177,7 +1185,12 @@ def gather_rule_inventory(client, cfg, stacks):
     if not getattr(cfg, "rule_inventory_enabled", False):
         return {}, []
     live = [s for s in stacks if str(s.get("status", "")).lower() != "paused"]
-    return rule_inventory_src.probe_all(client, live, cfg.cap, enabled=True), []
+    return (
+        rule_inventory_src.probe_all(
+            client, live, cfg.cap, enabled=True, concurrency=cfg.concurrency
+        ),
+        [],
+    )
 
 
 _RULE_ROUTE_FIELDS = {

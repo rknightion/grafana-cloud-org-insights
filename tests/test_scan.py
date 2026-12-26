@@ -16,7 +16,10 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import ClassVar
 from unittest import mock
@@ -25,6 +28,7 @@ import bin.make_compose_fixture as compose_fixture
 import scan
 from collector import config
 from collector.emit import hydrate
+from collector.sources import fleet
 
 
 def cfg_for(tier: str = "t2") -> config.Config:
@@ -44,6 +48,70 @@ def cfg_for(tier: str = "t2") -> config.Config:
         loki_url="https://loki.invalid",
         loki_tenant="2",
     )
+
+
+class FleetFanOutTest(unittest.TestCase):
+    def test_fleet_sweep_overlaps_within_both_limits(self):
+        stacks = [
+            {"slug": f"s{6 - i}", "id": i, "agentManagementInstanceUrl": "https://fleet.invalid"}
+            for i in range(1, 6)
+        ]
+        cfg = cfg_for("t1")
+
+        def response(url, user, cap):
+            if user == "2":
+                raise TimeoutError("synthetic transport failure")
+            return {"collectors": []} if url.endswith(fleet.LIST_COLLECTORS) else {"pipelines": []}
+
+        with mock.patch.object(fleet, "_connect_rpc", response):
+            serial, serial_errors = scan.gather_fleet(cfg, stacks)
+        self.assertEqual(serial_errors, ["s4: fleet: TimeoutError"])
+        self.assertEqual(serial["s4"], {"available": False, "reason": "TimeoutError"})
+        self.assertTrue(all(row["available"] for slug, row in serial.items() if slug != "s4"))
+
+        def exercise(configured, bound):
+            ready, exceeded, release, last_started = (threading.Event() for _ in range(4))
+            lock = threading.Lock()
+            started = 0
+
+            def transport(url, user, cap):
+                nonlocal started
+                if url.endswith(fleet.LIST_COLLECTORS):
+                    with lock:
+                        started += 1
+                        if started == bound:
+                            ready.set()
+                        elif started > bound:
+                            exceeded.set()
+                    if not release.wait(5):
+                        raise TimeoutError("sweep did not release the transport")
+                    if user == "5":
+                        last_started.set()
+                    if user == "1" and not last_started.wait(5):
+                        raise TimeoutError("other stacks never passed the first stack")
+                return response(url, user, cap)
+
+            with (
+                mock.patch.object(fleet, "_connect_rpc", transport),
+                ThreadPoolExecutor(max_workers=1) as caller,
+            ):
+                sweep = caller.submit(
+                    scan.gather_fleet, replace(cfg, concurrency=configured), stacks
+                )
+                try:
+                    self.assertTrue(ready.wait(2), "Fleet reads did not overlap to the bound")
+                    self.assertFalse(exceeded.wait(0.2), "Fleet reads exceeded the bound")
+                finally:
+                    if not ready.is_set():
+                        last_started.set()
+                    release.set()
+                parallel, parallel_errors = sweep.result(timeout=8)
+            self.assertEqual(list(parallel.items()), list(serial.items()))
+            self.assertEqual(parallel_errors, serial_errors)
+
+        for configured, bound in ((2, 2), (8, 4)):
+            with self.subTest(concurrency=configured):
+                exercise(configured, bound)
 
 
 class FakeClient:

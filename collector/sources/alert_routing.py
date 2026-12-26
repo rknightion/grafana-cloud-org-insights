@@ -12,6 +12,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from collector.httpclient import ReadOnlyClient
+from collector.sources.fanout import map_stacks
 
 BUILTIN_DEFAULT_RECEIVER = "grafana-default-email"
 OK = "ok"
@@ -304,16 +305,19 @@ def probe_all(
     stacks: Sequence[Mapping[str, Any]],
     credentials: Mapping[str, Mapping[str, Any]],
     *,
+    concurrency: int = 8,
     on_error: Callable[[str, str], None] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Sweep live inventory; the credential store is only a left-join lookup."""
-    out: dict[str, dict[str, Any]] = {}
-    for stack in stacks:
-        slug = str(stack.get("slug") or "")
-        if not slug or stack.get("status") == "paused":
-            continue
+
+    def probe(stack: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
+        slug = str(stack["slug"])
         token = str((credentials.get(slug) or {}).get("token") or "")
-        result = probe_stack(client, stack, token)
+        return slug, probe_stack(client, stack, token)
+
+    live = (s for s in stacks if str(s.get("slug") or "") and s.get("status") != "paused")
+    out: dict[str, dict[str, Any]] = {}
+    for slug, result in map_stacks(probe, live, concurrency=concurrency):
         out[slug] = result
         if result["state"] not in (OK, NO_CREDENTIAL) and on_error is not None:
             on_error(slug, f"alert routing: {result['state']} {result.get('detail', '')}".strip())

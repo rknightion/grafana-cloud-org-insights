@@ -12,6 +12,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from collector.httpclient import DeadlineExceeded, ReadOnlyClient
+from collector.sources.fanout import map_stacks
 from collector.sources.loki_read import LOKI_READ_HEADERS
 
 _ROUTES = {
@@ -163,18 +164,24 @@ def _family(client: ReadOnlyClient, stack: dict[str, Any], cap: str, family: str
 
 
 def probe_all(
-    client: ReadOnlyClient, stacks: list[dict[str, Any]], cap: str, *, enabled: bool = False
+    client: ReadOnlyClient,
+    stacks: list[dict[str, Any]],
+    cap: str,
+    *,
+    enabled: bool = False,
+    concurrency: int = 8,
 ) -> dict:
     """Left-join reads to fresh inventory; disabled makes zero requests."""
     if not enabled:
         return {}
-    return {
-        "stacks": {
-            str(stack["slug"]): {family: _family(client, stack, cap, family) for family in _ROUTES}
-            for stack in stacks
-            if str(stack.get("status", "")).lower() != "paused"
+
+    def probe(stack: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        return str(stack["slug"]), {
+            family: _family(client, stack, cap, family) for family in _ROUTES
         }
-    }
+
+    live = (stack for stack in stacks if str(stack.get("status", "")).lower() != "paused")
+    return {"stacks": dict(map_stacks(probe, live, concurrency=concurrency))}
 
 
 def composition_inputs(inputs: dict) -> dict:

@@ -6,10 +6,10 @@ all other private fields remain transient, never part of the public reader resul
 """
 
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from collector.httpclient import ReadOnlyClient
+from collector.sources.fanout import map_stacks
 from collector.sources.stack_catalog import validated_base_url
 
 PATH = "/api/library-elements"
@@ -116,5 +116,4 @@ def probe_all(
         return slug, result
 
     selected = [stack for stack in stacks if stack.get("slug") and stack.get("status") != "paused"]
-    with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
-        return dict(pool.map(probe, selected))
+    return dict(map_stacks(probe, selected, concurrency=concurrency))

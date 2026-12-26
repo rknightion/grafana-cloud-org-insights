@@ -27,6 +27,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from collector.httpclient import ReadOnlyClient
+from collector.sources.fanout import map_stacks
 
 PATH = "api/dashboards/public-dashboards"
 
@@ -144,28 +145,31 @@ def probe_all(
     stacks: Sequence[Mapping[str, Any]],
     credentials: Mapping[str, Mapping[str, Any]],
     *,
+    concurrency: int = 8,
     on_error: Callable[[str, str], None] | None = None,
 ) -> dict[str, Any]:
     """Iterate the LIVE INVENTORY, look each credential up (CLAUDE.md golden rule)."""
-    out: dict[str, Any] = {}
-    for stack in stacks:
-        slug = str(stack.get("slug") or "")
-        if not slug:
-            continue
-        if stack.get("status") == "paused":
-            continue
+
+    def probe(stack: Mapping[str, Any]) -> tuple[str, dict[str, Any], str | None]:
+        slug = str(stack["slug"])
         token = str((credentials.get(slug) or {}).get("token") or "")
         if not token:
-            out[slug] = unavailable(
+            row = unavailable(
                 slug,
                 NO_CREDENTIAL,
                 "no stored token - the daily provisioner has not reached it yet",
             )
-            continue
+            return slug, row, None
         try:
-            out[slug] = probe_stack(client, stack, token)
+            return slug, probe_stack(client, stack, token), None
         except Exception as exc:  # noqa: BLE001 - one stack must never fail the sweep
-            out[slug] = unavailable(slug, TRANSPORT_ERROR, f"{type(exc).__name__}: {exc}")
-            if on_error:
-                on_error(slug, f"public_dashboards: {type(exc).__name__}")
+            row = unavailable(slug, TRANSPORT_ERROR, f"{type(exc).__name__}: {exc}")
+            return slug, row, f"public_dashboards: {type(exc).__name__}"
+
+    live = (s for s in stacks if str(s.get("slug") or "") and s.get("status") != "paused")
+    out: dict[str, Any] = {}
+    for slug, result, error in map_stacks(probe, live, concurrency=concurrency):
+        out[slug] = result
+        if error and on_error:
+            on_error(slug, error)
     return out
