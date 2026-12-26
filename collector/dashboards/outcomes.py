@@ -36,7 +36,7 @@ HELP = (
     "The five summary receipts are collector acknowledgements for recorded digests, not proof of the "
     "current remote object or a storage-service receipt. Other views have no receipt coverage here. "
     "Missing objects, access failures and malformed timestamps remain query errors or Unknown, never zero. "
-    "This section is deployment-wide and does not follow the Stack selector."
+    "This section is deployment-wide and does not follow stack selection."
 )
 
 

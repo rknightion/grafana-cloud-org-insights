@@ -15,15 +15,25 @@ from collector.emit import carry, hydrate
 
 TAB_TITLE = "View provenance"
 
-SNAPSHOT_HELP = (
-    "This is a published historical snapshot: row membership is historical/unknown, not proven "
-    "current. The Stack selector narrows retained rows only; All and historical label values are "
-    "not fresh discovery. Failed inventory leaves current membership unknown, never an estate of "
-    "zero. No row is excluded as departed without reliable current-inventory evidence. "
-    "An empty result is not measured zero unless the relevant input was known available and the "
-    "view's own measurement contract establishes that interpretation. Missing input is unavailable. "
-    f"See this view's publication and input metadata on {TAB_TITLE}, not another scan's timestamp."
-)
+
+def _snapshot_help(stack_filtered: bool) -> str:
+    scope = (
+        "The Stack selector narrows retained rows only"
+        if stack_filtered
+        else "Stack selection does not filter this estate-wide view"
+    )
+    return (
+        "This is a published historical snapshot: row membership is historical/unknown, not proven "
+        f"current. {scope}; All and historical label values are "
+        "not fresh discovery. Failed inventory leaves current membership unknown, never an estate of "
+        "zero. No row is excluded as departed without reliable current-inventory evidence. "
+        "An empty result is not measured zero unless the relevant input was known available and the "
+        "view's own measurement contract establishes that interpretation. Missing input is unavailable. "
+        f"See this view's publication and input metadata on {TAB_TITLE}, not another scan's timestamp."
+    )
+
+
+SNAPSHOT_HELP = _snapshot_help(True)
 
 PROVENANCE_HELP = (
     "**Publication and age.** Each table reads the exact last-good view object at query time. "
@@ -34,7 +44,7 @@ PROVENANCE_HELP = (
     "Unavailable input ages are withheld.\n\n"
     "**Coverage and membership.** Publishing scan coverage is not per-view completeness. "
     "Current membership is unknown, including during failed inventory. Metadata covers the whole "
-    "object and does not narrow with the Stack selector.\n\n"
+    "object and does not narrow with stack selection.\n\n"
     "**Recorded input state.** This describes the publication, not current source health. The "
     "recorded state is shown as-is, including `incompatible_schema` and `future_timestamp`. "
     "Disabled or partial is shown only if recorded; unrecorded state is Unknown, even for an "
@@ -244,6 +254,7 @@ def elements_for(elements: dict[str, Any], ds: str) -> dict[str, Any]:
             match = re.search(r"/views/([A-Za-z0-9_-]+)\.json$", query["spec"].get("url", ""))
             if match:
                 views.add(match.group(1))
-                if SNAPSHOT_HELP not in panel["description"]:
-                    panel["description"] += "\n\n" + SNAPSHOT_HELP
+                help_text = _snapshot_help(build.uses_stack_selection({"panel": element}))
+                if help_text not in panel["description"]:
+                    panel["description"] += "\n\n" + help_text
     return {f"_meta_{view}": metadata_panel(view, ds) for view in sorted(views)}
