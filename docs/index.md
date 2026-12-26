@@ -12,8 +12,8 @@ These pages describe current main, not a deployment claim. Stable v0.5.0 include
 configuration counts and qualified Adaptive totals. Segment handling, Faro/ML/AWS/PDC/report
 counters and later dashboard improvements landed afterward, not in that stable release. Dev
 v0.5.0 execution remains unproven after AWS authentication blocked rollout. Optional families
-are default-off and require separate deployment permission decisions. IRM counter acceptance is
-parked on HTTP 206 handling; library/playlist controls remain parked and k6 has no admitted route.
+are default-off and require separate deployment permission decisions. IRM count-integrity acceptance
+remains parked; library/playlist controls remain parked and k6 has no admitted route.
 No customer grant or new stable-release/deployment authority follows these docs.
 
 ## What it is not

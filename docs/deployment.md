@@ -20,6 +20,7 @@ The module provisions the platform. It does **not** provision the Grafana dashbo
 | Secrets Manager | the container for the Grafana Cloud tokens - **values are never managed here** |
 | ECR | optional repository for the collector image |
 | Data Firehose | optional, default-off ECS-log delivery to the same Loki target, with failed-record S3 backup |
+| AWS failure notifications | optional Scheduler dead-letter queue, CloudWatch alarm and EventBridge task-stop rules targeting an existing SNS topic |
 
 For module-created buckets, `scan_retention_days` (default 90) covers current `scans/` objects and
 the reserved full-key prefix `views/risk_label_hygiene.json`, measured from last publication (including
@@ -106,6 +107,34 @@ For a customer deployment, use the immutable consumer contract in `consumer/`.
 The deployment repository owns the manifest and customer values. This repository owns the schema, validation, build, execution, upgrade tooling and the Terraform module. `consumer/ARCHITECTURE.md` explains the boundary; `consumer/MIGRATION-RUNBOOK.md` gives the exact upgrade, provenance, deployment gate and rollback flow.
 
 Customer consumers pin both the module commit and the image digest, so changing a candidate requires a reviewed deployment change. It is not picked up merely because a tag moved.
+
+## AWS task failure notifications
+
+You can send AWS failure notifications without Grafana credentials. Pass this module argument in
+either deployment mode:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `failure_notification_topic_arn` | `null` | Existing standard SNS topic ARN in the module's AWS account and region; the ARN must be known at plan time. `null` disables the resources. |
+
+Use a dedicated topic and confirm a subscription for the intended responders. The module does not
+create or change the topic, its policy, encryption key or subscriptions. Allow
+`cloudwatch.amazonaws.com` to publish to the topic, scoped by `aws:SourceArn` to the
+`<name_prefix>-scheduler-dlq` alarm. Allow `events.amazonaws.com` to publish for the ECS rules. If
+the topic uses a customer-managed KMS key, allow both publishing services to use it.
+
+The module attaches an encrypted shared dead-letter queue to scan and provisioner schedules and
+alarms when it has a visible message. Separate EventBridge rules report stopped tasks with a non-zero
+container exit code; scan exit `4`, which means a held lock, is excluded. The task notification
+contains the task and task-definition ARNs. Stops without an exit code, including some image-pull
+failures, do not match. Keep the Grafana staleness alerts as a fallback. Neither notification restarts
+work.
+
+Test delivery of both notification types in an approved test deployment. For a queue alarm, inspect
+the record's schedule ARN and error, check target permissions and configuration, then clear the
+record after triage. The alarm remains active while messages are visible. Do not replay records
+blindly. For a task notification, inspect the task's exit code, stopped reason and CloudWatch logs.
+Before a manual run, check for an active or imminent run.
 
 ## Rollback
 

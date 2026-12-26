@@ -31,13 +31,16 @@ Identity-bearing tables require the deployment's explicit S3 privacy/access/rete
 
 | Views | Meaning |
 |---|---|
-| `cost` | Measured cardinality, billed-user denominator and Adaptive rule/recommendation state per stack. |
+| `cost` | Measured cardinality, billed-user denominator, group and Adaptive rule/recommendation state per stack, including qualified removable series. |
+| `cost_by_group` | Estate-wide group totals and measured-stack counts for Adaptive Metrics and Logs subtotals; requires both inputs. See [Stack groups](configuration.md#stack-groups-on-the-cost-dashboard). |
 | `cost_summary` | Consumption and Adaptive summary; rules coverage metadata qualifies subtotals independently of pricing/recommendation coverage. |
 | `cost_signal_usage` | Current and billing consumption by signal, with measured above-floor populations. |
 | `cost_adaptive_headroom` | Measured stacks with supported Adaptive remediation headroom, not all-series savings. |
 | `cost_adaptive_metric_recommendations` | Metric-level positive add/update marginal reductions, dependencies and auto-apply evidence; no metric identity becomes a metric label. |
 | `cost_adaptive_logs` | Recommendation counts and residual pending GB, including unqueried volume. No declared recommendation window supports monthly applied-savings arithmetic. |
 | `cost_cardinality_outliers` | Stacks with high label cardinality and worst-label evidence; a triage list, not proof of sensitive content. |
+
+The Adaptive headroom, recommendation, Logs and cardinality outlier views also carry the stack's group.
 
 Rules-read coverage is not recommendation or price completeness. Partial rules coverage can publish
 qualified measured subtotals but no estate finding gauge/metric. Current main additionally requires
@@ -137,7 +140,7 @@ strict erasure since observation. See [Security](security.md) before enabling ra
 | `pdc_networks` | Optional stack-attributed PDC signing-policy counts after complete region/page reads, not connection activity. |
 | `reports_inventory` | Optional configured reports including disabled objects, not delivery/execution. |
 | `library_panels_inventory` | Optional configured library panel counts after same-token wildcard folder coverage and complete exact-200 paging; not usage or rendered instances. Only Stack and Configured library panels columns. Unreadable stacks are absent, complete empty collections alone measure zero. |
-| `irm_integrations` | Counter implementation exists, but acceptance is parked on HTTP 206 handling; not an accepted delivered inventory. |
+| `irm_integrations` | Optional configured integration count; exact HTTP 200 required and count-integrity acceptance remains parked. |
 
 The library input is T2-owned with schema version and per-input provenance/age. Empty live inventory
 withholds it; a failed T2 read cannot reuse T2's previous input. Other tiers hydrate only supported,
