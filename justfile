@@ -25,10 +25,14 @@ setup:
     install_hook() {
         local hook="$hooks/$1"
         [[ ! -e "$hook" && ! -L "$hook" ]] || return 0
-        (set -o noclobber; printf '%s\n' '#!/bin/sh' "$2" > "$hook")
+        shift
+        (set -o noclobber; printf '%s\n' '#!/bin/sh' "$@" > "$hook")
         chmod +x "$hook"
     }
-    install_hook pre-commit 'exec uv run --locked --no-sync --managed-python python .github/privacy/sweep --staged </dev/null'
+    # Use the managed base interpreter and skip site and environment imports.
+    install_hook pre-commit \
+        'python=$(uv python find --system --managed-python --no-python-downloads) || exit $?' \
+        'exec "$python" -I -S .github/privacy/sweep --staged </dev/null'
     install_hook pre-push 'exec just check-fast </dev/null'
 
 # format Python sources and the justfile itself
