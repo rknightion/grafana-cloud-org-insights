@@ -560,17 +560,13 @@ class RiskTest(unittest.TestCase):
         }
         metrics, views = risk.build(stacks, coverage, dataplane, detail)
         self.assertEqual({r[" Stack"] for r in views["risk_plugin_drift"]}, {"obs-hub"})
-        drift_metric = next(
-            v for n, _, v in metrics if n == "gcinsight_risk_plugin_drift_stacks"
-        )
+        drift_metric = next(v for n, _, v in metrics if n == "gcinsight_risk_plugin_drift_stacks")
         self.assertEqual(drift_metric, 1.0)
 
         dep_metrics, dep_views = risk.build(
             stacks, coverage, dataplane, {"departed": detail["departed"]}
         )
-        self.assertNotIn(
-            "gcinsight_risk_plugin_drift_stacks", {n for n, _, _ in dep_metrics}
-        )
+        self.assertNotIn("gcinsight_risk_plugin_drift_stacks", {n for n, _, _ in dep_metrics})
         self.assertNotIn("risk_plugin_drift", dep_views)
 
 

@@ -153,6 +153,8 @@ def build(
     """`stack_detail` is the optional T2 payload; without it the user-recency half is skipped."""
     now = now or dt.datetime.now(dt.UTC)
     stack_detail = stack_detail or {}
+    live_slugs = {str(s["slug"]) for s in stacks}
+    live_detail = {slug: detail for slug, detail in stack_detail.items() if slug in live_slugs}
     metrics: list[tuple[str, dict[str, str], float]] = []
     rows: list[dict[str, Any]] = []
 
@@ -239,7 +241,7 @@ def build(
     catalogue_by = {}
     for name, measured_stacks in adoption.items():
         classifications = [
-            _catalogue_record(stack_detail, str(s["slug"]), name)
+            _catalogue_record(live_detail, str(s["slug"]), name)
             for s in stacks
             if (_inventory_counts(s) or {}).get(name, 0) > 0
         ]
@@ -289,7 +291,7 @@ def build(
     # --- User recency, T2 only. ---
     buckets = {b: 0 for b in LAST_SEEN_BUCKETS}
     user_rows: list[dict[str, Any]] = []
-    for slug, detail in stack_detail.items():
+    for slug, detail in live_detail.items():
         for user in (detail or {}).get("users", []) or []:
             days = _age_days(user.get("lastSeenAt"), now)
             display_days = round(days, 1) if days is not None else None
@@ -306,7 +308,7 @@ def build(
                     "Recency": bucket,
                 }
             )
-    if stack_detail:
+    if live_detail:
         for bucket, count in buckets.items():
             metrics.append(
                 ("gcinsight_usage_users_last_seen_bucket", {"kind": bucket}, float(count))
@@ -342,11 +344,11 @@ def build(
                     "Datasource type": name,
                     "Provisioned instances": int(count),
                     "Enterprise (current catalogue)": _catalogue_record(
-                        stack_detail, str(stack["slug"]), name
+                        live_detail, str(stack["slug"]), name
                     ),
                     "Catalogue basis": (
                         "current_public_catalogue"
-                        if _catalogue_record(stack_detail, str(stack["slug"]), name) is not None
+                        if _catalogue_record(live_detail, str(stack["slug"]), name) is not None
                         else "unknown"
                     ),
                 }
@@ -394,7 +396,7 @@ def build(
             },
         ],
     }
-    if stack_detail:
+    if live_detail:
         views["usage_user_recency"] = sorted(
             user_rows, key=lambda r: (r["Last seen (days)"] is None, -(r["Last seen (days)"] or 0))
         )
@@ -402,7 +404,7 @@ def build(
             0,
             {
                 " Metric": "Stacks with user detail",
-                "Value": f"{len(stack_detail)} of {coverage.scannable} scannable",
+                "Value": f"{len(live_detail)} of {coverage.scannable} scannable",
             },
         )
     return metrics, views

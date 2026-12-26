@@ -512,9 +512,7 @@ class OwnershipTest(unittest.TestCase):
         _, views = maturity.build(stacks, coverage, dataplane, detail)
         self.assertEqual({r[" Stack"] for r in views["maturity_owners"]}, {"obs-hub-dev"})
 
-        _, dep_views = maturity.build(
-            stacks, coverage, dataplane, {"departed": detail["departed"]}
-        )
+        _, dep_views = maturity.build(stacks, coverage, dataplane, {"departed": detail["departed"]})
         self.assertNotIn("maturity_owners", dep_views)
 
 

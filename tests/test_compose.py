@@ -340,9 +340,7 @@ class ComposeContractTest(unittest.TestCase):
         self.assertNotIn("departed", {r[" Stack"] for r in views["risk_plugin_drift"]})
         self.assertNotIn("departed", {r[" Stack"] for r in views["maturity_owners"]})
         self.assertIn("1 of 267", str(views["usage_summary"][0]["Value"]))
-        drift_metric = next(
-            v for n, _, v in metrics if n == "gcinsight_risk_plugin_drift_stacks"
-        )
+        drift_metric = next(v for n, _, v in metrics if n == "gcinsight_risk_plugin_drift_stacks")
         self.assertEqual(drift_metric, 0.0)
 
 

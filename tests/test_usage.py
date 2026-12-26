@@ -434,26 +434,18 @@ class UserRecencyTest(unittest.TestCase):
         detail = _detail()
         detail["departed"] = {
             "slug": "departed",
-            "users": [
-                {"login": "ghost@example.test", "lastSeenAt": "2026-08-16T00:00:00+00:00"}
-            ],
+            "users": [{"login": "ghost@example.test", "lastSeenAt": "2026-08-16T00:00:00+00:00"}],
         }
         metrics, views = usage.build(stacks, coverage, stack_detail=detail, now=NOW)
         self.assertEqual({r[" Stack"] for r in views["usage_user_recency"]}, {"obs-hub-dev"})
-        buckets = sum(
-            v for n, _, v in metrics if n == "gcinsight_usage_users_last_seen_bucket"
-        )
+        buckets = sum(v for n, _, v in metrics if n == "gcinsight_usage_users_last_seen_bucket")
         self.assertEqual(buckets, 12)
         self.assertEqual(views["usage_summary"][0][" Metric"], "Stacks with user detail")
         self.assertIn("1 of 267", str(views["usage_summary"][0]["Value"]))
 
         only_departed = {"departed": detail["departed"]}
-        dep_metrics, dep_views = usage.build(
-            stacks, coverage, stack_detail=only_departed, now=NOW
-        )
-        self.assertNotIn(
-            "gcinsight_usage_users_last_seen_bucket", {n for n, _, _ in dep_metrics}
-        )
+        dep_metrics, dep_views = usage.build(stacks, coverage, stack_detail=only_departed, now=NOW)
+        self.assertNotIn("gcinsight_usage_users_last_seen_bucket", {n for n, _, _ in dep_metrics})
         self.assertNotIn("usage_user_recency", dep_views)
         self.assertNotIn(
             "Stacks with user detail",
