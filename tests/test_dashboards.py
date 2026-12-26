@@ -2936,6 +2936,37 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "title/url/type"):
             dash.verify_persisted("uid", spec, saved)
 
+    def test_dashboard_display_settings_reject_read_back_drift(self):
+        import copy
+
+        import bin.dashboards as dash
+
+        uid, spec = dash.assemble("value", "infinity-uid")
+        cases = (
+            (r"link 0.*tooltip", lambda saved: saved["links"][0].update(tooltip="")),
+            (r"timeSettings\.from", lambda saved: saved["timeSettings"].update({"from": "now-6h"})),
+            (r"timeSettings\.from", lambda saved: saved["timeSettings"].pop("from")),
+            (r"stack\.hide", lambda saved: saved["variables"][0]["spec"].update(hide="dontHide")),
+            (r"stack\.hide", lambda saved: saved["variables"].clear()),
+        )
+        for index, (message, mutate) in enumerate(cases):
+            with self.subTest(field=message, case=index):
+                saved = copy.deepcopy(self._resource(uid, spec))
+                mutate(saved["spec"])
+                with self.assertRaisesRegex(ValueError, message):
+                    dash.verify_persisted(uid, spec, saved)
+
+    def test_dashboard_display_settings_allow_unrelated_server_defaults(self):
+        import copy
+
+        import bin.dashboards as dash
+
+        uid, spec = dash.assemble("ai", "infinity-uid")
+        saved = copy.deepcopy(self._resource(uid, spec))
+        saved["spec"]["timeSettings"]["fiscalYearStartMonth"] = 0
+        saved["spec"]["variables"].reverse()
+        dash.verify_persisted(uid, spec, saved)
+
     def test_a_persisted_infinity_query_losing_columns_is_refused(self):
         import copy
 
