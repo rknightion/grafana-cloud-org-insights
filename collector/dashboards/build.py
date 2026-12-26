@@ -1407,6 +1407,21 @@ DASHBOARDS = (
     ("gcinsight-labelling", "Labelling"),
 )
 
+# Only the destinations whose title suffix differs from the compact header label.
+_DASHBOARD_TITLE_SUFFIXES = {
+    "gcinsight-usage": "Consumer behaviour",
+    "gcinsight-risk": "Risk & hygiene",
+    "gcinsight-value": "Business value",
+    "gcinsight-ai": "Grafana Assistant & AI usage",
+}
+
+
+def dashboard_title(uid: str, title_prefix: str = "Grafana Cloud Org Insights") -> str:
+    """The full title for a canonical dashboard UID, shared by the dashboard and its links."""
+    label = dict(DASHBOARDS)[uid]
+    return f"{title_prefix} - {_DASHBOARD_TITLE_SUFFIXES.get(uid, label)}"
+
+
 BANNER_MD = """\
 **Read the coverage and freshness panels beside this before quoting any number.**
 
@@ -1420,9 +1435,8 @@ BANNER_MD = """\
 - **Freshness is per INPUT, not per dashboard.** Panels here can mix an hourly inventory sweep with a
   6-hourly data-plane sweep, so the age of each is shown separately. A figure is only as fresh as the
   input it came from.
-- **The Stack selector does not filter live `grafanacloud-usage` panels.** That datasource identifies
-  stacks by numeric `stack_id`, not by the slug carried by this selector, so those panels remain
-  estate-wide even while a stack is selected. Their descriptions state that scope explicitly.
+- **Live `grafanacloud-usage` panels stay estate-wide.** That datasource identifies stacks by numeric
+  `stack_id`, not by the slug used for stack selection. The panel descriptions state their scope.
 - **Stale or unavailable inputs withhold NEW view publication, not the last-good table.** Retained
   views keep their own older timestamp; a recent scan does not make them fresh. Per-view publication
   and input provenance below qualify each snapshot separately; missing metadata is unknown.
@@ -1540,7 +1554,7 @@ MIXED_BANNER_MD: dict[str, str] = {
 - **This dashboard MIXES collector output, S3 registers and live `grafanacloud-usage`.** Coverage depth,
   technology classification and the named registers follow the input ages shown below. Hosts, pods,
   containers, log streams, integrations and the OnCall ownership catalogue are live datasource panels;
-  the Stack selector does not filter them.
+  stack selection does not filter them.
 - **Outcome value is a legacy navigation label, not proved business value.** Recorded seven-day
   acknowledgement/resolution medians are delays: **saved operator time unproven**. Generic app/Scenes
   observations do not establish per-app value; automated remediation remains unproven.
@@ -1571,8 +1585,8 @@ LABELLING_BANNER_MD = """\
 LIVE_BANNER_MD = """\
 **Live from `grafanacloud-usage`: no scan, collector or S3 view; coverage and input age do not apply.**
 
-- **Estate scope:** the Stack selector is carried through links but does not filter these panels because
-  this datasource has no stack-slug label.
+- **Estate scope:** these source queries do not filter by stack selection because this datasource has no
+  stack-slug label.
 - **Rate-shaped series use a 24h window**, never an instantaneous comparison.
 - **OnCall groups are a gauge with unspecified horizon.** Response and resolution histograms cover
   the producer's **last seven days** at each sample, not the dashboard range. Stack matching does not
@@ -1598,8 +1612,8 @@ def banner_elements(dashboard: str = "estate") -> dict[str, Any]:
             banner = """\
 **Live from `grafanacloud-usage`: no scan, collector or S3 view; coverage and input age do not apply.**
 
-- **Estate scope:** the Stack selector is carried through links but does not filter these panels because
-  this datasource has no stack-slug label. Missing reporting is unknown, not zero.
+- **Estate scope:** these source queries do not filter by stack selection because this datasource has no
+  stack-slug label. Missing reporting is unknown, not zero.
 - **Reported billing contains source observations, not a measured normalised run rate.** Billing
   observations and retained diagnostics are raw, not normalised: currency, billing period, population
   matching and overlap are unknown. A ratio does not qualify its inputs; a source field named
@@ -1889,8 +1903,8 @@ FINDINGS_KEYS = ("_findings_now", "_findings_trend", "_findings_help")
 
 
 POPULATION_HELP = (
-    "\n\n**Population scope:** Titles marked **Selected stacks** honour the existing Stack selector: "
-    "All uses the existing all-match selection; single and multiselect narrow only those panels. "
+    "\n\n**Population scope:** Where a dashboard filters by stack, panels marked **Selected stacks** "
+    "honour that selection: All matches all retained stacks; single and multiselect narrow only those panels. "
     "Table filters are anchored and grouped, so a prefix such as `obs-hub` does not include "
     "`obs-hub-dev`. **Estate-wide source** means unfiltered by Stack, including global ratios, "
     "rankings and source tables without a stack dimension; these do not change with selection. "
@@ -2190,6 +2204,18 @@ def qualify_population(elements: dict[str, Any]) -> None:
         spec["title"] = scope + " | " + title
 
 
+_STACK_REFERENCE = re.compile(r"\$stack\b|\$\{stack[:}]|\[\[stack(?:\]\]|:)")
+
+
+def uses_stack_selection(elements: dict[str, Any]) -> bool:
+    """Check panel queries and transformations, not navigation links or explanatory text."""
+    for element in elements.values():
+        data = element["spec"]["data"]["spec"]
+        if _STACK_REFERENCE.search(json.dumps((data["queries"], data["transformations"]))):
+            return True
+    return False
+
+
 def stack_variable(ds_uid: str = PROM_UID) -> dict[str, Any]:
     """A `stack` template variable listing retained stack labels, not fresh inventory.
 
@@ -2239,7 +2265,12 @@ def stack_variable(ds_uid: str = PROM_UID) -> dict[str, Any]:
     }
 
 
-def cross_links(current_uid: str) -> list[dict[str, Any]]:
+def cross_links(
+    current_uid: str,
+    *,
+    uid_prefix: str = "gcinsight",
+    title_prefix: str = "Grafana Cloud Org Insights",
+) -> list[dict[str, Any]]:
     """Links to the sibling dashboards, carrying the time range and the `stack` selection across.
 
     **`DashboardDashboardLink` IS FLAT - no `kind`/`spec` wrapper.** This is the one v2 shape that differs
@@ -2257,21 +2288,24 @@ def cross_links(current_uid: str) -> list[dict[str, Any]]:
     `tags` must be a list - it stored as `null` when omitted. `type` must be `"link"`; `"dashboards"` makes
     Grafana ignore `url` and list by tag instead.
     """
-    return [
-        {
-            "title": title,
-            "url": f"/d/{uid}",
-            "type": "link",
-            "tooltip": f"Grafana Cloud Org Insights - {title}",
-            "icon": "external link",
-            "tags": [],
-            "asDropdown": False,
-            "targetBlank": False,
-            # Both true so a hop keeps the time range and the `stack` selection. Without them every link
-            # resets context, which in a walkthrough is worse than having no links.
-            "includeVars": True,
-            "keepTime": True,
-        }
-        for uid, title in DASHBOARDS
-        if uid != current_uid
-    ]
+    links = []
+    for uid, label in DASHBOARDS:
+        target_uid = uid.replace("gcinsight-", f"{uid_prefix}-", 1)
+        if target_uid == current_uid:
+            continue
+        links.append(
+            {
+                "title": label,
+                "url": f"/d/{target_uid}",
+                "type": "link",
+                "tooltip": dashboard_title(uid, title_prefix),
+                "icon": "external link",
+                "tags": [],
+                "asDropdown": False,
+                "targetBlank": False,
+                # A hop keeps both the time range and the `stack` selection.
+                "includeVars": True,
+                "keepTime": True,
+            }
+        )
+    return links

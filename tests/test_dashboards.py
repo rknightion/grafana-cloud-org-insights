@@ -1384,6 +1384,55 @@ class SharedFurnitureTest(unittest.TestCase):
         self.assertIsInstance(current["value"], str)
         self.assertIsInstance(current["text"], str)
 
+    def test_assembled_stack_selector_hides_only_where_unused(self):
+        from bin import dashboards
+
+        hidden = set()
+        for name in dashboards.BUILDERS:
+            _, artifact = dashboards.assemble(name, "infinity-uid")
+            spec = artifact["spec"]
+            with self.subTest(dashboard=name):
+                (stack,) = [
+                    var["spec"] for var in spec["variables"] if var["spec"]["name"] == "stack"
+                ]
+                self.assertFalse(stack["skipUrlSync"])
+                self.assertTrue(all(link["includeVars"] for link in spec["links"]))
+                if stack["hide"] == "hideVariable":
+                    hidden.add(name)
+                else:
+                    self.assertEqual(stack["hide"], "dontHide")
+        self.assertEqual(hidden, {"commercial", "value", "operations"})
+
+    def test_assembled_stack_selector_checks_transformations(self):
+        from bin import dashboards
+
+        for expression, expected in (
+            ("${stack:regex}", "dontHide"),
+            ("${stack_other:regex}", "hideVariable"),
+        ):
+
+            def commercial(ds, expression=expression):
+                uid, title, desc, elements, tabs = dashboards.d_commercial(ds)
+                data = elements["n_runrate"]["spec"]["data"]["spec"]
+                data["transformations"].append(
+                    {
+                        "kind": "organize",
+                        "spec": {
+                            "id": "organize",
+                            "options": {"renameByName": {"Value": expression}},
+                        },
+                    }
+                )
+                return uid, title, desc, elements, tabs
+
+            with (
+                self.subTest(expression=expression),
+                mock.patch.dict(dashboards.BUILDERS, commercial=commercial),
+            ):
+                _, artifact = dashboards.assemble("commercial", "infinity-uid")
+                stack = artifact["spec"]["variables"][0]["spec"]
+                self.assertEqual(stack["hide"], expected)
+
     # These two READ THE FIELDS THROUGH `["spec"]` UNTIL 2026-08-19, AND THAT IS WHY THE BUG SURVIVED.
     # They asserted against the same wrong assumption the code made, so a row of blank buttons pointing at
     # `about:blank` passed every test. A test written from the implementation cannot catch the
@@ -2279,6 +2328,28 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
         _uid, spec = self.dash.assemble("ai", "infinity-uid")
         self.assertEqual(spec["spec"]["timeSettings"]["from"], "now-30d")
 
+    def test_default_time_ranges_match_dashboard_cadences(self):
+        from bin import dashboards
+
+        expected = {
+            "estate": "now-7d",
+            "cost": "now-7d",
+            "usage": "now-7d",
+            "maturity": "now-7d",
+            "risk": "now-7d",
+            "value": "now-7d",
+            "operations": "now-6h",
+            "commercial": "now-6h",
+            "ai": "now-30d",
+            "dashboards": "now-7d",
+            "coverage": "now-6h",
+            "labelling": "now-7d",
+        }
+        for name, time_from in expected.items():
+            with self.subTest(dashboard=name):
+                _, artifact = dashboards.assemble(name, "infinity-uid")
+                self.assertEqual(artifact["spec"]["timeSettings"]["from"], time_from)
+
     # --- tabs and layout ---------------------------------------------------------------------------
     def test_the_new_tabs_exist(self):
         self.assertIn("Data loss", self._tabs("risk"))
@@ -2740,6 +2811,43 @@ class CrossLinkShapeTest(unittest.TestCase):
             self.assertTrue(link.get("url"), f"no url in {link}  -  renders as about:blank")
             self.assertTrue(link["url"].startswith("/d/"), link["url"])
 
+    def test_assembled_header_links_name_their_destination(self):
+        from bin import dashboards
+
+        labels = {
+            "estate": "Estate",
+            "cost": "Cost",
+            "usage": "Usage",
+            "maturity": "Maturity",
+            "risk": "Risk",
+            "value": "Value",
+            "operations": "Operations",
+            "commercial": "Commercial",
+            "ai": "AI usage",
+            "dashboards": "Dashboard usage",
+            "coverage": "Coverage",
+            "labelling": "Labelling",
+        }
+        for uid_prefix, title_prefix in (
+            ("gcinsight", "Grafana Cloud Org Insights"),
+            ("consumer", "Consumer Insights"),
+        ):
+            with (
+                mock.patch.object(dashboards, "DASHBOARD_UID_PREFIX", uid_prefix),
+                mock.patch.object(dashboards, "DASHBOARD_TITLE_PREFIX", title_prefix),
+            ):
+                specs = {
+                    name: dashboards.assemble(name, "infinity-uid")[1]["spec"] for name in labels
+                }
+            for name, spec in specs.items():
+                siblings = {f"/d/{uid_prefix}-{key}": key for key in labels if key != name}
+                with self.subTest(prefix=uid_prefix, source=name):
+                    self.assertCountEqual([link["url"] for link in spec["links"]], siblings.keys())
+                    for link in spec["links"]:
+                        target = siblings[link["url"]]
+                        self.assertEqual(link["title"], labels[target])
+                        self.assertIn(specs[target]["title"], link["tooltip"])
+
     def test_type_is_link_not_dashboards(self):
         """`dashboards` makes Grafana ignore `url` and list by tag instead  -  a plausible wrong value."""
         for link in self.links:
@@ -2827,6 +2935,37 @@ class PersistedDashboardVerificationTest(unittest.TestCase):
         saved["spec"]["links"][0]["title"] = ""
         with self.assertRaisesRegex(ValueError, "title/url/type"):
             dash.verify_persisted("uid", spec, saved)
+
+    def test_dashboard_display_settings_reject_read_back_drift(self):
+        import copy
+
+        import bin.dashboards as dash
+
+        uid, spec = dash.assemble("value", "infinity-uid")
+        cases = (
+            (r"link 0.*tooltip", lambda saved: saved["links"][0].update(tooltip="")),
+            (r"timeSettings\.from", lambda saved: saved["timeSettings"].update({"from": "now-6h"})),
+            (r"timeSettings\.from", lambda saved: saved["timeSettings"].pop("from")),
+            (r"stack\.hide", lambda saved: saved["variables"][0]["spec"].update(hide="dontHide")),
+            (r"stack\.hide", lambda saved: saved["variables"].clear()),
+        )
+        for index, (message, mutate) in enumerate(cases):
+            with self.subTest(field=message, case=index):
+                saved = copy.deepcopy(self._resource(uid, spec))
+                mutate(saved["spec"])
+                with self.assertRaisesRegex(ValueError, message):
+                    dash.verify_persisted(uid, spec, saved)
+
+    def test_dashboard_display_settings_allow_unrelated_server_defaults(self):
+        import copy
+
+        import bin.dashboards as dash
+
+        uid, spec = dash.assemble("ai", "infinity-uid")
+        saved = copy.deepcopy(self._resource(uid, spec))
+        saved["spec"]["timeSettings"]["fiscalYearStartMonth"] = 0
+        saved["spec"]["variables"].reverse()
+        dash.verify_persisted(uid, spec, saved)
 
     def test_a_persisted_infinity_query_losing_columns_is_refused(self):
         import copy
