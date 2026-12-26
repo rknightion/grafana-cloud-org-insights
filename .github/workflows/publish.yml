@@ -68,7 +68,6 @@ jobs:
       checkout-ref: ${{ inputs.checkout-ref && needs.source.outputs.revision || '' }}
       # Automatic RCs publish their version tags without moving main. Manual republish is unchanged.
       publish-branch-tags-on-prerelease: ${{ github.event_name != 'workflow_run' }}
-      trivy-ignore-file: .trivyignore.yaml
       # Gate only on findings that have a fix available for the scanned distribution.
       trivy-ignore-unfixed: true
       build-args: |
