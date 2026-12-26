@@ -15,6 +15,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from collector.httpclient import DeadlineExceeded, ReadOnlyClient
+from collector.sources.fanout import map_stacks
 from collector.sources.loki_read import LOKI_READ_HEADERS
 
 PATH = "/loki/api/v1/index/volume"
@@ -146,20 +147,26 @@ def _probe(client: ReadOnlyClient, stack: dict[str, Any], cap: str) -> dict[str,
 
 
 def probe_all(
-    client: ReadOnlyClient, stacks: list[dict[str, Any]], cap: str, *, enabled: bool = False
+    client: ReadOnlyClient,
+    stacks: list[dict[str, Any]],
+    cap: str,
+    *,
+    enabled: bool = False,
+    concurrency: int = 8,
 ) -> dict:
     """Left-join fresh inventory only. Disabled means zero HTTP calls.
 
     Complete describes a valid bounded response, not a whole-tenant inventory.
     Callers must fence this private input before any diagnostic/publication wiring.
     """
-    return {
-        "stacks": {
-            str(stack["slug"]): _probe(client, stack, cap) if enabled else _unavailable("disabled")
-            for stack in stacks
-            if stack.get("slug")
-        }
-    }
+    selected = (stack for stack in stacks if stack.get("slug"))
+    if not enabled:
+        return {"stacks": {str(stack["slug"]): _unavailable("disabled") for stack in selected}}
+
+    def probe(stack: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        return str(stack["slug"]), _probe(client, stack, cap)
+
+    return {"stacks": dict(map_stacks(probe, selected, concurrency=concurrency))}
 
 
 def composition_inputs(inputs: dict) -> dict:
