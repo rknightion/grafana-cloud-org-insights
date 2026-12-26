@@ -219,6 +219,11 @@ class ManifestValidationTest(unittest.TestCase):
         lines = output.getvalue().splitlines()
         self.assertIn("GCINSIGHT_REQUIRE_EXPLICIT_CONFIG=1", lines)
         self.assertIn(
+            "GCINSIGHT_DASHBOARD_UID_PREFIX="
+            + body["runtime"]["dashboards"]["GCINSIGHT_DASHBOARD_UID_PREFIX"],
+            lines,
+        )
+        self.assertIn(
             "GCINSIGHT_RUNTIME_CONFIG_DIGEST=" + body["runtime_projection_digests"]["alerts"],
             lines,
         )
