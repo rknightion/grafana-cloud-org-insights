@@ -8,7 +8,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # tooling cannot create false positives. A force-tracked virtualenv at any repository depth would bypass
 # that scan, so refuse it before evaluating the supplied identifier patterns.
 if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  tracked_venv="$(git -C "$ROOT" ls-files -- ':(top,glob)**/.venv/**')"
+  if ! tracked_venv="$(git -C "$ROOT" ls-files -- ':(top,glob)**/.venv/**')"; then
+    echo "error: unable to check for tracked virtualenvs" >&2
+    exit 2
+  fi
   if [ -n "$tracked_venv" ]; then
     echo "error: .venv must not be tracked" >&2
     exit 1
@@ -82,11 +85,17 @@ if [ "$HISTORY" -eq 1 ]; then
     exit 2
   fi
 
+  history_error() {
+    echo "error: unable to scan $1" >&2
+    exit 2
+  }
+
   # CI retains its all-ref scan. Local callers can select only the published origin lineage,
   # including unpushed HEAD commits only when the current branch tracks an origin branch.
   # Materialise the list first so a failed rev-list cannot silently become a clean empty scan.
   if [ "$ORIGIN_REFS" -eq 1 ]; then
-    refs="$(git -C "$ROOT" for-each-ref --format='%(refname)' refs/remotes/origin/)"
+    refs="$(git -C "$ROOT" for-each-ref --format='%(refname)' refs/remotes/origin/)" ||
+      history_error 'origin refs'
     if [ -z "$refs" ]; then
       echo "error: --origin-refs requires origin refs; fetch origin first" >&2
       exit 2
@@ -96,42 +105,95 @@ if [ "$HISTORY" -eq 1 ]; then
       refs/remotes/origin/*) refs="${refs}
 HEAD" ;;
     esac
-    commits="$(printf '%s\n' "$refs" | git -C "$ROOT" rev-list --stdin)"
+    commits="$(printf '%s\n' "$refs" | git -C "$ROOT" rev-list --stdin)" ||
+      history_error 'Git revisions'
   else
-    commits="$(git -C "$ROOT" rev-list --all)"
+    commits="$(git -C "$ROOT" rev-list --all)" || history_error 'Git revisions'
+  fi
+  if [ -z "$commits" ]; then
+    echo "customer identifier history: clean"
+    exit 0
   fi
 
-  history_hits=""
-  while IFS= read -r commit; do
-    [ -n "$commit" ] || continue
-    set +e
-    commit_hits="$(git -C "$ROOT" grep -I -l -i -E "$PATTERNS" "$commit" -- . 2>/dev/null)"
-    status=$?
-    set -e
-    if [ "$status" -eq 0 ]; then
-      history_hits="${history_hits}${commit}: historical file content
-"
-    elif [ "$status" -ne 1 ]; then
-      echo "error: unable to scan commit ${commit}" >&2
-      exit 2
-    fi
+  grep_batch() {
+    local status=0
+    git -C "$ROOT" grep --no-color -I -l -z -i -E -e "$PATTERNS" "$@" -- . 2>/dev/null || status=$?
+    # No match is normal. Any Git error must fail the whole batch.
+    [ "$status" -le 1 ]
+  }
 
-    metadata="$(git -C "$ROOT" show -s \
-      --format='%an%n%ae%n%cn%n%ce%n%B' "$commit")"
-    if printf '%s\n' "$metadata" | grep -qiE "$PATTERNS"; then
-      history_hits="${history_hits}${commit}: commit metadata
-"
+  # Bound the argument list, but search every selected snapshot with the same Git grep options.
+  scan_content() {
+    local -a batch=()
+    local commit
+    while IFS= read -r commit; do
+      batch+=("$commit")
+      if [ "${#batch[@]}" -eq 128 ]; then
+        grep_batch "${batch[@]}" || return 2
+        batch=()
+      fi
+    done
+    if [ -n "${batch[0]:-}" ]; then
+      grep_batch "${batch[@]}" || return 2
     fi
+  }
+  content_hits="$(scan_content <<< "$commits" |
+    while IFS= read -r -d '' hit; do
+      printf '%s\n' "${hit%%:*}"
+    done | uniq)" || history_error 'historical file content'
 
-    tree_paths="$(git -C "$ROOT" ls-tree -r --name-only "$commit")"
-    if printf '%s\n' "$tree_paths" | grep -qiE "$PATTERNS"; then
-      history_hits="${history_hits}${commit}: historical path name
-"
-    fi
-  done <<< "$commits"
+  # NUL framing keeps arbitrary commit messages separate. Match only the same metadata as before,
+  # stripping trailing newlines as the old per-commit command substitution did.
+  commit_info="$(printf '%s\n' "$commits" |
+    git -C "$ROOT" log --stdin --no-walk=unsorted --no-notes --no-show-signature -z \
+      --format='%H %T%x00%an%n%ae%n%cn%n%ce%n%B' |
+    while IFS= read -r -d '' ids; do
+      IFS= read -r -d '' metadata || exit 2
+      status=0
+      grep -qiE -e "$PATTERNS" <<< "${metadata%"${metadata##*[!$'\n']}"}" || status=$?
+      case "$status" in
+        0) printf '%s hit\n' "$ids" ;;
+        1) printf '%s\n' "$ids" ;;
+        *) exit 2 ;;
+      esac
+    done)" || history_error 'commit metadata'
+  scanned_commits="$(printf '%s\n' "$commit_info" | cut -d ' ' -f 1)" || history_error 'commit metadata'
+  [ "$scanned_commits" = "$commits" ] || history_error 'commit metadata'
 
+  # Compare each distinct tree to the empty tree in one Git process, not to its parent: every
+  # historical path is an addition in this comparison, including submodules. Git quotes paths as
+  # ls-tree did, so a literal tab can frame each tree for the single grep pass without ambiguity.
+  empty_tree="$(git -C "$ROOT" hash-object -t tree --stdin </dev/null)" || history_error 'the empty tree'
+  trees="$(printf '%s\n' "$commit_info" | awk '!seen[$2]++ {print $2}')" || history_error 'Git trees'
+  path_info="$(printf '%s\n' "$trees" | awk -v empty="$empty_tree" '{print empty, $1}' |
+    git -C "$ROOT" diff-tree --stdin -r --name-status --no-color --no-renames --ignore-submodules=none |
+    awk '
+      /^A\t/ { print substr($0, 3); paths = 1; next }
+      { if (tree && !paths) print ""; tree = $2; print "\t" tree; paths = 0 }
+      END { if (tree && !paths) print "" }
+    ' | grep -aiE -e "$PATTERNS" -e $'^\t' |
+    awk '
+      /^\t/ { if (tree) print tree suffix; tree = $1; suffix = ""; next }
+      { suffix = " hit" }
+      END { if (tree) print tree suffix }
+    ')" || history_error 'historical path names'
+  scanned_trees="$(printf '%s\n' "$path_info" | cut -d ' ' -f 1)" || history_error 'historical path names'
+  [ "$scanned_trees" = "$trees" ] || history_error 'historical path names'
+
+  history_hits="$(printf '%s\n' "$content_hits" paths "$path_info" commits "$commit_info" |
+    awk '
+      $0 == "paths" { section = 1; next }
+      $0 == "commits" { section = 2; next }
+      section == 0 { content[$1] = 1; next }
+      section == 1 { if ($2) path[$1] = 1; next }
+      {
+        if ($1 in content) print $1 ": historical file content"
+        if ($3) print $1 ": commit metadata"
+        if ($2 in path) print $1 ": historical path name"
+      }
+    ')"
   if [ -n "$history_hits" ]; then
-    printf '%s' "$history_hits" >&2
+    printf '%s\n' "$history_hits" >&2
     echo "error: customer identifiers present in reachable Git history" >&2
     exit 1
   fi
