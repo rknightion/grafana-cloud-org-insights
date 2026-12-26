@@ -158,6 +158,10 @@ Loki, stdout, diagnostic `--out`, errors or metric labels. Ordinary values and d
 remain transient. Access, encryption, minimisation and targeted retention must be accepted and
 verified before publication; see [Security](security.md).
 
+Within each stack's sample, direct HTTPS reads can reuse a connection to the same backend; reads
+through a proxy do not. If a backend closes an idle connection, the failed read is not retried.
+Check the label-risk coverage and value-read failures, then rerun the scan if needed.
+
 ### Usage insights
 
 Each stack's usage-insights datasource exposes a **regional** tenant, so every query made with that stack's own reader includes `instance_type="grafana"` and `instance_id="<stack id>"`.
