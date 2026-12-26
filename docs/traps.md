@@ -1132,8 +1132,8 @@ Queued work is cancelled on abandonment; running work can still complete a read
 later. Survivors can retain request credentials and transient response bytes in
 process memory until they finish or the process exits. Daemon shutdown does not wait
 for them, and no hard cleanup/termination guarantee is made. Slow-drip normal/label
-responses can also survive the caller fence; guarded sockets additionally enforce
-the remaining read budget. This helper must not be used to disguise a live write
+responses can also survive the caller fence; guarded sockets and direct label-risk sockets
+additionally enforce the remaining read budget. This helper must not be used to disguise a live write
 as cancellable. The general client remains GET-only.
 
 These fences cover the shared GET client and label-risk native reads, not legacy
@@ -1158,5 +1158,5 @@ exercised locally; dedicated stalled TCP/TLS handshake probes were not exercised
 The later Connect-RPC hardening supersedes the historical substring-guard description above:
 `dataplane._connect_rpc` now permits only the three exact read routes declared in
 `CONNECT_RPC_READ_ROUTES`, over HTTPS with no userinfo, query, fragment or encoded path. Its
-helper-local opener refuses redirects and preserves their HTTP status without forwarding credentials.
+shared HTTPS opener refuses redirects and preserves their HTTP status without forwarding credentials.
 This is separate from label-risk's two-path native read-POST exception; it grants no new POST route.
