@@ -21,8 +21,10 @@ REQUIRED = (
     "privacy-sweep",
     "image-inputs",
     "image-build",
+    "actionlint",
+    "dependency-review",
 )
-PR_ONLY = ("privacy-sweep", "image-inputs", "image-build")
+PR_ONLY = ("privacy-sweep", "image-inputs", "image-build", "actionlint", "dependency-review")
 # The backlog freeze is not a job: it is a gated step of ci-success (folded in to save a runner start).
 FREEZE_MARKER = "      # The Backlog.md board is retired"
 REPO = "owner/repo"
