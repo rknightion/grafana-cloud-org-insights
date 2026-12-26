@@ -31,7 +31,7 @@ import sys
 import urllib.request  # noqa: F401 - Retain the transport patch seam used by the offline CLI tests.
 from collections.abc import Callable, Iterable, Mapping
 from functools import cache, partial
-from typing import Any, NoReturn, TypedDict, cast
+from typing import Any, NoReturn, Protocol, TypedDict, cast
 
 from collector import (
     awsio,
@@ -675,6 +675,52 @@ def gather_insights(
     return data, errors
 
 
+class _ProductProbe(Protocol):
+    def __call__(
+        self,
+        client: ReadOnlyClient,
+        stacks: list[dict[str, Any]],
+        creds: dict[str, dict[str, Any]],
+        /,
+        *,
+        concurrency: int,
+        on_error: Callable[[str, str], None],
+    ) -> dict[str, Any]: ...
+
+
+def _gather_product_read(
+    client: ReadOnlyClient,
+    cfg: config.Config,
+    stacks: list[dict[str, Any]],
+    *,
+    enabled: bool,
+    source: str,
+    probe_all: _ProductProbe,
+    load_credentials: credentials.Loader | None,
+    summary_label: str | None = None,
+) -> tuple[dict[str, Any], list[str]]:
+    if not enabled:
+        return {}, []
+    errors: list[str] = []
+    try:
+        creds = (load_credentials or credentials.load_all)()
+    except credentials.StoreUnavailable:
+        return {}, [f"{source}: credential_store_unavailable"]
+    data = probe_all(
+        client,
+        stacks,
+        creds,
+        concurrency=cfg.concurrency,
+        on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
+    )
+    if summary_label is not None:
+        measured = sum(bool(record.get("available")) for record in data.values())
+        console_log(
+            "warn" if errors else "info", f"{summary_label}: {measured}/{len(data)} stacks read"
+        )
+    return data, errors
+
+
 def slo_reads_enabled() -> bool:
     """The provisioner's existing default-off policy defines SLO read eligibility."""
     return "slo" in parse_product_reads(os.environ.get(PRODUCT_READS_ENV))
@@ -688,23 +734,16 @@ def gather_slo_inventory(
     load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Daily count-only SLO definition inventory using the existing approved reader."""
-    if not slo_reads_enabled():
-        return {}, []
-    errors: list[str] = []
-    try:
-        creds = (load_credentials or credentials.load_all)()
-    except credentials.StoreUnavailable:
-        return {}, ["slo_inventory: credential_store_unavailable"]
-    data = slo_src.probe_all(
+    return _gather_product_read(
         client,
+        cfg,
         stacks,
-        creds,
-        concurrency=cfg.concurrency,
-        on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
+        enabled=slo_reads_enabled(),
+        source="slo_inventory",
+        probe_all=slo_src.probe_all,
+        load_credentials=load_credentials,
+        summary_label="SLO inventory",
     )
-    measured = sum(bool(record.get("available")) for record in data.values())
-    console_log("warn" if errors else "info", f"SLO inventory: {measured}/{len(data)} stacks read")
-    return data, errors
 
 
 def synthetic_reads_enabled() -> bool:
@@ -736,25 +775,16 @@ def gather_synthetic_inventory(
     load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off count-only lists. Legacy product policy performs no HTTP or store read."""
-    if not synthetic_reads_enabled():
-        return {}, []
-    errors: list[str] = []
-    try:
-        creds = (load_credentials or credentials.load_all)()
-    except credentials.StoreUnavailable:
-        return {}, ["synthetic_inventory: credential_store_unavailable"]
-    data = synthetic_src.probe_all(
+    return _gather_product_read(
         client,
+        cfg,
         stacks,
-        creds,
-        concurrency=cfg.concurrency,
-        on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
+        enabled=synthetic_reads_enabled(),
+        source="synthetic_inventory",
+        probe_all=synthetic_src.probe_all,
+        load_credentials=load_credentials,
+        summary_label="Synthetic inventory",
     )
-    measured = sum(bool(record.get("available")) for record in data.values())
-    console_log(
-        "warn" if errors else "info", f"Synthetic inventory: {measured}/{len(data)} stacks read"
-    )
-    return data, errors
 
 
 def reports_reads_enabled() -> bool:
@@ -769,21 +799,15 @@ def gather_reports_inventory(
     load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off configured reports; not execution or delivery activity."""
-    if not reports_reads_enabled():
-        return {}, []
-    errors: list[str] = []
-    try:
-        creds = (load_credentials or credentials.load_all)()
-    except credentials.StoreUnavailable:
-        return {}, ["reports_inventory: credential_store_unavailable"]
-    data = reports_src.probe_all(
+    return _gather_product_read(
         client,
+        cfg,
         stacks,
-        creds,
-        concurrency=cfg.concurrency,
-        on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
+        enabled=reports_reads_enabled(),
+        source="reports_inventory",
+        probe_all=reports_src.probe_all,
+        load_credentials=load_credentials,
     )
-    return data, errors
 
 
 def library_panels_reads_enabled() -> bool:
@@ -798,21 +822,15 @@ def gather_library_panels_inventory(
     load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off counts after same-token folder-wide coverage; private models stay transient."""
-    if not library_panels_reads_enabled():
-        return {}, []
-    errors: list[str] = []
-    try:
-        creds = (load_credentials or credentials.load_all)()
-    except credentials.StoreUnavailable:
-        return {}, ["library_panels_inventory: credential_store_unavailable"]
-    data = library_panels_src.probe_all(
+    return _gather_product_read(
         client,
+        cfg,
         stacks,
-        creds,
-        concurrency=cfg.concurrency,
-        on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
+        enabled=library_panels_reads_enabled(),
+        source="library_panels_inventory",
+        probe_all=library_panels_src.probe_all,
+        load_credentials=load_credentials,
     )
-    return data, errors
 
 
 def playlists_reads_enabled() -> bool:
@@ -827,21 +845,15 @@ def gather_playlists_inventory(
     load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off configured playlist count only; no item or playlist content is retained."""
-    if not playlists_reads_enabled():
-        return {}, []
-    errors: list[str] = []
-    try:
-        creds = (load_credentials or credentials.load_all)()
-    except credentials.StoreUnavailable:
-        return {}, ["playlists_inventory: credential_store_unavailable"]
-    data = playlists_src.probe_all(
+    return _gather_product_read(
         client,
+        cfg,
         stacks,
-        creds,
-        concurrency=cfg.concurrency,
-        on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
+        enabled=playlists_reads_enabled(),
+        source="playlists_inventory",
+        probe_all=playlists_src.probe_all,
+        load_credentials=load_credentials,
     )
-    return data, errors
 
 
 def pdc_networks_reads_enabled() -> bool:
@@ -857,22 +869,15 @@ def gather_pdc_networks(
     load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off daily attributed private-network policy count only."""
-    if not pdc_networks_reads_enabled():
-        return {}, []
-    errors: list[str] = []
-    try:
-        creds = (load_credentials or credentials.load_all)()
-    except credentials.StoreUnavailable:
-        return {}, ["pdc_networks: credential_store_unavailable"]
-    data = pdc_networks_src.probe_all(
+    return _gather_product_read(
         client,
+        cfg,
         stacks,
-        creds,
-        concurrency=cfg.concurrency,
-        inventory=inventory,
-        on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
+        enabled=pdc_networks_reads_enabled(),
+        source="pdc_networks",
+        probe_all=partial(pdc_networks_src.probe_all, inventory=inventory),
+        load_credentials=load_credentials,
     )
-    return data, errors
 
 
 def cloud_accounts_reads_enabled() -> bool:
@@ -887,21 +892,15 @@ def gather_cloud_accounts(
     load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off daily configured AWS account count only."""
-    if not cloud_accounts_reads_enabled():
-        return {}, []
-    errors: list[str] = []
-    try:
-        creds = (load_credentials or credentials.load_all)()
-    except credentials.StoreUnavailable:
-        return {}, ["cloud_accounts: credential_store_unavailable"]
-    data = cloud_accounts_src.probe_all(
+    return _gather_product_read(
         client,
+        cfg,
         stacks,
-        creds,
-        concurrency=cfg.concurrency,
-        on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
+        enabled=cloud_accounts_reads_enabled(),
+        source="cloud_accounts",
+        probe_all=cloud_accounts_src.probe_all,
+        load_credentials=load_credentials,
     )
-    return data, errors
 
 
 def ml_jobs_reads_enabled() -> bool:
@@ -916,21 +915,15 @@ def gather_ml_jobs(
     load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off daily configured forecast job count only."""
-    if not ml_jobs_reads_enabled():
-        return {}, []
-    errors: list[str] = []
-    try:
-        creds = (load_credentials or credentials.load_all)()
-    except credentials.StoreUnavailable:
-        return {}, ["ml_jobs: credential_store_unavailable"]
-    data = ml_jobs_src.probe_all(
+    return _gather_product_read(
         client,
+        cfg,
         stacks,
-        creds,
-        concurrency=cfg.concurrency,
-        on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
+        enabled=ml_jobs_reads_enabled(),
+        source="ml_jobs",
+        probe_all=ml_jobs_src.probe_all,
+        load_credentials=load_credentials,
     )
-    return data, errors
 
 
 def faro_apps_reads_enabled() -> bool:
@@ -945,21 +938,15 @@ def gather_faro_apps(
     load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off daily count-only app inventory."""
-    if not faro_apps_reads_enabled():
-        return {}, []
-    errors: list[str] = []
-    try:
-        creds = (load_credentials or credentials.load_all)()
-    except credentials.StoreUnavailable:
-        return {}, ["faro_apps: credential_store_unavailable"]
-    data = faro_apps_src.probe_all(
+    return _gather_product_read(
         client,
+        cfg,
         stacks,
-        creds,
-        concurrency=cfg.concurrency,
-        on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
+        enabled=faro_apps_reads_enabled(),
+        source="faro_apps",
+        probe_all=faro_apps_src.probe_all,
+        load_credentials=load_credentials,
     )
-    return data, errors
 
 
 def irm_integrations_reads_enabled() -> bool:
@@ -974,21 +961,15 @@ def gather_irm_integrations(
     load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off daily configured integration count; no activity data leaves the source."""
-    if not irm_integrations_reads_enabled():
-        return {}, []
-    errors: list[str] = []
-    try:
-        creds = (load_credentials or credentials.load_all)()
-    except credentials.StoreUnavailable:
-        return {}, ["irm_integrations: credential_store_unavailable"]
-    data = irm_integrations_src.probe_all(
+    return _gather_product_read(
         client,
+        cfg,
         stacks,
-        creds,
-        concurrency=cfg.concurrency,
-        on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
+        enabled=irm_integrations_reads_enabled(),
+        source="irm_integrations",
+        probe_all=irm_integrations_src.probe_all,
+        load_credentials=load_credentials,
     )
-    return data, errors
 
 
 def irm_alert_groups_reads_enabled() -> bool:
@@ -1003,21 +984,15 @@ def gather_irm_alert_groups(
     load_credentials: credentials.Loader | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Default-off API-default-window IRM alert-group count only."""
-    if not irm_alert_groups_reads_enabled():
-        return {}, []
-    errors: list[str] = []
-    try:
-        creds = (load_credentials or credentials.load_all)()
-    except credentials.StoreUnavailable:
-        return {}, ["irm_alert_groups: credential_store_unavailable"]
-    data = irm_alert_groups_src.probe_all(
+    return _gather_product_read(
         client,
+        cfg,
         stacks,
-        creds,
-        concurrency=cfg.concurrency,
-        on_error=lambda slug, msg: errors.append(f"{slug}: {msg}"),
+        enabled=irm_alert_groups_reads_enabled(),
+        source="irm_alert_groups",
+        probe_all=irm_alert_groups_src.probe_all,
+        load_credentials=load_credentials,
     )
-    return data, errors
 
 
 def disabled_inputs(cfg: config.Config) -> dict[str, dict[str, str]]:
