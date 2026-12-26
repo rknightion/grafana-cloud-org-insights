@@ -4,9 +4,36 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 default:
     @just --list
 
-# install the locked runtime and test dependencies into a repo-local environment (idempotent)
+# install locked dependencies and local Git hooks without replacing existing hooks
+[script('bash')]
 setup:
+    set -euo pipefail
     uv sync --locked --managed-python
+
+    # Leave CI, source archives and repositories with a custom hook path alone.
+    [[ ${CI:-} != true ]] || exit 0
+    prefix=$(git rev-parse --show-prefix 2>/dev/null) || exit 0
+    [[ -z "$prefix" ]] || exit 0
+    if git config --get core.hooksPath >/dev/null; then
+        exit 0
+    elif [[ $? != 1 ]]; then
+        exit 1
+    fi
+
+    hooks=$(git rev-parse --path-format=absolute --git-path hooks)
+    mkdir -p "$hooks"
+    install_hook() {
+        local hook="$hooks/$1"
+        [[ ! -e "$hook" && ! -L "$hook" ]] || return 0
+        shift
+        (set -o noclobber; printf '%s\n' '#!/bin/sh' "$@" > "$hook")
+        chmod +x "$hook"
+    }
+    # Use the managed base interpreter and skip site and environment imports.
+    install_hook pre-commit \
+        'python=$(uv python find --system --managed-python --no-python-downloads) || exit $?' \
+        'exec "$python" -I -S .github/privacy/sweep --staged </dev/null'
+    install_hook pre-push 'exec just check-fast </dev/null'
 
 # format Python sources and the justfile itself
 [group('check')]
@@ -74,6 +101,10 @@ no-em-dashes:
       exit 1
     fi
     echo "clean"
+
+# fast offline checks for local pushes, without tests or credentials
+[group('check')]
+check-fast: fmt-check lint typecheck no-em-dashes
 
 # THE GATE - exactly what CI enforces
 [group('check')]
