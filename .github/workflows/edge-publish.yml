@@ -1,0 +1,81 @@
+name: edge-publish
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] only successful main pushes from this repository can reach publish
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  image-inputs:
+    name: check the tested push for image changes
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare the push endpoints
+        id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_SUITE_ID: ${{ github.event.workflow_run.check_suite_id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$CHECK_SUITE_ID" =~ ^[0-9]+$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo '::error::The CI run has no valid check suite or head SHA'
+            exit 1
+          fi
+
+          # CI's check suite records the entire push, not just the head commit's parent.
+          if ! before="$(gh api "repos/${GITHUB_REPOSITORY}/check-suites/${CHECK_SUITE_ID}" |
+            jq -er --arg head "$HEAD_SHA" '
+              select(.head_branch == "main" and .head_sha == $head and .after == $head) |
+              .before | strings | select(test("^[0-9a-f]{40}$"))')"; then
+            echo '::error::Could not resolve the tested push range from the CI check suite'
+            exit 1
+          fi
+          if [[ "$before" == 0000000000000000000000000000000000000000 ]]; then
+            before="$(git hash-object -t tree /dev/null)"
+          fi
+
+          # Match Dockerfile's local COPY inputs and the context rules in .dockerignore.
+          if git diff --quiet --no-ext-diff --no-textconv --no-renames "$before" "$HEAD_SHA" -- \
+            Dockerfile .dockerignore pyproject.toml uv.lock scan.py collector/ bin/ \
+            ':(exclude,glob)**/__pycache__/**'; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+          else
+            status=$?
+            if [[ "$status" != 1 ]]; then
+              exit "$status"
+            fi
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    name: publish edge image
+    needs: image-inputs
+    if: needs.image-inputs.outputs.changed == 'true'
+    permissions:
+      contents: write        # reusable publisher permission ceiling
+      packages: write        # push the edge image to GHCR
+      id-token: write        # obtain keyless signing credentials
+      attestations: write    # publish build provenance
+      security-events: write # upload the Trivy SARIF report
+    uses: ./.github/workflows/publish.yml
+    with:
+      checkout-ref: ${{ github.event.workflow_run.head_sha }}

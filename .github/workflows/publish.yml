@@ -8,6 +8,11 @@ on:
         required: false
         type: string
         default: ""
+      checkout-ref:
+        description: "Exact commit to build when publishing from a successful CI run"
+        required: false
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       release-tag:
@@ -34,7 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.release-tag || github.ref }}
+          ref: ${{ inputs.checkout-ref || inputs.release-tag || github.ref }}
           persist-credentials: false
       - id: revision
         run: echo "value=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -51,6 +56,7 @@ jobs:
     uses: rknightion/.github/.github/workflows/container-publish.yml@257cc4ef4873e83d71b3f6b764a94ced14d95bc9 # v1.65.1
     with:
       release-tag: ${{ inputs.release-tag || '' }}
+      checkout-ref: ${{ inputs.checkout-ref || '' }}
       trivy-ignore-file: .trivyignore.yaml
       # Gate only on findings that have a fix available for the scanned distribution.
       trivy-ignore-unfixed: true
