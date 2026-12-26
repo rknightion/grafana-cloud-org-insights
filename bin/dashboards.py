@@ -886,7 +886,7 @@ def d_estate(ds: str):
     ]
     return (
         "gcinsight-estate",
-        "Grafana Cloud Org Insights - Estate",
+        build.dashboard_title("gcinsight-estate"),
         "Pillar A: estate and tenant health across the live stack population.",
         el,
         tabs,
@@ -1927,7 +1927,7 @@ def d_cost(ds: str, *, rate_card: ratecard_model.RateCard | None = None):
     tabs.extend(context_tabs)
     return (
         "gcinsight-cost",
-        "Grafana Cloud Org Insights - Cost",
+        build.dashboard_title("gcinsight-cost"),
         (
             "Pillar B: cost as diagnosis. The organisation's showback email already gives owners the number; this "
             "says why it is that size and which lever moves it."
@@ -2673,7 +2673,7 @@ def d_usage(ds: str):
     ]
     return (
         "gcinsight-usage",
-        "Grafana Cloud Org Insights - Consumer behaviour",
+        build.dashboard_title("gcinsight-usage"),
         (
             "Pillar C: what stack consumers actually do. Per-dashboard view analytics now lives on the "
             "Dashboard usage dashboard."
@@ -2901,7 +2901,7 @@ def d_maturity(ds: str):
     ]
     return (
         "gcinsight-maturity",
-        "Grafana Cloud Org Insights - Maturity",
+        build.dashboard_title("gcinsight-maturity"),
         "Pillar D: nine-dimension rubric, composite score and leaderboard.",
         el,
         tabs,
@@ -4200,7 +4200,7 @@ def d_risk(ds: str):
     ]
     return (
         "gcinsight-risk",
-        "Grafana Cloud Org Insights - Risk & hygiene",
+        build.dashboard_title("gcinsight-risk"),
         "Pillar E: governance and attack surface.",
         el,
         tabs,
@@ -4636,7 +4636,7 @@ def d_value(ds: str):
     ]
     return (
         "gcinsight-value",
-        "Grafana Cloud Org Insights - Business value",
+        build.dashboard_title("gcinsight-value"),
         "Pillar F: unit economics and internal benchmarking, for weekly reading.",
         el,
         tabs,
@@ -5291,7 +5291,7 @@ def d_operations(ds: str):
     ]
     return (
         "gcinsight-operations",
-        "Grafana Cloud Org Insights - Operations",
+        build.dashboard_title("gcinsight-operations"),
         (
             "Pillar G: reported OnCall group gauges and rolling seven-day response observations. "
             "Live from grafanacloud-usage, no collector and no series. Group-gauge horizon is "
@@ -5857,7 +5857,7 @@ def d_dashboards(ds: str):
     ]
     return (
         "gcinsight-dashboards",
-        "Grafana Cloud Org Insights - Dashboard usage",
+        build.dashboard_title("gcinsight-dashboards"),
         (
             "Pillar J: recorded dashboard-open and query events, not independently verified human activity. "
             "Dashboard opening inventory is a legacy navigation label: actor identity and per-app value are unproven. "
@@ -6729,7 +6729,7 @@ def d_coverage(ds: str):
     ]
     return (
         "gcinsight-coverage",
-        "Grafana Cloud Org Insights - Coverage",
+        build.dashboard_title("gcinsight-coverage"),
         (
             "Pillar K: the affirmative observed-estate asset register, how deeply each named service is "
             "covered, and the explicit ownership and response relationships attached to it. "
@@ -6955,7 +6955,7 @@ def d_commercial(ds: str):
     ]
     return (
         "gcinsight-commercial",
-        "Grafana Cloud Org Insights - Commercial",
+        build.dashboard_title("gcinsight-commercial"),
         (
             "Pillar H: raw billing observations and existing diagnostics, not normalised. Live from "
             "grafanacloud-usage. Currency, billing period, population matching and overlap are unknown. "
@@ -7839,7 +7839,7 @@ needs a new product dimension or a tenant-wide Assistant API that identifies the
     )
     return (
         "gcinsight-ai",
-        "Grafana Cloud Org Insights - Grafana Assistant & AI usage",
+        build.dashboard_title("gcinsight-ai"),
         (
             "Pillar I: Assistant usage observations; human versus machine identity, per-app value, "
             "cumulative Agent generations, automatic remediation and saved operator time are unproven. "
@@ -8083,7 +8083,7 @@ def d_labelling(ds: str):
     ]
     return (
         "gcinsight-labelling",
-        "Grafana Cloud Org Insights - Labelling",
+        build.dashboard_title("gcinsight-labelling"),
         (
             "Pillar L: deterministic bounded labelling samples, versioned scores with weighted coverage, "
             "rule evidence and a private minimized register. No exhaustive completeness or privacy claim."
@@ -8391,7 +8391,9 @@ def assemble(
             [build.stack_variable()]
             + (cost_dashboard.variables(ai_seat_price) if name == "ai" else [])
         ),
-        links=build.cross_links(uid),
+        links=build.cross_links(
+            uid, uid_prefix=DASHBOARD_UID_PREFIX, title_prefix=DASHBOARD_TITLE_PREFIX
+        ),
         # Assistant and token measures are monthly billing-period gauges. Six hours makes their history
         # look flat and hides the reset boundary; thirty days shows the period shape by default while the
         # time picker remains available.

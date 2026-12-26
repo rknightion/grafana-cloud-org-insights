@@ -1407,6 +1407,21 @@ DASHBOARDS = (
     ("gcinsight-labelling", "Labelling"),
 )
 
+# Only the destinations whose title suffix differs from the compact header label.
+_DASHBOARD_TITLE_SUFFIXES = {
+    "gcinsight-usage": "Consumer behaviour",
+    "gcinsight-risk": "Risk & hygiene",
+    "gcinsight-value": "Business value",
+    "gcinsight-ai": "Grafana Assistant & AI usage",
+}
+
+
+def dashboard_title(uid: str, title_prefix: str = "Grafana Cloud Org Insights") -> str:
+    """The full title for a canonical dashboard UID, shared by the dashboard and its links."""
+    label = dict(DASHBOARDS)[uid]
+    return f"{title_prefix} - {_DASHBOARD_TITLE_SUFFIXES.get(uid, label)}"
+
+
 BANNER_MD = """\
 **Read the coverage and freshness panels beside this before quoting any number.**
 
@@ -2239,7 +2254,12 @@ def stack_variable(ds_uid: str = PROM_UID) -> dict[str, Any]:
     }
 
 
-def cross_links(current_uid: str) -> list[dict[str, Any]]:
+def cross_links(
+    current_uid: str,
+    *,
+    uid_prefix: str = "gcinsight",
+    title_prefix: str = "Grafana Cloud Org Insights",
+) -> list[dict[str, Any]]:
     """Links to the sibling dashboards, carrying the time range and the `stack` selection across.
 
     **`DashboardDashboardLink` IS FLAT - no `kind`/`spec` wrapper.** This is the one v2 shape that differs
@@ -2257,21 +2277,24 @@ def cross_links(current_uid: str) -> list[dict[str, Any]]:
     `tags` must be a list - it stored as `null` when omitted. `type` must be `"link"`; `"dashboards"` makes
     Grafana ignore `url` and list by tag instead.
     """
-    return [
-        {
-            "title": title,
-            "url": f"/d/{uid}",
-            "type": "link",
-            "tooltip": f"Grafana Cloud Org Insights - {title}",
-            "icon": "external link",
-            "tags": [],
-            "asDropdown": False,
-            "targetBlank": False,
-            # Both true so a hop keeps the time range and the `stack` selection. Without them every link
-            # resets context, which in a walkthrough is worse than having no links.
-            "includeVars": True,
-            "keepTime": True,
-        }
-        for uid, title in DASHBOARDS
-        if uid != current_uid
-    ]
+    links = []
+    for uid, label in DASHBOARDS:
+        target_uid = uid.replace("gcinsight-", f"{uid_prefix}-", 1)
+        if target_uid == current_uid:
+            continue
+        links.append(
+            {
+                "title": label,
+                "url": f"/d/{target_uid}",
+                "type": "link",
+                "tooltip": dashboard_title(uid, title_prefix),
+                "icon": "external link",
+                "tags": [],
+                "asDropdown": False,
+                "targetBlank": False,
+                # A hop keeps both the time range and the `stack` selection.
+                "includeVars": True,
+                "keepTime": True,
+            }
+        )
+    return links
