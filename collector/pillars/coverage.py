@@ -257,32 +257,8 @@ def _names(record: Mapping[str, Any], field: str) -> set[str]:
     return {name for value in raw if (name := _normalise(value))}
 
 
-def _dashboard_services(record: Mapping[str, Any]) -> set[str]:
-    if not record.get("available"):
-        return set()
-    services: set[str] = set()
-    for dashboard in record.get("dashboards") or []:
-        if not isinstance(dashboard, Mapping):
-            continue
-        for tag in dashboard.get("service_tags") or []:
-            if not isinstance(tag, str) or not tag.casefold().startswith("service:"):
-                continue
-            if service := _normalise(tag.split(":", 1)[1]):
-                services.add(service)
-    return services
-
-
 def _tokens(value: Any) -> tuple[str, ...]:
     return tuple(token for token in re.split(r"[^a-z0-9]+", _normalise(value)) if token)
-
-
-def _contiguous_tokens(needle: tuple[str, ...], haystack: tuple[str, ...]) -> bool:
-    if not needle or len(needle) > len(haystack):
-        return False
-    return any(
-        haystack[index : index + len(needle)] == needle
-        for index in range(len(haystack) - len(needle) + 1)
-    )
 
 
 def _name_token_index(
@@ -349,52 +325,34 @@ def _dashboard_name_index(
     return named_by_stack, spread
 
 
-def _dashboard_evidence(
-    service: str,
+def _dashboard_evidence_index(
     record: Mapping[str, Any],
-    named: set[str],
-    spread: int,
-    technology_keys: set[str],
-) -> tuple[set[str], str, str]:
-    dashboards = [row for row in (record.get("dashboards") or []) if isinstance(row, Mapping)]
-    selectors: set[str] = set()
-    tags: set[str] = set()
-    for dashboard in dashboards:
+) -> tuple[dict[str, set[str]], dict[str, set[str]], set[str] | None]:
+    selectors: dict[str, set[str]] = {}
+    tags: dict[str, set[str]] = {}
+    for dashboard in record.get("dashboards") or []:
+        if not isinstance(dashboard, Mapping):
+            continue
         uid = str(dashboard.get("uid") or "")
         if not uid:
             continue
-        if service in {_normalise(value) for value in dashboard.get("identity_selectors") or []}:
-            selectors.add(uid)
-        if service in {
-            _normalise(tag.split(":", 1)[1])
-            for tag in dashboard.get("service_tags") or []
-            if isinstance(tag, str) and tag.casefold().startswith("service:")
-        }:
-            tags.add(uid)
-    technology = named if service in technology_keys else set()
-    guarded_named = named if spread <= 3 else set()
-    matches = selectors | tags | technology | guarded_named
-    if selectors:
-        tier = "query_selector"
-    elif tags:
-        tier = "service_tag"
-    elif technology:
-        tier = "technology_and_dashboard"
-    elif guarded_named:
-        tier = "named"
-    else:
-        tier = ""
+        for value in dashboard.get("identity_selectors") or []:
+            if service := _normalise(value):
+                selectors.setdefault(service, set()).add(uid)
+        for tag in dashboard.get("service_tags") or []:
+            if not isinstance(tag, str) or not tag.casefold().startswith("service:"):
+                continue
+            if service := _normalise(tag.split(":", 1)[1]):
+                tags.setdefault(service, set()).add(uid)
 
-    opened = {
-        str(row.get("dashboardUid") or "")
-        for row in (record.get("opened") or [])
-        if isinstance(row, Mapping)
-    }
-    if not record.get("activity_available"):
-        opened_state = "unscored: activity_unavailable"
-    else:
-        opened_state = "yes" if matches & opened else "no"
-    return matches, tier, opened_state
+    opened = None
+    if record.get("activity_available"):
+        opened = {
+            str(row.get("dashboardUid") or "")
+            for row in (record.get("opened") or [])
+            if isinstance(row, Mapping)
+        }
+    return selectors, tags, opened
 
 
 def _alert_services(record: Mapping[str, Any]) -> tuple[set[str], set[str]]:
@@ -935,6 +893,8 @@ def build(
             label_matches=record.get("technology_label_matches") or [],
         )
         technology_keys = {row["key"] for row in classification["technologies"]}
+        selectors, tags, opened = _dashboard_evidence_index(dashboard_record)
+        named_for_stack = named_dashboards.get(slug, {})
         rows = []
         for service in canonical:
             signals = signals_by_service[service]
@@ -946,13 +906,19 @@ def build(
             }.get(population)
             if row_unscored is None:
                 depth_counts[depth] += 1
-            dashboard_matches, dashboard_tier, dashboard_opened = _dashboard_evidence(
-                service,
-                dashboard_record,
-                named_dashboards.get(slug, {}).get(service, set()),
-                dashboard_name_spread.get(service, 0),
-                technology_keys,
+            named = named_for_stack.get(service, set())
+            evidence = (
+                ("query_selector", selectors.get(service, set())),
+                ("service_tag", tags.get(service, set())),
+                ("technology_and_dashboard", named if service in technology_keys else set()),
+                ("named", named if dashboard_name_spread.get(service, 0) <= 3 else set()),
             )
+            dashboard_matches = set().union(*(uids for _, uids in evidence))
+            dashboard_tier = next((tier for tier, uids in evidence if uids), "")
+            if opened is None:
+                dashboard_opened = "unscored: activity_unavailable"
+            else:
+                dashboard_opened = "no" if opened.isdisjoint(dashboard_matches) else "yes"
             service_alerts = service in alerts or service in alert_title_services
             components: dict[str, bool | None] = {
                 "metrics": service in by_signal["metrics"],

@@ -11,7 +11,7 @@ separate metadata-list action and is deliberately scoped to `datasources:*` so t
 view can resolve an opaque uid to a human-readable datasource name. The wide read does not confer query
 rights; `datasources:query` on `datasources:*` would be the unacceptable production-data grant.
 
-**Aggregate in Loki, never here.** A single stack produced 800 raw lines in a 24-hour window and a busy
+**Aggregate raw events in Loki.** A single stack produced 800 raw lines in a 24-hour window and a busy
 one produces far more. Every query below is a LogQL metric expression, so the response is a handful of
 numbers whatever the stack's volume. Pulling lines and counting them in Python would work on a small
 stack and fall over on a real one.
@@ -145,7 +145,6 @@ def selector(*, instance_id: str) -> str:
     return _SEL.format(instance_id=instance_id)
 
 
-_BASE = "%(sel)s"
 _VIEW = '%(sel)s | eventName="dashboard-view"'
 _REQ = '%(sel)s | eventName="data-request"'
 
@@ -252,7 +251,6 @@ SCALARS: Mapping[str, str] = {
         + "])))"
     ),
     "anonymous_views": "sum(count_over_time(" + _VIEW + ' | userId="-1" [' + WINDOW + "]))",
-    "requests": "sum(count_over_time(" + _REQ + " [" + WINDOW + "]))",
     # The open-ended `other` source group cannot return raw source values without an unbounded result.
     # Count its identity-bearing events as one scalar, then map availability to the closed `other` enum.
     "surface_other_user_id_requests": (
@@ -264,7 +262,6 @@ SCALARS: Mapping[str, str] = {
         + WINDOW
         + "]))"
     ),
-    "request_errors": "sum(count_over_time(" + _REQ + ' | error!="" [' + WINDOW + "]))",
     "queries_total": "sum(sum_over_time(" + _REQ + " | unwrap totalQueries [" + WINDOW + "]))",
     "queries_cached": "sum(sum_over_time(" + _REQ + " | unwrap cachedQueries [" + WINDOW + "]))",
     "panel_identity_requests": (
@@ -274,21 +271,6 @@ SCALARS: Mapping[str, str] = {
         "count(sum by (dashboardUid, panelId) (count_over_time("
         + _REQ
         + ' | dashboardUid!="" | panelId!="" ['
-        + WINDOW
-        + "])))"
-    ),
-    "datasources_queried": "count(sum by (datasourceType) (count_over_time("
-    + _REQ
-    + " ["
-    + WINDOW
-    + "])))",
-    "query_mix_datasource_types_requests": (
-        "sum(count_over_time(" + _REQ + ' | datasourceType!="" [' + WINDOW + "]))"
-    ),
-    "query_mix_datasource_types_distinct": (
-        "count(sum by (datasourceType) (count_over_time("
-        + _REQ
-        + ' | datasourceType!="" ['
         + WINDOW
         + "])))"
     ),
@@ -323,6 +305,7 @@ BREAKDOWNS: Mapping[str, tuple[str, tuple[str, ...]]] = {
         "sum by (datasourceType) (count_over_time(" + _REQ + " [" + WINDOW + "]))",
         ("datasourceType",),
     ),
+    # Keep Loki's topk selection and ordering when type counts tie.
     "query_mix_datasource_types": (
         "topk("
         + str(TOP_QUERY_MIX)
@@ -668,6 +651,10 @@ def _probe_query_mix(
 ) -> None:
     """Collect the optional query-mix view without making core insights depend on it."""
     try:
+        # The mix excludes absent and empty types; the core totals include those groups.
+        typed = [row for row in out["datasource_types"] if row["datasourceType"]]
+        out["query_mix_datasource_types_requests"] = sum((row["count"] for row in typed), 0.0)
+        out["query_mix_datasource_types_distinct"] = float(len(typed))
         for field, template in SCALARS.items():
             if not field.startswith("query_mix_"):
                 continue
@@ -844,6 +831,11 @@ def probe_stack(
             return unavailable(slug, MALFORMED_RESPONSE, f"{field}: {exc}")
         except Exception as exc:  # noqa: BLE001
             return unavailable(slug, TRANSPORT_ERROR, f"{field}: {exc}")
+
+    datasource_types = out["datasource_types"]
+    out["requests"] = sum((row["count"] for row in datasource_types), 0.0)
+    out["datasources_queried"] = float(len(datasource_types))
+    out["request_errors"] = sum((row["count"] for row in out["datasource_errors"]), 0.0)
 
     _probe_query_mix(
         out,

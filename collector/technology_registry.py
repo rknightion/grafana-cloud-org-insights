@@ -59,7 +59,6 @@ class Registry:
 class LabelQuery:
     metric_name: str
     label_key: str
-    accepted_values: frozenset[str] | None
 
 
 def load(path: pathlib.Path = REGISTRY_PATH) -> Registry:
@@ -155,25 +154,22 @@ def load(path: pathlib.Path = REGISTRY_PATH) -> Registry:
             if pair in claimed_label_pairs:
                 raise RegistryError(f"label matcher {metric_name}.{label_key} is claimed twice")
             raw_values = value.get("values")
-            accepted_values: frozenset[str] | None = None
-            if raw_values is not None:
-                if (
-                    not isinstance(raw_values, list)
-                    or not raw_values
-                    or any(not isinstance(item, str) or not item for item in raw_values)
-                    or len(raw_values) != len(set(raw_values))
-                ):
-                    raise RegistryError(
-                        f"technology {key} label values must be a non-empty unique string list"
-                    )
-                accepted_values = frozenset(raw_values)
+            if raw_values is not None and (
+                not isinstance(raw_values, list)
+                or not raw_values
+                or any(not isinstance(item, str) or not item for item in raw_values)
+                or len(raw_values) != len(set(raw_values))
+            ):
+                raise RegistryError(
+                    f"technology {key} label values must be a non-empty unique string list"
+                )
             claimed_label_pairs.add(pair)
             entry = Technology(
                 key=key,
                 name=name,
                 label_metric=metric_name,
                 label_key=label_key,
-                label_values=accepted_values,
+                label_values=frozenset(raw_values) if raw_values is not None else None,
             )
         keys.add(key)
         entries.append(entry)
@@ -186,7 +182,7 @@ REGISTRY = load()
 def label_queries(registry: Registry = REGISTRY) -> tuple[LabelQuery, ...]:
     """Return the bounded named-metric reads required by the registry."""
     return tuple(
-        LabelQuery(entry.label_metric, entry.label_key, entry.label_values)
+        LabelQuery(entry.label_metric, entry.label_key)
         for entry in registry.entries
         if entry.label_metric is not None and entry.label_key is not None
     )

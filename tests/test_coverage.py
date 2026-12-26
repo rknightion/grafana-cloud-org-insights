@@ -217,38 +217,45 @@ class CoverageBuildTest(unittest.TestCase):
                 "available": True,
                 "detail_enabled": True,
                 "detail_available": True,
-                "activity_available": True,
-                "opened": [{"dashboardUid": "query", "count": 2}],
                 "dashboards": [
                     {
                         "uid": "query",
                         "title": "Unrelated",
                         "folder": "",
                         "service_tags": [],
-                        "identity_selectors": ["checkout"],
+                        "identity_selectors": [" Checkout "],
                     },
                     {
                         "uid": "named",
                         "title": "Checkout overview",
                         "folder": "",
-                        "service_tags": [],
+                        "service_tags": ["SERVICE: Checkout "],
                         "identity_selectors": [],
                     },
                 ],
             },
         }
-        _metrics, views = coverage.build(
-            [{"slug": "alpha"}],
-            {"alpha": SIGNALS["alpha"]},
-            dashboard_inventory=dashboards,
-            alert_routing=ALERTS,
-        )
+        for available, opened, expected in (
+            (True, [{"dashboardUid": "named", "count": 2}], "yes"),
+            (True, [], "no"),
+            (False, [], "unscored: activity_unavailable"),
+        ):
+            with self.subTest(expected=expected):
+                dashboards["alpha"].update(activity_available=available, opened=opened)
+                _metrics, views = coverage.build(
+                    [{"slug": "alpha"}],
+                    {"alpha": SIGNALS["alpha"]},
+                    dashboard_inventory=dashboards,
+                    alert_routing=ALERTS,
+                )
 
-        row = next(row for row in views[coverage.SERVICE_VIEW] if row["Service"] == "checkout")
-        self.assertEqual(row["Has dashboard"], "yes")
-        self.assertEqual(row["Dashboard evidence"], "query_selector")
-        self.assertEqual(row["Dashboard matches"], 2)
-        self.assertEqual(row["Dashboard opened 31d"], "yes")
+                row = next(
+                    row for row in views[coverage.SERVICE_VIEW] if row["Service"] == "checkout"
+                )
+                self.assertEqual(row["Has dashboard"], "yes")
+                self.assertEqual(row["Dashboard evidence"], "query_selector")
+                self.assertEqual(row["Dashboard matches"], 2)
+                self.assertEqual(row["Dashboard opened 31d"], expected)
 
     def test_named_matching_is_token_contiguous_and_guarded_by_live_estate_spread(self):
         """Departed payload rows cannot keep a generic dashboard name above the spread threshold."""
