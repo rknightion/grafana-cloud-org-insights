@@ -2230,7 +2230,7 @@ class T2CredentialSnapshotTest(unittest.TestCase):
         result = self.run_scan(mock.Mock(return_value=[]), enabled=False)
         self.assertEqual(
             result["data"]["stack_detail"],
-            {"target": {"slug": "target", "users": [], "plugins": []}},
+            {"target": {"slug": "target", "users": [], "plugins": [], "plugin_catalogue": {}}},
         )
         for name in self.optional_sources:
             self.assertEqual(result["data"][name], {}, name)
