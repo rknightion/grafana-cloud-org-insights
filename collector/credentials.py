@@ -19,12 +19,15 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable
 from typing import Any
 
 from collector import awsio, identity
 
 SSM_PREFIX = identity.env("GCINSIGHT_STACK_TOKEN_PREFIX", "/gcinsight/stack-token")
 SSM_REGION = os.environ.get("GCINSIGHT_SSM_REGION", "eu-west-1").strip() or "eu-west-1"
+
+type Loader = Callable[[], dict[str, dict[str, Any]]]
 
 
 class StoreUnavailable(RuntimeError):
