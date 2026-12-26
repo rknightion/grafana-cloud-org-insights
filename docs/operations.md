@@ -35,6 +35,11 @@ Run a complete refresh serially, in this order:
 3. **T1**, which owns inventory and hydrates the other inputs into the fullest view set;
 4. **T4**, which computes the diffs from completed envelopes.
 
+Within a scan, public dashboard, alert routing, Fleet Management, Loki volume and rule inventory
+reads run across stacks concurrently. `--concurrency` sets the worker limit for these reads and
+defaults to 12. Fleet Management uses at most 4 workers, even when the configured limit is higher.
+The shared HTTP client also applies its per-host limits.
+
 Never include the provisioner in a delegated or concurrent scan batch. It has org-wide service-account write authority and performs pruning.
 
 Verify a run from both sides:
