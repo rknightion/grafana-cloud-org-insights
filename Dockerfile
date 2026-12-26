@@ -94,3 +94,5 @@ RUN ["python3", "-c", "import shutil, sys; sys.exit('the image must not carry an
 # that command is appended to this entrypoint. See terraform/ecs.tf.
 ENTRYPOINT ["python3", "/app/scan.py"]
 CMD ["--help"]
+
+INVALID_TEST_INSTRUCTION expected-build-failure
