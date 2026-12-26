@@ -534,6 +534,10 @@ def build(
     now = now or dt.datetime.now(dt.UTC)
     metrics: list[tuple[str, dict[str, str], float]] = []
     live_slugs = [str(stack["slug"]) for stack in stacks]
+    live_slug_set = set(live_slugs)
+    live_stack_detail = {
+        slug: detail for slug, detail in stack_detail.items() if slug in live_slug_set
+    }
     label_cardinality_measured, label_cardinality_rows, label_cardinality_metrics = (
         _label_cardinality(stacks, dataplane)
     )
@@ -554,7 +558,7 @@ def build(
     for s in stacks:
         slug = str(s["slug"])
         fm = fleet_record(slug)
-        detail = stack_detail.get(slug) or {}
+        detail = live_stack_detail.get(slug) or {}
         sa_record = service_accounts.get(slug) or {}
         sas = sa_record.get("accounts") or []
         # A read that did not happen is not an empty inventory. See `SA_READABLE` below.
@@ -744,7 +748,7 @@ def build(
                     "Flag": _service_account_flag(account, kind),
                 }
             )
-    for slug, detail in stack_detail.items():
+    for slug, detail in live_stack_detail.items():
         for plugin in (detail or {}).get("plugins", []) or []:
             version, latest = plugin.get("version"), plugin.get("latestVersion")
             if version and latest and version != latest:
@@ -761,7 +765,7 @@ def build(
     if sa_readable_stacks:
         for kind, count in sorted(sa_by_kind.items()):
             metrics.append(("gcinsight_risk_service_accounts_total", {"kind": kind}, float(count)))
-    if stack_detail:
+    if live_stack_detail:
         metrics.append(
             (
                 "gcinsight_risk_plugin_drift_stacks",
@@ -1139,7 +1143,7 @@ def build(
         views["risk_service_accounts"] = sorted(
             sa_rows, key=lambda r: (r["Flag"] is None, -(r["Tokens"] or 0))
         )
-    if stack_detail:
+    if live_stack_detail:
         views["risk_plugin_drift"] = sorted(drift_rows, key=lambda r: (r[" Stack"], r["Plugin"]))
     if service_accounts:
         # The unreadable stacks are named BY REASON rather than collapsed into one count, because the

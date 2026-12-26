@@ -546,6 +546,29 @@ class RiskTest(unittest.TestCase):
         self.assertEqual(row[" Policy"], "gcinsight")
         self.assertIn("set:cloud-admin", row["Scopes"])
 
+    def test_plugin_drift_ignores_departed_stacks(self):
+        stacks, dataplane, coverage = _load()
+        detail = _detail()
+        detail["departed"] = {
+            "plugins": [
+                {
+                    "pluginSlug": "ghost-plugin",
+                    "version": "1.0.0",
+                    "latestVersion": "2.0.0",
+                }
+            ]
+        }
+        metrics, views = risk.build(stacks, coverage, dataplane, detail)
+        self.assertEqual({r[" Stack"] for r in views["risk_plugin_drift"]}, {"obs-hub"})
+        drift_metric = next(v for n, _, v in metrics if n == "gcinsight_risk_plugin_drift_stacks")
+        self.assertEqual(drift_metric, 1.0)
+
+        dep_metrics, dep_views = risk.build(
+            stacks, coverage, dataplane, {"departed": detail["departed"]}
+        )
+        self.assertNotIn("gcinsight_risk_plugin_drift_stacks", {n for n, _, _ in dep_metrics})
+        self.assertNotIn("risk_plugin_drift", dep_views)
+
 
 class ValueTest(unittest.TestCase):
     @classmethod

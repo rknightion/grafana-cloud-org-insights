@@ -1,7 +1,7 @@
 """D-LOKI23 tenant-YAML contract, reduced from the exact200 robk staff witness.
 
-Witness: /Users/rob/repos/grafana-cloud-org-insights/codex/loop23-evidence/telemetry/loki-approved-fields.yaml
-Provenance: /Users/rob/repos/grafana-cloud-org-insights/codex/loop23-evidence/telemetry/loki-witness.json
+Witness: codex/loop23-evidence/telemetry/loki-approved-fields.yaml
+Provenance: codex/loop23-evidence/telemetry/loki-witness.json
 Only attribute NAMES and configuration shapes are copied; no log/attribute values.
 """
 

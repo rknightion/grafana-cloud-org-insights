@@ -35,7 +35,7 @@ Evaluator policy, source budget and static allowlist use the existing environmen
 path, not a persisted-schema extension. Shared opt-outs remain genuine policy. The
 caller slice is <=900 seconds and <=a quarter of remaining T2 time; tuning cannot
 relax transport/body caps or imply bounded daemon-read lifetime or process memory.
-See /Users/rob/repos/grafana-cloud-org-insights/RUNBOOK.md for the frozen policy API
+See [RUNBOOK.md](RUNBOOK.md) for the frozen policy API
 and read-only dated stability artifact contract.
 
 ## 1. Purpose

@@ -436,7 +436,7 @@ Root-only scope changes still require a fresh policy witness, READ-only scope an
 these failures do not authorize WRITE. Witness-first exact paths, no log-line reads and
 D-LBL1 retention/minimization are preserved. Raw values are not reproduced here and
 staff observations confer no additional customer grant. Detailed evidence and upstream
-contracts: /Users/rob/repos/grafana-cloud-org-insights/docs/traps.md, labelling route witnesses.
+contracts: [docs/traps.md](docs/traps.md), labelling route witnesses.
 These observations do not change the implementation-inventory scope table above.
 
 ### Loki retention

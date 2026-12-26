@@ -553,8 +553,10 @@ def build(
             )
 
     # --- Ownership directory, T2. Admins of the stack itself, never createdBy/updatedBy. ---
+    by_slug = {str(s["slug"]): s for s in stacks}
+    live_stack_detail = {slug: detail for slug, detail in stack_detail.items() if slug in by_slug}
     owners: list[dict[str, Any]] = []
-    for slug, detail in stack_detail.items():
+    for slug, detail in live_stack_detail.items():
         admins = [u for u in (detail or {}).get("users", []) or [] if u.get("role") == "Admin"]
         external = [
             u for u in admins if not is_staff(u.get("login")) and not is_staff(u.get("email"))
@@ -574,7 +576,6 @@ def build(
             }
         )
 
-    by_slug = {str(s["slug"]): s for s in stacks}
     leaderboard = sorted(
         [
             {
@@ -679,6 +680,6 @@ def build(
             },
         ],
     }
-    if stack_detail:
+    if live_stack_detail:
         views["maturity_owners"] = sorted(owners, key=lambda r: r[" Stack"])
     return metrics, views
