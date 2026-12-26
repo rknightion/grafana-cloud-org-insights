@@ -18,13 +18,18 @@ import io
 import json
 import random
 import re
+import ssl
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Generator, Mapping
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from contextvars import ContextVar, copy_context
 from dataclasses import dataclass, field
+from typing import Any
 
 from collector.netbound import bounded_call
 
@@ -343,7 +348,7 @@ class ReadOnlyClient:
             timeout = min(self._timeout, self.remaining())
             end = self._clock() + timeout
             try:
-                resp = bounded_call(lambda end=end: self._attempt(req, host, end), timeout)
+                resp = bounded_probe_call(lambda end=end: self._attempt(req, host, end), timeout)
             except Exception as exc:  # noqa: BLE001 - The bounded retry contract covers every transport failure, including injected edges.
                 last = exc
             else:
@@ -442,7 +447,49 @@ def _validate_synthetic_route(url: str) -> None:
         raise ValueError("invalid Synthetic GET route")
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
+def run_label_probes[T](
+    client: ReadOnlyClient,
+    stacks: list[dict[str, Any]],
+    *,
+    concurrency: int,
+    max_seconds: float,
+    transport: Callable[[urllib.request.Request, float], Response],
+    probe: Callable[
+        [ReadOnlyClient, dict[str, Any], Callable[[urllib.request.Request, float], Response]], T
+    ],
+) -> dict[str, T]:
+    """Run serial per-stack reads under a shared slice of the tier's budget, counting GETs and RPCs."""
+    budget = min(max_seconds, client.remaining() / 4)
+    counter_lock = threading.Lock()
+    attempts = Attempts()
+
+    def send(req: urllib.request.Request, timeout: float) -> Response:
+        wait = min(timeout, bounded.remaining())
+        if wait <= 0:
+            raise TimeoutError("deadline")
+        with counter_lock:
+            attempts.requests += 1
+        response = transport(req, wait)
+        with counter_lock:
+            attempts.record(response.status)
+        return response
+
+    bounded = ReadOnlyClient(max_attempts=1, timeout=10.0, deadline=budget, transport=send)
+    selected = [s for s in stacks if str(s.get("status", "")).lower() != "paused"]
+    with ThreadPoolExecutor(max_workers=max(1, min(concurrency, 8))) as pool:
+        rows = pool.map(lambda s: probe(bounded, s, send), selected)
+        result = {str(s["slug"]): row for s, row in zip(selected, rows, strict=True)}
+    # A timed-out transport may still finish on a netbound worker. Merge only a consistent snapshot.
+    with counter_lock:
+        client.attempts.requests += attempts.requests
+        for status, count in attempts.by_status.items():
+            client.attempts.by_status[status] = client.attempts.by_status.get(status, 0) + count
+    return result
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never forward credentials to a redirect target."""
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
@@ -455,7 +502,7 @@ def open_https(req: urllib.request.Request, timeout: float):
     """
     if urllib.parse.urlsplit(req.full_url).scheme != "https":
         raise ValueError("outbound requests require HTTPS")
-    return urllib.request.build_opener(_NoRedirect()).open(req, timeout=timeout)
+    return urllib.request.build_opener(NoRedirect()).open(req, timeout=timeout)
 
 
 def read_capped(response) -> bytes:
@@ -511,6 +558,154 @@ class _DeadlineSocket:
         return io.BufferedReader(_DeadlineReader(raw, self.sock, self.remaining))
 
 
+class _ProbeConnections:
+    """Sockets belong to a single serial stack probe, not to the netbound workers it borrows."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._closed = False
+        self._idle: dict[str, http.client.HTTPSConnection] = {}
+
+    def take(self, host: str) -> http.client.HTTPSConnection | None:
+        with self._lock:
+            return self._idle.pop(host, None)
+
+    def recycle(self, host: str, connection: http.client.HTTPSConnection) -> None:
+        # A timed-out worker may finish after another request has opened a replacement.
+        with self._lock:
+            if not self._closed and host not in self._idle:
+                self._idle[host] = connection
+                return
+        connection.close()
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+            idle, self._idle = self._idle, {}
+        for connection in idle.values():
+            connection.close()
+
+
+_probe_connections: ContextVar[_ProbeConnections | None] = ContextVar(
+    "label_probe_connections", default=None
+)
+
+
+@contextmanager
+def label_probe_connections() -> Generator[None]:
+    """Keep a probe thread's connections for one stack, without sharing across stacks."""
+    connections = _ProbeConnections()
+    token = _probe_connections.set(connections)
+    try:
+        yield
+    finally:
+        _probe_connections.reset(token)
+        connections.close()
+
+
+def bounded_probe_call[T](operation: Callable[[], T], timeout: float) -> T:
+    """Carry probe affinity across the existing caller deadline and worker cap."""
+    if _probe_connections.get() is None:
+        return bounded_call(operation, timeout)
+    context = copy_context()
+    return bounded_call(lambda: context.run(operation), timeout)
+
+
+class _LabelHTTPSHandler(urllib.request.HTTPSHandler):
+    """Lease a direct connection until this request's capped reader has finished."""
+
+    def __init__(self, tls: ssl.SSLContext, remaining: Callable[[], float]) -> None:
+        super().__init__(context=tls)
+        self._tls = tls
+        self._remaining = remaining
+        self._pool = _probe_connections.get()
+        self._connection: http.client.HTTPSConnection | None = None
+        self._host = ""
+        self._reusable = False
+
+    def https_open(self, req):
+        # Preserve urllib's proxy/tunnel and auth behaviour; only direct reads reuse sockets.
+        if self._pool is None or req._tunnel_host or req.has_proxy():
+            return super().https_open(req)
+        self._host = req.host.lower()
+        wait = self._remaining()
+        if wait <= 0:
+            raise TimeoutError("deadline")
+        conn = self._pool.take(self._host)
+        self._connection = conn = conn or http.client.HTTPSConnection(
+            req.host, timeout=wait, context=self._tls
+        )
+        if conn.sock is None:
+            conn.connect()
+        wait = self._remaining()
+        if wait <= 0:
+            raise TimeoutError("deadline")
+        if not isinstance(conn.sock, _DeadlineSocket):
+            conn.sock = _DeadlineSocket(conn.sock, self._remaining)
+        else:
+            conn.sock.remaining = self._remaining
+        conn.sock.settimeout(wait)
+        headers = dict(req.unredirected_hdrs)
+        headers.update(req.headers)
+        # A peer can close an idle connection without notice. Do not replay a failed request.
+        conn.request(req.get_method(), req.selector, req.data, headers)
+        response = conn.getresponse()
+        response.url = req.full_url
+        # Match urllib's HTTPSHandler response shape for its HTTPErrorProcessor.
+        response.msg = response.reason  # ty: ignore[invalid-assignment]
+        return response
+
+    def complete(self, response) -> None:
+        if (
+            self._connection is None
+            or self._remaining() <= 0
+            or response.status != 200
+            or not response.isclosed()
+        ):
+            return
+        # The risk reader's status/cap policy is unchanged. Reuse only an unambiguously framed body.
+        lengths = response.headers.get_all("Content-Length") or []
+        encodings = response.headers.get_all("Transfer-Encoding") or []
+        self._reusable = (response.length == 0 and len(lengths) == 1 and not encodings) or (
+            response.chunked and not lengths and [v.lower() for v in encodings] == ["chunked"]
+        )
+
+    def close(self) -> None:
+        conn = self._connection
+        if conn is None:
+            return
+        if self._reusable and conn.sock is not None and self._pool is not None:
+            self._pool.recycle(self._host, conn)
+        else:
+            conn.close()
+
+
+def label_https_opener():
+    """Share TLS setup across the bounded label-risk reads without sharing their sockets."""
+    tls = ssl.create_default_context()
+    tls.set_alpn_protocols(["http/1.1"])
+    if tls.post_handshake_auth is not None:
+        tls.post_handshake_auth = True
+
+    @contextmanager
+    def open_response(req: urllib.request.Request, remaining: Callable[[], float]):
+        if urllib.parse.urlsplit(req.full_url).scheme != "https":
+            raise ValueError("bounded label reads require HTTPS")
+        handler = _LabelHTTPSHandler(tls, remaining)
+        opener = urllib.request.build_opener(NoRedirect(), handler)
+        try:
+            wait = remaining()
+            if wait <= 0:
+                raise TimeoutError("deadline")
+            with opener.open(req, timeout=wait) as response:
+                yield response
+                handler.complete(response)
+        finally:
+            handler.close()
+
+    return open_response
+
+
 class _GuardedHTTPSHandler(urllib.request.HTTPSHandler):
     def __init__(self, remaining):
         super().__init__()
@@ -542,7 +737,7 @@ def _guarded_transport(req, remaining, *, status_only, max_bytes=MAX_GUARDED_BYT
     """
     if urllib.parse.urlsplit(req.full_url).scheme != "https":
         raise ValueError("guarded GET requires HTTPS")
-    opener = urllib.request.build_opener(_NoRedirect(), _GuardedHTTPSHandler(remaining))
+    opener = urllib.request.build_opener(NoRedirect(), _GuardedHTTPSHandler(remaining))
     try:
         response = opener.open(req, timeout=remaining())
     except urllib.error.HTTPError as exc:

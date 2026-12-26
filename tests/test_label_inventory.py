@@ -948,7 +948,7 @@ class SourceContracts(unittest.TestCase):
 
     def test_disabled_zero_calls_and_no_isolated_client_construction(self):
         with (
-            mock.patch.object(source, "ReadOnlyClient") as client,
+            mock.patch("collector.httpclient.ReadOnlyClient") as client,
             mock.patch.object(source, "bounded_transport") as transport,
         ):
             self.assertEqual(source.probe_all(object(), [STACK], "cap"), {})
@@ -966,7 +966,7 @@ class SourceContracts(unittest.TestCase):
 
         with (
             mock.patch.object(source, "bounded_transport", return_value=self.send),
-            mock.patch.object(source, "ReadOnlyClient", side_effect=factory),
+            mock.patch("collector.httpclient.ReadOnlyClient", side_effect=factory),
         ):
             records = source.probe_all(
                 caller, [STACK, {"slug": "paused", "status": "paused"}], "cap", enabled=True

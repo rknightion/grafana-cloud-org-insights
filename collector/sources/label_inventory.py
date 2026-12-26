@@ -29,18 +29,22 @@ import datetime as dt
 import json
 import math
 import re
-import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Literal, TypedDict, overload
 
 from collector import label_rules, pii
-from collector.httpclient import DeadlineExceeded, ReadOnlyClient, Response
+from collector.httpclient import (
+    DeadlineExceeded,
+    NoRedirect,
+    ReadOnlyClient,
+    Response,
+    run_label_probes,
+)
 from collector.sources import label_risk, loki_config
 from collector.sources.loki_read import LOKI_READ_HEADERS
 
@@ -109,7 +113,7 @@ def bounded_transport(cap: int) -> Callable:
     _read checks exact 200 first, then discards an overflowing body before parsing.
     Error bodies are never read and redirects never forward credentials.
     """
-    opener = urllib.request.build_opener(label_risk._NoRedirect())
+    opener = urllib.request.build_opener(NoRedirect())
 
     def send(req: urllib.request.Request, timeout: float) -> Response:
         stop = time.monotonic() + timeout
@@ -1059,37 +1063,16 @@ def probe_all(
         or not 0 < max_seconds <= MAX_SECONDS
     ):
         raise ValueError("invalid label inventory deadline")
-    budget = min(max_seconds, client.remaining() / 4)
-    transport = bounded_transport(bounds.response_bytes)
-    counter_lock = threading.Lock()
-    requests = 0
-    statuses = {}
-
-    def send(req: urllib.request.Request, timeout: float) -> Response:
-        nonlocal requests
-        if bounded.remaining() <= 0:
-            raise TimeoutError("deadline")
-        with counter_lock:
-            requests += 1
-        response = transport(req, min(timeout, bounded.remaining()))
-        with counter_lock:
-            statuses[response.status] = statuses.get(response.status, 0) + 1
-        return response
-
-    bounded = ReadOnlyClient(max_attempts=1, timeout=10.0, deadline=budget, transport=send)
-    selected = [s for s in stacks if str(s.get("status", "")).lower() != "paused"]
-    with ThreadPoolExecutor(max_workers=max(1, min(concurrency, 8))) as pool:
-        rows = pool.map(
-            lambda s: probe_stack(
-                bounded, s, cap, bounds=bounds, rpc_transport=send, static_names=static_names
-            ),
-            selected,
-        )
-        result = {str(s["slug"]): row for s, row in zip(selected, rows)}
-    client.attempts.requests += requests
-    for status, count in statuses.items():
-        client.attempts.by_status[status] = client.attempts.by_status.get(status, 0) + count
-    return result
+    return run_label_probes(
+        client,
+        stacks,
+        concurrency=concurrency,
+        max_seconds=max_seconds,
+        transport=bounded_transport(bounds.response_bytes),
+        probe=lambda bounded, stack, send: probe_stack(
+            bounded, stack, cap, bounds=bounds, rpc_transport=send, static_names=static_names
+        ),
+    )
 
 
 def composition_inputs(inputs: dict) -> dict:
