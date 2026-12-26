@@ -616,7 +616,40 @@ Alert identity is the uid. Use `--migrate-titles --dry-run` before the one-time 
 migration; it edits the live rule body by uid and preserves routing and pause state.
 
 After publishing, verify every expected uid exists once, is in the intended folder/group, has the
-expected health, pause state and receiver, and has no old-title duplicate.
+expected health, pause state and receiver, and has no old-title duplicate. Open the rule's runbook and
+linked panel. Outside manifest mode, set `GCINSIGHT_DASHBOARD_UID_PREFIX` for the alert build to the same
+value used to build the dashboards if it is not the default.
+
+### Scan staleness and coverage
+
+For a stale scan, check that the schedule is enabled, then inspect the latest ECS task's stopped
+reason and CloudWatch logs. Check for a stale tier lock before considering a manual scan. For low
+coverage, find the failed population in the Estate dashboard's Scan health tab. Check for HTTP 429s,
+overlapping tiers or other users of the same API token before spending quota on another run.
+
+### Fleet scrape findings
+
+On the Risk dashboard's Collectors tab, use the scrape interval table to identify the pipelines
+behind the trend. Review the intended cadence with the pipeline owner before raising the interval or
+recording an exception. Unparsed intervals are unknown, not compliant.
+
+### AWS task failure notifications
+
+The [optional SNS destination](terraform/README.md#optional-aws-task-failure-notifications) works
+without Grafana credentials. Confirm the topic subscription receives both notification types in an
+approved test deployment. A plan does not prove AWS delivery.
+
+- A Scheduler DLQ alarm means Scheduler could not deliver a target invocation. Inspect the dead-letter
+  record for the schedule ARN and error, then check target permissions and configuration. Clear the
+  record after triage; the alarm stays active while the queue has visible messages. Do not replay
+  failure records blindly.
+- An ECS notification identifies a stopped scan or provisioner task by ARN. Inspect its exit code,
+  stopped reason and CloudWatch logs. A scan yielding to a held lock (exit 4) is expected and does
+  not notify. Stops with no exit code, such as some image-pull failures, do not match this rule. Keep
+  the Grafana scan staleness rules as a fallback for failures that produce no notification.
+
+Neither notification restarts work. Before a manual run, check for an active or imminent run and
+follow the scan or provisioner procedure above.
 
 ## Optional Firehose logs
 

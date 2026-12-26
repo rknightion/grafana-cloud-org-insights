@@ -103,6 +103,8 @@ resource "aws_ecs_task_definition" "provisioner" {
 resource "aws_scheduler_schedule" "provisioner" {
   count = local.inputs.create_provisioner ? 1 : 0
 
+  depends_on = [aws_iam_role_policy.scheduler]
+
   name        = "${local.inputs.name_prefix}-provisioner"
   description = "Reconcile the per-stack read-only reader credential across the estate"
   group_name  = "default"
@@ -136,6 +138,13 @@ resource "aws_scheduler_schedule" "provisioner" {
         subnets          = var.subnet_ids
         security_groups  = local.security_group_ids
         assign_public_ip = local.inputs.assign_public_ip
+      }
+    }
+
+    dynamic "dead_letter_config" {
+      for_each = aws_sqs_queue.scheduler_dlq
+      content {
+        arn = dead_letter_config.value.arn
       }
     }
 

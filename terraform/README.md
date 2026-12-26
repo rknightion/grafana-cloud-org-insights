@@ -140,6 +140,7 @@ purpose; omitted defaults in the required row mean Terraform requires an explici
 | `container_insights_enabled` | `false`; explicit AWS policy can preserve an already-enabled temporary capture window; billed ECS metrics, separate from runtime projections |
 | `outcome_observer_enabled` | `false`; isolated latest-observed outcome writer and typed collector recording; requires managed bucket configuration |
 | `schedule_retry_attempts`, `log_retention_days` | `2`, `30`; invocation retry count and CloudWatch retention |
+| `failure_notification_topic_arn` | `null`; existing SNS topic for optional AWS task failure notifications |
 | `firehose_logs_enabled`, `firehose_log_subscription_enabled` | both `false`; staged stream creation then subscription |
 | `firehose_access_key_secret_arn`, `firehose_access_key_secret_kms_key_arn` | both empty; dedicated adopted secret ARN required when enabled, KMS ARN only for a CMK |
 | `firehose_failed_record_retention_days` | `7`; failed-delivery object retention |
@@ -194,8 +195,20 @@ keep deployment-specific values in the consumer configuration.
 
 `fleet_default_scrape_interval` (default `60s`) is the cadence Fleet Management pipelines are compared
 against. An enabled pipeline that reaches live collectors and declares a shorter `scrape_interval` is
-counted on the Risk dashboard's Fleet tab and by the paused `fleet_fast_scrape` alert rule, because it
+counted on the Risk dashboard's Collectors tab and by the paused `fleet_fast_scrape` alert rule, because it
 raises DPM. Set it to the organisation's agreed cadence; it accepts Go durations such as `30s` or `1m`.
+
+## Optional AWS task failure notifications
+
+Pass `failure_notification_topic_arn` as a module argument in either deployment mode. Use a standard
+SNS topic in the same AWS account and region whose ARN is known at plan time. The module does not
+create or edit the topic, its policy, its encryption key or its subscriptions.
+
+Give `cloudwatch.amazonaws.com` `sns:Publish` on the topic, scoped by `aws:SourceArn` to the
+`<name_prefix>-scheduler-dlq` alarm, and allow `events.amazonaws.com` to publish to the topic for the
+ECS rules. Use a dedicated topic and confirm a subscription for the intended responders. If the topic
+uses a customer-managed KMS key, allow the publishing services to use it. See the
+[runbook](../RUNBOOK.md#aws-task-failure-notifications) for triage and delivery verification.
 
 ## Optional ECS task logs through Data Firehose
 

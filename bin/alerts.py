@@ -11,13 +11,10 @@ reader tokens for Grafana source API reads; they never use this token to publish
 
 WHY THESE ALERT ON AGE AND NOT ON EXIT CODE
 -------------------------------------------
-A scan that fails loudly is the easy case and needs no alert: it exits non-zero, and its own metrics
-still arrive. The failure that actually loses the platform is silent - the task cannot pull its image,
-cannot reach Secrets Manager, or was never scheduled at all. Nothing runs, so there is no exit code, no
-log line and no metric to compare. The only observable is that the timestamp stopped moving.
-
-So the primary signal is the AGE of `gcinsight_scan_completed_timestamp_seconds`, and NoData is
-itself the alarm rather than something to suppress.
+The optional AWS notifications cover failed scheduler delivery and non-zero task stops. Neither
+proves a scan is publishing: a task may stop without an exit code, or a schedule may never fire.
+The Grafana staleness signal is the AGE of `gcinsight_scan_completed_timestamp_seconds`, and NoData
+is itself the alarm rather than something to suppress.
 
 THE QUERY SHAPE IS NOT INCIDENTAL - `max_over_time` IS LOAD-BEARING
 ------------------------------------------------------------------
@@ -64,6 +61,7 @@ import urllib.request
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from collector import identity
+from collector.dashboards.build import _panel_id
 from collector.httpclient import open_https, read_capped
 
 BASE = os.environ.get("GCINSIGHT_WRITE_STACK_URL", "").strip()
@@ -73,6 +71,7 @@ RULE_GROUP = identity.env("GCINSIGHT_ALERT_RULE_GROUP", "gcinsight-health")
 TITLE_PREFIX = identity.env("GCINSIGHT_ALERT_TITLE_PREFIX", "Estate insights")
 TITLE_SEPARATOR = identity.env("GCINSIGHT_ALERT_TITLE_SEPARATOR", ":")
 SERVICE_LABEL = identity.env("GCINSIGHT_ALERT_SERVICE_LABEL", "gcinsight")
+RUNBOOK_URL = "https://github.com/rknightion/grafana-cloud-org-insights/blob/main/RUNBOOK.md"
 
 # Alert-rule identity is the uid, never the title. A fresh installation POSTs these generic stable
 # values, so later title edits remain ordinary in-place PUTs.
@@ -129,6 +128,16 @@ CREDENTIAL_GAP_SECONDS = 48 * 3600
 def alert_title(suffix: str) -> str:
     separator = TITLE_SEPARATOR if TITLE_SEPARATOR in {":", ";", "."} else f" {TITLE_SEPARATOR}"
     return f"{TITLE_PREFIX}{separator} {suffix}"
+
+
+def _recovery_links(section: str, dashboard: str, element: str) -> dict[str, str]:
+    """Emit Grafana's panel annotations together, using the dashboard builder's stable ID."""
+    prefix = identity.env("GCINSIGHT_DASHBOARD_UID_PREFIX", "gcinsight")
+    return {
+        "runbook_url": f"{RUNBOOK_URL}#{section}",
+        "__dashboardUid__": f"{prefix}-{dashboard}",
+        "__panelId__": str(_panel_id(element)),
+    }
 
 
 def _expr_node(expr: str, ref: str = "query") -> dict:
@@ -213,7 +222,7 @@ def staleness_rule(tier: str, *, paused: bool = True, receiver: str | None = Non
                 "stopped reason; the task's CloudWatch logs; and whether a stale S3 lock under "
                 f"`locks/{tier}.lock` is causing every run to refuse to start."
             ),
-            "runbook_url": "See RUNBOOK.md in the insights platform repository.",
+            **_recovery_links("scan-staleness-and-coverage", "estate", "t_completion_age"),
         },
         "data": [
             # The subtraction is done in PromQL rather than a math node so the alert's own value is the
@@ -262,6 +271,7 @@ def coverage_rule(*, paused: bool = True, receiver: str | None = None) -> dict:
                 "Coverage is measured against `stacks_scannable`, not `stacks_total`: paused stacks "
                 "answer HTTP 409 and are skipped rather than failed, so they must not count against it."
             ),
+            **_recovery_links("scan-staleness-and-coverage", "estate", "t_coverage"),
         },
         "data": [
             _expr_node(f"last_over_time(gcinsight_scan_coverage_ratio[{COVERAGE_WINDOW}])"),
@@ -324,6 +334,7 @@ def input_rule(*, paused: bool = True, receiver: str | None = None) -> dict:
                 "input, the gatherer is broken while the scan still exits 0.\n\n"
                 "One benign cause: a fresh deployment where the owning tier has not run yet."
             ),
+            **_recovery_links("empty-or-missing-views", "estate", "t_input_avail"),
         },
         "data": [
             _expr_node(
@@ -372,7 +383,7 @@ def credential_gap_rule(*, paused: bool = True, receiver: str | None = None) -> 
                 "`gcinsight_missing_credential_age_seconds` is the age of the OLDEST individual gap, "
                 "not a count. A count above zero is normal and clears at the next 03:15 UTC provisioner "
                 "run; a gap that survives two runs will not clear by itself.\n\n"
-                "Read `views/ai_credential_coverage.json` (Assistant dashboard, coverage table) for "
+                "Read `views/ai_credential_coverage.json` (AI usage dashboard, Collection coverage tab) for "
                 "which stacks, since when, and whether the state is actionable. Paused and opted-out "
                 "stacks are excluded from the gap set by design and can never raise this.\n\n"
                 "Then run the provisioner by hand and read its per-stack action:\n"
@@ -386,6 +397,7 @@ def credential_gap_rule(*, paused: bool = True, receiver: str | None = None) -> 
                 "the receiver explicitly nominated at activation and must never inherit the stack's "
                 "notification policy."
             ),
+            **_recovery_links("provisioner", "ai", "tbl_ai_coverage"),
         },
         "data": [
             _expr_node("max_over_time(gcinsight_missing_credential_age_seconds[6h])"),
@@ -429,7 +441,7 @@ def fleet_fast_scrape_rule(*, paused: bool = True, receiver: str | None = None) 
                 "`collection_interval`) is below "
                 "`gcinsight_risk_fleet_scrape_interval_default_seconds`, the deployment's configured "
                 "default (`GCINSIGHT_FLEET_DEFAULT_SCRAPE_INTERVAL`, 60s unless overridden).\n\n"
-                "Read `views/risk_fleet_scrape_intervals.json` (Risk dashboard, Fleet tab, scrape "
+                "Read `views/risk_fleet_scrape_intervals.json` (Risk dashboard, Collectors tab, scrape "
                 "interval table) for which pipelines, their intervals, the DPM factor against the "
                 "default and how many active collectors they reach.\n\n"
                 "Remediate in Fleet Management by raising the interval, or record the exception. A "
@@ -439,6 +451,7 @@ def fleet_fast_scrape_rule(*, paused: bool = True, receiver: str | None = None) 
                 "This rule must route only to the receiver explicitly nominated at activation and must "
                 "never inherit the stack's notification policy."
             ),
+            **_recovery_links("fleet-scrape-findings", "risk", "t_scrape_fast"),
         },
         "data": [
             _expr_node(

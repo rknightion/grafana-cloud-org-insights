@@ -467,6 +467,51 @@ class TestJsonOutput(unittest.TestCase):
         self.assertTrue(names)
         self.assertTrue(all(":" not in name for name in names), names)
 
+    def test_offline_rules_link_to_https_runbook_and_published_panels(self):
+        from bin import dashboards
+
+        targets = {
+            "gcinsight-stale-t1": ("estate", "t_completion_age"),
+            "gcinsight-stale-t2": ("estate", "t_completion_age"),
+            "gcinsight-stale-t3": ("estate", "t_completion_age"),
+            "gcinsight-stale-t4": ("estate", "t_completion_age"),
+            "gcinsight-coverage": ("estate", "t_coverage"),
+            "gcinsight-input": ("estate", "t_input_avail"),
+            "gcinsight-credential-gap": ("ai", "tbl_ai_coverage"),
+            "gcinsight-fleet-fast-scrape": ("risk", "t_scrape_fast"),
+        }
+        with (
+            mock.patch.dict("os.environ", {"GCINSIGHT_DASHBOARD_UID_PREFIX": "synthetic"}),
+            mock.patch.object(dashboards, "DASHBOARD_UID_PREFIX", "synthetic"),
+            tempfile.TemporaryDirectory() as output,
+        ):
+            self.assertEqual(alerts.main(["--out", output]), 0)
+            rules = [json.loads(path.read_text()) for path in pathlib.Path(output).glob("*.json")]
+            rendered = {
+                name: dashboards.assemble(name, "synthetic-ds", _resolve_canonical_links=False)
+                for name in ("estate", "ai", "risk")
+            }
+
+        self.assertEqual({rule["uid"] for rule in rules}, set(targets))
+        for rule in rules:
+            with self.subTest(uid=rule["uid"]):
+                annotations = rule["annotations"]
+                self.assertRegex(
+                    annotations.get("runbook_url", ""), r"^https://[^/\s]+/[^\s]+#\S+$"
+                )
+                name, panel = targets[rule["uid"]]
+                uid, dashboard = rendered[name]
+                spec = dashboard["spec"]
+                self.assertEqual(annotations["__dashboardUid__"], uid)
+                self.assertEqual(
+                    annotations["__panelId__"], str(spec["elements"][panel]["spec"]["id"])
+                )
+                if name in ("ai", "risk"):
+                    expected_tab = {"ai": "Collection coverage", "risk": "Collectors"}[name]
+                    tabs = [tab["spec"]["title"] for tab in spec["layout"]["spec"]["tabs"]]
+                    self.assertIn(expected_tab, tabs)
+                    self.assertIn(expected_tab, annotations["description"])
+
 
 class TestPublishPreservesLiveState(unittest.TestCase):
     """A plain `--publish` silently paused and unrouted five LIVE rules on 2026-08-20.
