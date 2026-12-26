@@ -2419,7 +2419,7 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
                 tabs = spec["spec"]["layout"]["spec"]["tabs"]
                 self.assertTrue(tabs)
                 self.assertNotEqual(tabs[0]["spec"]["title"], "How to read this")
-                self.assertEqual(tabs[-1]["spec"]["title"], "How to read this")
+                self.assertIn("How to read this", [tab["spec"]["title"] for tab in tabs])
                 for tab in tabs:
                     layout = tab["spec"]["layout"]
                     if layout["kind"] != "RowsLayout":

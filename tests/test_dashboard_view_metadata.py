@@ -95,8 +95,11 @@ class ViewMetadataContractTest(unittest.TestCase):
                 self.assertNotIn("filterExpression", query)
                 self.assertIn("current membership unknown", query["root_selector"])
                 self.assertIn("Unknown", query["root_selector"])
-                self.assertIn("not exact observation timestamps", panel["description"])
-                self.assertIn("not per-view completeness", panel["description"])
+                guide = artifact["spec"]["elements"]["_provenance_help"]["spec"]["vizConfig"][
+                    "spec"
+                ]
+                self.assertIn("not exact observation timestamps", guide["options"]["content"])
+                self.assertIn("not per-view completeness", guide["options"]["content"])
                 columns = {c["text"]: c["type"] for c in query["columns"]}
                 self.assertEqual(columns["Publication age (s)"], "number")
                 self.assertEqual(columns["Input age now (s)"], "number")
@@ -119,15 +122,15 @@ class ViewMetadataContractTest(unittest.TestCase):
                 self.assertEqual(variable["options"], [])
                 self.assertEqual(variable["allValue"], ".*")
 
-    def test_metadata_is_deduplicated_and_placed_without_new_tabs(self):
+    def test_metadata_is_deduplicated_on_the_provenance_tab(self):
         artifact, _ = self.states["old-last-good"]
         spec = artifact["spec"]
         tabs = spec["layout"]["spec"]["tabs"]
-        self.assertEqual(tabs[-1]["spec"]["title"], "How to read this")
+        self.assertEqual(tabs[-1]["spec"]["title"], "View provenance")
         row = next(
             row["spec"]
             for row in tabs[-1]["spec"]["layout"]["spec"]["rows"]
-            if row["spec"]["title"] == "Published view metadata (historical snapshots)"
+            if row["spec"]["title"] == "Published view metadata"
         )
         self.assertIn("_meta_cost_cardinality_outliers", json.dumps(row))
         referenced = set()

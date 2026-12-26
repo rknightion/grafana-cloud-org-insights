@@ -17,18 +17,18 @@ from tests.test_dashboard_coverage import declared_schemas, placed
 
 ROOT = Path(__file__).resolve().parents[1]
 ORDERS = {
-    "estate": "Overview|Findings|Leakage|Change|Scan health|Data freshness|Composition|All stacks|How to read this",
-    "cost": "Overview|Findings|Savings available|Levers|Adaptive Logs|Biggest stacks|Signals|DPM reconciliation|Vendor attribution|Included allowance context|Seat context|How to read this",
-    "usage": "Overview|Findings|Engagement|Unread telemetry|Adoption|Protocol adoption|Workload|Configured inventory|Bounded producers and configured alerting|How to read this",
-    "maturity": "Overview|Leaderboard|Explain a score|Not scored|By dimension|Who owns what|How it is scored|How to read this",
-    "risk": "Overview|Findings|Data loss|Alerting health|Alert routing|Delete protection|Access|Credentials|Collectors|Public dashboards|Logs retention|Label cardinality|Label privacy risk|Per stack|How to read this",
-    "value": "Overview|Savings|Capability gaps|Adoption|Test and probe adoption|Capability flags|Benchmarks|How to read this",
+    "estate": "Overview|Findings|Leakage|Change|Scan health|Data freshness|Composition|All stacks|How to read this|View provenance",
+    "cost": "Overview|Findings|Savings available|Levers|Adaptive Logs|Biggest stacks|Signals|DPM reconciliation|Vendor attribution|Included allowance context|Seat context|How to read this|View provenance",
+    "usage": "Overview|Findings|Engagement|Unread telemetry|Adoption|Protocol adoption|Workload|Configured inventory|Bounded producers and configured alerting|How to read this|View provenance",
+    "maturity": "Overview|Leaderboard|Explain a score|Not scored|By dimension|Who owns what|How it is scored|How to read this|View provenance",
+    "risk": "Overview|Findings|Data loss|Alerting health|Alert routing|Delete protection|Access|Credentials|Collectors|Public dashboards|Logs retention|Label cardinality|Label privacy risk|Per stack|How to read this|View provenance",
+    "value": "Overview|Savings|Capability gaps|Adoption|Test and probe adoption|Capability flags|Benchmarks|How to read this|View provenance",
     "operations": "Alert flow|Logs retention|Backend health|Response time|Ownership|Engagement|How to read this",
     "commercial": "Commitment|Reported billing|Consumption observations|How to read this",
-    "ai": "Overview|AI cost model|Findings|Enablement and configuration|Assistant use per stack|Adoption by stack|Token consumption|Commercial|Recorded surfaces|Token-series categories|Collection coverage|Feature activity|How to read this",
-    "dashboards": "Adoption|Dashboard opening inventory|Query behaviour|Public dashboards|Grafana surfaces|Coverage|How to read this",
-    "coverage": "Observed estate|Adoption opportunities|Coverage depth|Named service register|Technology and cluster registers|Adjacent datasource estate|Adaptive Traces|Synthetic inventory|SLO inventory|Response observations|Unit economics|Summary|Classification evidence|How to read this",
-    "labelling": "Estate overview|Per-signal rules|Stack scorecard|Cross-signal consistency|Label register|Not evaluated and coverage|How to read this",
+    "ai": "Overview|AI cost model|Findings|Enablement and configuration|Assistant use per stack|Adoption by stack|Token consumption|Commercial|Recorded surfaces|Token-series categories|Collection coverage|Feature activity|How to read this|View provenance",
+    "dashboards": "Adoption|Dashboard opening inventory|Query behaviour|Public dashboards|Grafana surfaces|Coverage|How to read this|View provenance",
+    "coverage": "Observed estate|Adoption opportunities|Coverage depth|Named service register|Technology and cluster registers|Adjacent datasource estate|Adaptive Traces|Synthetic inventory|SLO inventory|Response observations|Unit economics|Summary|Classification evidence|How to read this|View provenance",
+    "labelling": "Estate overview|Per-signal rules|Stack scorecard|Cross-signal consistency|Label register|Not evaluated and coverage|How to read this|View provenance",
 }
 # view, intended owner element, owner tab, finding evidence element (if any).
 REGISTERS = {
@@ -273,7 +273,7 @@ class DashboardLayoutContractTest(unittest.TestCase):
             self.assertIn(f"_age_{view}", list(placed(row)))
         self.assertIn("_optional_view_state", list(placed(tabs(document)["How to read this"])))
         for view in OPTIONAL:
-            self.assertIn(f"_meta_{view}", list(placed(tabs(document)["How to read this"])))
+            self.assertIn(f"_meta_{view}", list(placed(tabs(document)["View provenance"])))
 
     def test_declared_predicates_are_applied_without_changing_source_queries(self):
         documents = self.documents["gcinsight"]

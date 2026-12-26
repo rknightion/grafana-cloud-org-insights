@@ -140,7 +140,7 @@ class OptionalViewStateTest(unittest.TestCase):
                 else:
                     self.assertEqual(len(matching), 1)
                     self.assertIn(f"_age_{VIEW}", list(placed(matching[0])))
-                    self.assertIn(f"_meta_{VIEW}", list(placed(tabs["How to read this"])))
+                    self.assertIn(f"_meta_{VIEW}", list(placed(tabs["View provenance"])))
                 self.assertIn("_optional_view_state", list(placed(rows[0])))
                 self.assertIn("_optional_view_state", list(placed(tabs["How to read this"])))
 
@@ -159,7 +159,10 @@ class OptionalViewStateTest(unittest.TestCase):
                 self.assertIn("scan_coverage", selectors)
                 self.assertIn("Partial at publication", query["root_selector"])
                 self.assertIn("Disabled at publication", query["root_selector"])
-                self.assertIn("not current source health", panel["description"])
+                guide = artifact["spec"]["elements"]["_provenance_help"]["spec"]["vizConfig"][
+                    "spec"
+                ]
+                self.assertIn("not current source health", guide["options"]["content"])
                 self.assertNotIn("filterExpression", query)
 
     def test_real_build_reader_failure_surface_is_not_optional_absence(self):

@@ -11,7 +11,7 @@ import json
 from copy import deepcopy
 
 from collector import label_rules
-from collector.dashboards import build
+from collector.dashboards import build, view_metadata
 from collector.pillars import findings
 
 TAB_ORDER = {
@@ -402,17 +402,6 @@ def apply(name, elements, tabs, detail):
                 row = original["spec"]["layout"]["spec"]["rows"][0]
                 row["spec"]["layout"] = build.auto_grid([view, f"_age_{view}"], max_columns=2)
                 rows.append(row)
-                # Reader availability belongs beside its configured inventory, not solely in HtR.
-                # Reuse the runtime metadata element: no new source, build-time state or missing URL.
-                if f"_meta_{view}" in elements:
-                    rows.append(
-                        build.row(
-                            f"{title}: publication and input state",
-                            [f"_meta_{view}"],
-                            max_columns=1,
-                            row_height="tall",
-                        )
-                    )
         by_title["Configured inventory"] = build.rows_tab("Configured inventory", rows)
         workload = by_title["Workload"]["spec"]["layout"]["spec"]["rows"]
         workload[0]["spec"]["layout"] = build.auto_grid(
@@ -754,7 +743,7 @@ def _decision_context(name, elements, tabs, links):
     if name not in build.LIVE_DATASOURCE_ONLY:
         context += (
             " Collector ages below describe sampled collection evidence, not proof of freshness of every "
-            "retained table. Exact view publication/input ages remain on How to read this."
+            f"retained table. Exact view publication and input ages are on {view_metadata.TAB_TITLE}."
         )
     if name == "labelling":
         context += (

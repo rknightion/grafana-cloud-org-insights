@@ -13,6 +13,8 @@ from typing import Any
 from collector.dashboards import build
 from collector.emit import carry, hydrate
 
+TAB_TITLE = "View provenance"
+
 SNAPSHOT_HELP = (
     "This is a published historical snapshot: row membership is historical/unknown, not proven "
     "current. The Stack selector narrows retained rows only; All and historical label values are "
@@ -20,7 +22,27 @@ SNAPSHOT_HELP = (
     "zero. No row is excluded as departed without reliable current-inventory evidence. "
     "An empty result is not measured zero unless the relevant input was known available and the "
     "view's own measurement contract establishes that interpretation. Missing input is unavailable. "
-    "See this view's publication/input metadata on How to read this, not another scan's timestamp."
+    f"See this view's publication and input metadata on {TAB_TITLE}, not another scan's timestamp."
+)
+
+PROVENANCE_HELP = (
+    "**Publication and age.** Each table reads the exact last-good view object at query time. "
+    "Snapshot generated at is its publication marker, not exact S3 upload time. Publication age "
+    "advances at each query, independently of the latest scan. Input age at publication is the "
+    "recorded age, not a live freshness claim. Input age now adds elapsed publication age only "
+    "for known available, non-stale inputs. These are estimates, not exact observation timestamps. "
+    "Unavailable input ages are withheld.\n\n"
+    "**Coverage and membership.** Publishing scan coverage is not per-view completeness. "
+    "Current membership is unknown, including during failed inventory. Metadata covers the whole "
+    "object and does not narrow with the Stack selector.\n\n"
+    "**Recorded input state.** This describes the publication, not current source health. The "
+    "recorded state is shown as-is, including `incompatible_schema` and `future_timestamp`. "
+    "Disabled or partial is shown only if recorded; unrecorded state is Unknown, even for an "
+    "available input. Missing metadata is Unknown, never zero or an age borrowed from another scan. "
+    "Measured zero applies only to returned configured-count rows with all required inputs known "
+    "usable. Empty rows alone do not prove zero or completeness.\n\n"
+    "**Query errors.** HTTP 404 means the object is missing, not zero. HTTP 401/403, transport or "
+    "parse failures, and malformed timestamps remain query errors with no usable freshness."
 )
 
 
@@ -47,7 +69,7 @@ OPTIONAL_HELP = (
     "This is a build observation, not evidence of disabled collection or measured zero. "
     "No publication marker or input age is available for an omitted object, and it is not queried. "
     "Rebuild to discover a subsequently published object. Present or retained last-good objects "
-    "keep their exact-object runtime metadata queries below. If such an object is lost after build, "
+    f"keep their exact-object runtime metadata queries on {TAB_TITLE}. If an object is lost after build, "
     "404 remains a visible query error with current state unknown, not measured zero. "
     "401/403, transport failures and invalid JSON remain fatal build errors or runtime query errors, "
     "never absence or empty measurements. A failed runtime query supplies no usable freshness.\n\n"
@@ -173,25 +195,7 @@ def metadata_panel(view: str, ds: str) -> dict[str, Any]:
     )
     panel = build._panel(
         f"{view} | Publication and input provenance",
-        "Metadata from this exact last-good object, read at dashboard query time. Snapshot generated "
-        "at is its publication marker, not exact S3 upload time. Publication age advances at each "
-        "query, independently of the latest scan. Input age now adds elapsed publication age only "
-        "for known available, non-stale input provenance; these are estimates, not exact observation "
-        "timestamps. Input age at publication is the recorded age, not a live freshness claim. "
-        "Missing metadata yields Unknown, never zero or an age borrowed from another scan. "
-        "Coverage_ratio qualifies the publishing scan, not per-view completeness or today's "
-        "membership. Current membership remains unknown, including during failed inventory. "
-        "No generic complete/empty claim is inferred from row count. Unavailable input ages are "
-        "withheld; malformed timestamps and HTTP/access errors remain explicit query errors. "
-        "Metadata is object-wide and does not narrow with the Stack selector. State at publication is "
-        "not current source health. Recorded input state preserves the exact existing provenance "
-        "state, including incompatible_schema and future_timestamp; it is blank/Unknown when no state "
-        "was recorded, even for available input. It is not a new source-health observation. "
-        "Explicit disabled/partial states are displayed only when recorded; "
-        "absence of state never infers disabled. Measured zero is limited to returned configured-count "
-        "rows with all required inputs known usable; no estate completeness follows. Empty rows alone "
-        "remain unknown. HTTP 404 is missing object, not zero; 401/403, transport and parse failures "
-        "remain errors, with no usable freshness. Publishing scan coverage is separate from view coverage.",
+        f"Publication and input metadata from the last-good {view} object, read at query time.",
         [query],
         build.viz(
             "table",

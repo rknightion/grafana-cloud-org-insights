@@ -8353,13 +8353,6 @@ def assemble(
         banner_rows.append(
             build.row("Optional view state and coverage", ["_optional_view_state"], max_columns=1)
         )
-    elements.update(metadata)
-    if metadata:
-        banner_rows.append(
-            build.row(
-                "Published view metadata (historical snapshots)", list(metadata), max_columns=1
-            )
-        )
     banner_tab = build.rows_tab("How to read this", banner_rows)
 
     if name in {"cost", "maturity", "value", "risk", "dashboards", "coverage"}:
@@ -8380,6 +8373,23 @@ def assemble(
         )
         tabs = list(tabs) + [outcomes.tab()]
         desc += " Includes separate private collector-outcome evidence when explicitly enabled."
+
+    if metadata:
+        elements.update(metadata)
+        elements["_provenance_help"] = build.text_panel(
+            "How to read view provenance", view_metadata.PROVENANCE_HELP
+        )
+        tabs.append(
+            build.rows_tab(
+                view_metadata.TAB_TITLE,
+                [
+                    build.row(
+                        "Reading the tables", ["_provenance_help"], max_columns=1, row_height="tall"
+                    ),
+                    build.row("Published view metadata", list(metadata), max_columns=1),
+                ],
+            )
+        )
 
     stack = build.stack_variable()
     if not build.uses_stack_selection(elements):
