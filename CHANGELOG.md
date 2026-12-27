@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.1](https://github.com/rknightion/grafana-cloud-org-insights/compare/v0.18.0...v0.18.1) (2026-12-27)
+
+
+### Miscellaneous
+
+* **deps:** update rknightion/.github action to v1.69.1 ([#728](https://github.com/rknightion/grafana-cloud-org-insights/issues/728)) ([3ac0480](https://github.com/rknightion/grafana-cloud-org-insights/commit/3ac0480098a8e857cced3995b822d647bf7d0ee2))
+* **vended:** sync from rknightion/.github main ([#729](https://github.com/rknightion/grafana-cloud-org-insights/issues/729)) ([a4e11e5](https://github.com/rknightion/grafana-cloud-org-insights/commit/a4e11e5735157e945c79882cb18d1b15dfbe9ad3))
+
 ## [0.18.0](https://github.com/rknightion/grafana-cloud-org-insights/compare/v0.17.2...v0.18.0) (2026-12-27)
 
 
