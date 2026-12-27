@@ -7,9 +7,17 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/rknightion/grafana-cloud-org-insights/badge)](https://scorecard.dev/viewer/?uri=github.com/rknightion/grafana-cloud-org-insights)
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-003f40)](LICENSE)
 
-Agentless, read-only estate-wide insight for large multi-stack Grafana Cloud organisations. A scheduled AWS ECS Fargate collector discovers every stack in the organisation, measures FinOps cost drivers, Mimir cardinality, Adaptive Metrics, Logs and Traces savings, dashboard usage, governance and security risk, and publishes results to Mimir, Loki, S3 and ordinary Grafana v2 dashboards on one nominated write stack. Deployed with a reusable Terraform module and signed multi-arch container images.
+Compare cost drivers, metric cardinality, dashboard usage and governance risks across the stacks
+in a Grafana Cloud organisation. A scheduled AWS ECS Fargate collector discovers stacks through
+Grafana Cloud APIs, gathers read-only measurements and publishes results to Mimir, Loki and S3
+for dashboards on one nominated Grafana Cloud stack.
 
-Full documentation lives at [m7kni.io/grafana-cloud-org-insights](https://m7kni.io/grafana-cloud-org-insights/).
+- [See the dashboards](docs/dashboards.md) to find which views answer your questions about spend,
+  Adaptive Metrics or usage.
+- [Try a dry run or build dashboards from fixtures](docs/getting-started.md) to evaluate the
+  collector before deploying it.
+- [Deploy on AWS with Terraform](docs/deployment.md) to schedule scans using the signed container
+  image.
 
 It exists because past a couple of dozen stacks nobody can answer simple questions any more. Which
 stacks cost the most and why. Who has admin on what. What is provisioned but has no observed use in the measured window. Which stacks
