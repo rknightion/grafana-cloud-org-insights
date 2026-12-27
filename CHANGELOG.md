@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.2](https://github.com/rknightion/grafana-cloud-org-insights/compare/v0.18.1...v0.18.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **carry:** stop republishing omitted and stale estate metrics ([#736](https://github.com/rknightion/grafana-cloud-org-insights/issues/736)) ([8161f2a](https://github.com/rknightion/grafana-cloud-org-insights/commit/8161f2aa4aa5070bad249224d8a27e97766192a4))
+
 ## [0.18.1](https://github.com/rknightion/grafana-cloud-org-insights/compare/v0.18.0...v0.18.1) (2026-12-27)
 
 
