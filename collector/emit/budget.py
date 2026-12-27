@@ -61,6 +61,7 @@ class MetricSpec:
     store: Store = "mimir"
     phase: int = 1
     note: str = ""
+    carry_when_omitted: bool = False
 
     @property
     def series(self) -> int:
@@ -349,8 +350,14 @@ CATALOGUE: tuple[MetricSpec, ...] = (
         "D",
         {"kind": 3, "version": RUBRIC_VERSION},
         note="median/p90/worst",
+        carry_when_omitted=True,
     ),
-    MetricSpec("gcinsight_maturity_stacks_by_tier", "D", {"kind": 4, "version": RUBRIC_VERSION}),
+    MetricSpec(
+        "gcinsight_maturity_stacks_by_tier",
+        "D",
+        {"kind": 4, "version": RUBRIC_VERSION},
+        carry_when_omitted=True,
+    ),
     MetricSpec(
         "gcinsight_maturity_dimension_mean",
         "D",
@@ -359,6 +366,7 @@ CATALOGUE: tuple[MetricSpec, ...] = (
         "on', which the per-stack view cannot trend without a stack-by-dimension cross product. "
         "Mean is over the stacks that SCORED that dimension, "
         "excluding the four unscored reasons",
+        carry_when_omitted=True,
     ),
     MetricSpec(
         "gcinsight_maturity_unscored",
@@ -366,6 +374,7 @@ CATALOGUE: tuple[MetricSpec, ...] = (
         {"reason": 4, "version": RUBRIC_VERSION},
         note="paused / too_few_users / no_signal_above_floor / insufficient_rubric_coverage. "
         "An unexplained 'unscored' on a dashboard reads as a collector bug",
+        carry_when_omitted=True,
     ),
     # --- Pillar E: risk rollups. ---
     # Public dashboards ENUMERATED per stack. This makes the configured inventory measurable even when
@@ -422,6 +431,7 @@ CATALOGUE: tuple[MetricSpec, ...] = (
         "gcinsight_risk_label_cardinality_stacks_measured",
         "E",
         note="stacks whose Mimir top-cardinality label-name response was readable",
+        carry_when_omitted=True,
     ),
     MetricSpec(
         "gcinsight_stack_label_cardinality_findings",
@@ -1849,6 +1859,13 @@ def check_shape(spec: MetricSpec) -> None:
     for key in spec.labels:
         if key not in ALLOWED_LABELS:
             raise BadShape(f"{spec.name}: label {key!r} is not in the guard's allow-list")
+    if spec.carry_when_omitted and (
+        spec.store != "mimir" or "stack" in spec.labels or "tier" in spec.labels
+    ):
+        raise BadShape(
+            f"{spec.name}: carry_when_omitted applies only to non-stack, non-tier Mimir estate "
+            f"metrics"
+        )
     if spec.store != "mimir" or "stack" not in spec.labels:
         return
     others = {k: v for k, v in spec.labels.items() if k != "stack"}
@@ -1863,6 +1880,22 @@ def check_shape(spec: MetricSpec) -> None:
                 f"{spec.name}: `stack` x `{key}`({card}) = {spec.series} series. Fan-out above "
                 f"{MAX_PER_STACK_FANOUT} belongs in a view, not Mimir."
             )
+
+
+def carry_when_omitted_metrics(specs: Iterable[MetricSpec] = CATALOGUE) -> frozenset[str]:
+    """Non-stack, non-tier Mimir estate metrics explicitly opted into carry-forward when omitted.
+
+    Only genuine T3-only (`dataplane`) estate rollups belong here. Every other estate metric
+    defaults to `False` so an authoritative omission by a live tier is never undone by carry.
+    """
+    return frozenset(
+        s.name
+        for s in specs
+        if s.store == "mimir"
+        and s.carry_when_omitted
+        and "stack" not in s.labels
+        and "tier" not in s.labels
+    )
 
 
 def total(specs: Iterable[MetricSpec] = CATALOGUE, *, phase: int | None = None) -> int:

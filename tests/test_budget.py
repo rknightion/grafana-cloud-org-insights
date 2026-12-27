@@ -63,6 +63,28 @@ class BudgetShapeTest(unittest.TestCase):
     def test_the_same_fan_out_is_allowed_as_a_view(self):
         check_shape(MetricSpec("x", "D", {"stack": 271, "kind": 10}, store="view"))
 
+    def test_carry_when_omitted_defaults_false_and_only_allows_t3_estate_rollups(self):
+        self.assertFalse(MetricSpec("gcinsight_example_estate", "A").carry_when_omitted)
+        self.assertEqual(
+            budget.carry_when_omitted_metrics(),
+            frozenset(
+                {
+                    "gcinsight_maturity_percentile",
+                    "gcinsight_maturity_stacks_by_tier",
+                    "gcinsight_maturity_dimension_mean",
+                    "gcinsight_maturity_unscored",
+                    "gcinsight_risk_label_cardinality_stacks_measured",
+                }
+            ),
+        )
+        for bad in (
+            MetricSpec("x", "D", {"stack": 271}, carry_when_omitted=True),
+            MetricSpec("x", "scan", {"tier": 4}, carry_when_omitted=True),
+            MetricSpec("x", "D", {}, store="view", carry_when_omitted=True),
+        ):
+            with self.subTest(spec=bad), self.assertRaises(BadShape):
+                check_shape(bad)
+
     def test_a_view_contributes_nothing_to_the_series_budget(self):
         self.assertEqual(MetricSpec("x", "D", {"stack": 271, "kind": 10}, store="view").series, 0)
 

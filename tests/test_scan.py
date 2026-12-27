@@ -2953,6 +2953,167 @@ class T1DepartedStackCarryForwardTest(unittest.TestCase):
         self.assertEqual(by[("gcinsight_usage_users_last_seen_bucket", (("kind", "7d"),))], 1.0)
         self.assertEqual(by[("gcinsight_usage_users_last_seen_bucket", (("kind", "never"),))], 1.0)
 
+    def test_decommission_replay_drops_omitted_and_stale_estate_series_and_keeps_t3_gauges(self):
+        import datetime as dt
+        from pathlib import Path
+
+        from collector.coverage import Coverage
+        from collector.pillars import compose
+        from collector.sources import label_inventory as li
+
+        fixture = Path(__file__).resolve().parent / "fixtures" / "compose_inputs.json"
+        if not fixture.exists():
+            self.skipTest("compose_inputs.json absent")
+        data = json.loads(fixture.read_text())
+        all_stacks = data["stacks"]
+        now = dt.datetime(2026, 8, 20, 12, 0, tzinfo=dt.UTC)
+        all_inputs = {k: data[k] for k in hydrate.INPUT_OWNER if k in data}
+
+        cov_t3 = Coverage(tier="t3", total=len(all_stacks))
+        for i in range(data["scanned"]):
+            cov_t3.record_ok(f"s{i}")
+        t3_metrics, _, _ = compose.build_all(
+            all_stacks, cov_t3, now=now, **li.composition_inputs(all_inputs)
+        )
+        state = {
+            "generated_at": (now - dt.timedelta(hours=1)).isoformat(),
+            "tier": "t3",
+            "metrics": [[n, dict(l), v] for n, l, v in t3_metrics],
+        }
+
+        departed = {"stack001", "stack125", "stack145", "stack158", "stack177"}
+        live_stacks = [s for s in all_stacks if s["slug"] not in departed]
+        cov_t1 = Coverage(tier="t1", total=len(live_stacks))
+        for s in live_stacks:
+            cov_t1.record_ok(str(s["slug"]))
+        expected_live, _, _ = compose.build_all(
+            live_stacks, cov_t1, now=now, **li.composition_inputs(all_inputs)
+        )
+        expected_live_estate = {
+            (n, tuple(sorted(l.items())))
+            for n, l, _ in expected_live
+            if "stack" not in l and "tier" not in l
+        }
+
+        class FixedClock(dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now if tz is not None else now.replace(tzinfo=None)
+
+        with (
+            mock.patch.object(scan.s3emit, "BUCKET", "gcinsight-test-bucket"),
+            mock.patch.object(scan.gcom, "fetch_inventory", return_value=live_stacks),
+            mock.patch.object(
+                scan.gcom, "fetch_access_policies", return_value=all_inputs["access_policies"]
+            ),
+            mock.patch.object(
+                scan.gcom, "fetch_org_members", return_value=all_inputs["org_members"]
+            ),
+            mock.patch.object(scan, "gather_fleet", return_value=(all_inputs["fleet"], [])),
+            mock.patch.object(
+                scan.hydrate, "hydrate", return_value=(all_inputs, hydrate.Provenance())
+            ),
+            mock.patch.object(scan, "assistant_gaps", return_value={}),
+            mock.patch.object(scan, "load_ratecard", return_value=None),
+            mock.patch.object(scan, "load_stack_groups", return_value={}),
+            mock.patch.object(scan.carry, "load_state", return_value=state),
+            mock.patch.object(scan.dt, "datetime", FixedClock),
+            mock.patch("collector.pillars.estate.dt.datetime", FixedClock),
+            mock.patch("collector.pillars.usage.dt.datetime", FixedClock),
+            mock.patch("collector.pillars.risk.dt.datetime", FixedClock),
+            mock.patch("collector.pillars.ai.dt.datetime", FixedClock),
+        ):
+            result = scan.run_t1(FakeClient(), cfg_for("t1"))
+
+        emitted = result["_emit"]["metrics"]
+        emitted_estate = {
+            (n, tuple(sorted(l.items())))
+            for n, l, _ in emitted
+            if "stack" not in l and "tier" not in l
+        }
+        leaked_estate = emitted_estate - expected_live_estate
+        self.assertEqual(leaked_estate, set(), f"leaked estate series: {sorted(leaked_estate)}")
+        self.assertFalse(any(l.get("stack") in departed for _, l, _ in emitted))
+        t3_scan_gauges = {
+            n for n, l, _ in emitted if l.get("tier") == "t3" and n.startswith("gcinsight_scan_")
+        }
+        self.assertEqual(
+            t3_scan_gauges,
+            {
+                "gcinsight_scan_stacks_total",
+                "gcinsight_scan_stacks_scannable",
+                "gcinsight_scan_stacks_scanned",
+                "gcinsight_scan_coverage_ratio",
+            },
+        )
+
+    def test_hydrated_dataplane_omission_suppresses_opted_in_t3_estate_rollup(self):
+        import datetime as dt
+
+        now = dt.datetime.now(dt.UTC)
+        state = {
+            "generated_at": (now - dt.timedelta(hours=1)).isoformat(),
+            "tier": "t3",
+            "metrics": [
+                ["gcinsight_risk_label_cardinality_stacks_measured", {}, 1.0],
+                ["gcinsight_maturity_percentile", {"kind": "median", "version": "2"}, 55.0],
+                ["gcinsight_scan_stacks_total", {"tier": "t3"}, 2.0],
+            ],
+        }
+        # Hydrated dataplane exists for the live stack, but carries no cardinality or maturity data
+        # (e.g. only departed stacks had readable cardinality and scored maturity).
+        hydrated = {
+            "dataplane": {
+                "live": {
+                    "adaptive_metrics": {
+                        "available": True,
+                        "segment_coverage_state": "unsegmented",
+                        "rules_applied": 1,
+                        "adopted": True,
+                        "recommendations_pending": 0,
+                    }
+                }
+            }
+        }
+        result = self._run_t1_with_state(hydrated, state)
+        emitted = result["_emit"]["metrics"]
+        names = {n for n, _, _ in emitted}
+        self.assertNotIn("gcinsight_risk_label_cardinality_stacks_measured", names)
+        self.assertNotIn("gcinsight_maturity_percentile", names)
+        self.assertIn(("gcinsight_scan_stacks_total", {"tier": "t3"}, 2.0), emitted)
+
+    def test_dataplane_outage_carries_t3_rollups_and_drops_non_t3_omitted_estate_families(self):
+        import datetime as dt
+
+        now = dt.datetime.now(dt.UTC)
+        state = {
+            "generated_at": (now - dt.timedelta(hours=1)).isoformat(),
+            "tier": "t3",
+            "metrics": [
+                ["gcinsight_maturity_percentile", {"kind": "median", "version": "2"}, 55.0],
+                ["gcinsight_risk_label_cardinality_stacks_measured", {}, 3.0],
+                ["gcinsight_risk_retention_stacks_measured", {}, 1.0],
+                ["gcinsight_risk_alert_rules_total", {}, 2.0],
+                ["gcinsight_scan_stacks_total", {"tier": "t3"}, 2.0],
+                ["gcinsight_maturity_score", {"stack": "live", "version": "2"}, 60.0],
+                ["gcinsight_maturity_score", {"stack": "departed", "version": "2"}, 70.0],
+            ],
+        }
+        result = self._run_t1_with_state({}, state)
+        emitted = result["_emit"]["metrics"]
+        names = {n for n, _, _ in emitted}
+        self.assertIn("gcinsight_maturity_percentile", names)
+        self.assertIn("gcinsight_risk_label_cardinality_stacks_measured", names)
+        self.assertNotIn("gcinsight_risk_retention_stacks_measured", names)
+        self.assertNotIn("gcinsight_risk_alert_rules_total", names)
+        self.assertIn(("gcinsight_scan_stacks_total", {"tier": "t3"}, 2.0), emitted)
+        self.assertIn(
+            ("gcinsight_maturity_score", {"stack": "live", "version": "2"}, 60.0), emitted
+        )
+        self.assertNotIn(
+            ("gcinsight_maturity_score", {"stack": "departed", "version": "2"}, 70.0), emitted
+        )
+
 
 class RateCardLoadingTest(unittest.TestCase):
     def test_rate_card_read_failure_is_a_domain_error(self):
