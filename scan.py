@@ -1750,11 +1750,19 @@ def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
             "gcinsight_value_savings_identified_currency",
             "gcinsight_value_savings_unused_currency",
         }
+        # User-recency and plugin-drift estate totals have no `stack` label and are omitted when
+        # no live stack has `stack_detail` (e.g. only departed stacks had detail, or T2 detail is
+        # absent/unsatisfied). Carry must not republish older T3 samples over that omission.
+        detail_totals = {
+            "gcinsight_usage_users_last_seen_bucket",
+            "gcinsight_risk_plugin_drift_stacks",
+        }
         live_names = {name for name, _, _ in metrics}
         carried = [
             series
             for series in carried
-            if series[0] not in adaptive_totals or series[0] in live_names
+            if (series[0] not in adaptive_totals or series[0] in live_names)
+            and series[0] not in detail_totals
         ]
         report["carried"] = len(carried)
         if report["too_old"]:

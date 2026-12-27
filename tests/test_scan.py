@@ -2806,6 +2806,154 @@ class T1OrgMembershipSourceHealthTest(unittest.TestCase):
         self.assertFalse(result["meta"]["scan_healthy"])
 
 
+class T1DepartedStackCarryForwardTest(unittest.TestCase):
+    """Departed-stack user-recency and plugin-drift totals must not survive via T3 carry-forward."""
+
+    @staticmethod
+    def _stack(slug: str) -> dict[str, object]:
+        return {
+            "slug": slug,
+            "status": "active",
+            "hmInstancePromUrl": "https://prom.example",
+            "hmInstancePromCurrentActiveSeries": 1000,
+            "currentActiveUsers": 1,
+            "billingActiveUsers": 1,
+            "dashboardCnt": 5,
+            "alertCnt": 2,
+        }
+
+    def _prior_t3_state(self, now):
+        from collector.coverage import Coverage
+        from collector.pillars import compose
+
+        stacks = [self._stack("live"), self._stack("departed")]
+        coverage = Coverage(tier="t3", total=len(stacks))
+        for s in stacks:
+            coverage.record_ok(str(s["slug"]))
+        dataplane = {
+            slug: {
+                "adaptive_metrics": {
+                    "available": True,
+                    "segment_coverage_state": "unsegmented",
+                    "rules_applied": 1,
+                    "adopted": True,
+                    "recommendations_pending": 2,
+                }
+            }
+            for slug in ("live", "departed")
+        }
+        detail = {
+            "departed": {
+                "slug": "departed",
+                "users": [
+                    {
+                        "login": "ghost@example.test",
+                        "lastSeenAt": now.isoformat(),
+                    }
+                ],
+                "plugins": [
+                    {
+                        "pluginSlug": "ghost-plugin",
+                        "version": "1.0.0",
+                        "latestVersion": "2.0.0",
+                    }
+                ],
+            }
+        }
+        t3_metrics, _, _ = compose.build_all(
+            stacks, coverage, dataplane=dataplane, stack_detail=detail, now=now
+        )
+        return {
+            "generated_at": now.isoformat(),
+            "tier": "t3",
+            "metrics": [[name, dict(labels), value] for name, labels, value in t3_metrics],
+        }, detail
+
+    def _run_t1_with_state(self, hydrated_inputs: dict[str, object], state: dict[str, object]):
+        live_stacks = [self._stack("live")]
+        with (
+            mock.patch.object(scan.s3emit, "BUCKET", "gcinsight-test-bucket"),
+            mock.patch.object(scan.gcom, "fetch_inventory", return_value=live_stacks),
+            mock.patch.object(scan.gcom, "fetch_access_policies", return_value=[]),
+            mock.patch.object(
+                scan.gcom, "fetch_org_members", return_value={"state": "ok", "members": []}
+            ),
+            mock.patch.object(scan, "gather_fleet", return_value=({}, [])),
+            mock.patch.object(
+                scan.hydrate, "hydrate", return_value=(hydrated_inputs, hydrate.Provenance())
+            ),
+            mock.patch.object(scan, "assistant_gaps", return_value={}),
+            mock.patch.object(scan, "load_ratecard", return_value=None),
+            mock.patch.object(scan, "load_stack_groups", return_value={}),
+            mock.patch.object(scan.carry, "load_state", return_value=state),
+        ):
+            return scan.run_t1(FakeClient(), cfg_for("t1"))
+
+    def test_departed_only_detail_does_not_carry_user_recency_or_plugin_drift_from_t3(self):
+        import datetime as dt
+
+        now = dt.datetime.now(dt.UTC)
+        state, detail = self._prior_t3_state(now)
+        state_by = {
+            (name, tuple(sorted(labels.items()))): value for name, labels, value in state["metrics"]
+        }
+        self.assertEqual(state_by[("gcinsight_risk_plugin_drift_stacks", ())], 1.0)
+        self.assertEqual(
+            state_by[("gcinsight_usage_users_last_seen_bucket", (("kind", "7d"),))], 1.0
+        )
+
+        for label, hydrated_inputs in (
+            ("departed_only_detail", {"stack_detail": detail}),
+            ("absent_detail", {}),
+        ):
+            with self.subTest(case=label):
+                result = self._run_t1_with_state(hydrated_inputs, state)
+                metrics = result["_emit"]["metrics"]
+                names = {name for name, _, _ in metrics}
+                self.assertNotIn("gcinsight_usage_users_last_seen_bucket", names)
+                self.assertNotIn("gcinsight_risk_plugin_drift_stacks", names)
+                self.assertFalse(any(labels.get("stack") == "departed" for _, labels, _ in metrics))
+                self.assertIn(
+                    (
+                        "gcinsight_adaptive_recommendations",
+                        {"stack": "live", "status": "pending"},
+                        2.0,
+                    ),
+                    metrics,
+                )
+
+    def test_live_detail_emits_live_user_recency_and_plugin_drift_over_prior_t3_state(self):
+        import datetime as dt
+
+        from collector.emit import guard
+
+        now = dt.datetime.now(dt.UTC)
+        state, _ = self._prior_t3_state(now)
+        live_detail = {
+            "live": {
+                "slug": "live",
+                "users": [
+                    {"login": "live1@example.test", "lastSeenAt": now.isoformat()},
+                    {"login": "live2@example.test", "lastSeenAt": None},
+                ],
+                "plugins": [
+                    {
+                        "pluginSlug": "live-plugin",
+                        "version": "1.0.0",
+                        "latestVersion": "1.0.0",
+                    }
+                ],
+            }
+        }
+        result = self._run_t1_with_state({"stack_detail": live_detail}, state)
+        metrics = result["_emit"]["metrics"]
+        self.assertEqual(guard.check_no_duplicates(metrics), len(metrics))
+        by = {(name, tuple(sorted(labels.items()))): value for name, labels, value in metrics}
+        self.assertEqual(by[("gcinsight_risk_plugin_drift_stacks", ())], 0.0)
+        self.assertEqual(by[("gcinsight_usage_users_last_seen_bucket", (("kind", "7d"),))], 1.0)
+        self.assertEqual(by[("gcinsight_usage_users_last_seen_bucket", (("kind", "never"),))], 1.0)
+
+
 class RateCardLoadingTest(unittest.TestCase):
     def test_rate_card_read_failure_is_a_domain_error(self):
         from tests import aws_stub
