@@ -309,6 +309,86 @@ class LoadStateBoundaryTest(unittest.TestCase):
         self.assertEqual(state["metrics"][0][0], identity.canonical_metric_name("Legacy.Name"))
 
 
+class EstateCarryPolicyTest(unittest.TestCase):
+    """Non-stack estate metrics must not resurrect omitted families or stale label tuples."""
+
+    def test_stale_label_tuples_inside_live_estate_family_are_not_carried(self):
+        live = [
+            ("gcinsight_ai_estate_messages", {"category": "Other", "surface": "ui"}, 4.0),
+            ("gcinsight_coverage_capability_gap", {"kind": "logs"}, 2.0),
+        ]
+        state = _state(
+            dt.timedelta(hours=1),
+            metrics=[
+                ["gcinsight_ai_estate_messages", {"category": "Other", "surface": "ui"}, 3.0],
+                ["gcinsight_ai_estate_messages", {"category": "Observe", "surface": "slack"}, 1.0],
+                ["gcinsight_coverage_capability_gap", {"kind": "logs"}, 2.0],
+                ["gcinsight_coverage_capability_gap", {"kind": "kubernetes"}, 1.0],
+            ],
+        )
+        extra, report = carry.carry_forward(live, state, now=NOW, live_stacks={"alive"})
+        self.assertEqual(extra, [])
+        self.assertEqual(report["skipped_live"], 4)
+
+    def test_omitted_non_t3_estate_families_are_not_carried(self):
+        state = _state(
+            dt.timedelta(hours=1),
+            metrics=[
+                ["gcinsight_risk_retention_stacks_measured", {}, 1.0],
+                ["gcinsight_risk_alert_rules_total", {}, 2.0],
+                ["gcinsight_risk_stacks_without_delete_protection", {}, 1.0],
+                ["gcinsight_usage_users_last_seen_bucket", {"kind": "7d"}, 1.0],
+                ["gcinsight_risk_plugin_drift_stacks", {}, 1.0],
+                ["gcinsight_cost_adaptive_rules_applied_total", {}, 5.0],
+                ["gcinsight_maturity_percentile", {"kind": "median", "version": "2"}, 50.0],
+                ["gcinsight_maturity_stacks_by_tier", {"kind": "developing", "version": "2"}, 4.0],
+                [
+                    "gcinsight_maturity_dimension_mean",
+                    {"dimension": "signal_coverage", "version": "2"},
+                    60.0,
+                ],
+                ["gcinsight_maturity_unscored", {"reason": "paused", "version": "2"}, 1.0],
+                ["gcinsight_risk_label_cardinality_stacks_measured", {}, 3.0],
+                ["gcinsight_scan_stacks_total", {"tier": "t3"}, 10.0],
+            ],
+        )
+        live = [("gcinsight_scan_stacks_total", {"tier": "t1"}, 9.0)]
+        extra, _ = carry.carry_forward(live, state, now=NOW, live_stacks={"alive"})
+        carried_names = {name for name, _, _ in extra}
+        self.assertEqual(
+            carried_names,
+            {
+                "gcinsight_maturity_percentile",
+                "gcinsight_maturity_stacks_by_tier",
+                "gcinsight_maturity_dimension_mean",
+                "gcinsight_maturity_unscored",
+                "gcinsight_risk_label_cardinality_stacks_measured",
+                "gcinsight_scan_stacks_total",
+            },
+        )
+
+    def test_tier_scoped_t3_scan_gauges_survive_when_live_emits_t1_scan_gauges(self):
+        live = [
+            ("gcinsight_scan_stacks_total", {"tier": "t1"}, 39.0),
+            ("gcinsight_scan_stacks_scannable", {"tier": "t1"}, 39.0),
+            ("gcinsight_scan_stacks_scanned", {"tier": "t1"}, 39.0),
+            ("gcinsight_scan_coverage_ratio", {"tier": "t1"}, 1.0),
+        ]
+        state = _state(
+            dt.timedelta(hours=1),
+            metrics=[
+                ["gcinsight_scan_stacks_total", {"tier": "t3"}, 44.0],
+                ["gcinsight_scan_stacks_scannable", {"tier": "t3"}, 44.0],
+                ["gcinsight_scan_stacks_scanned", {"tier": "t3"}, 44.0],
+                ["gcinsight_scan_coverage_ratio", {"tier": "t3"}, 1.0],
+            ],
+        )
+        extra, report = carry.carry_forward(live, state, now=NOW, live_stacks={"alive"})
+        self.assertEqual(len(extra), 4)
+        self.assertEqual(report["carried"], 4)
+        self.assertTrue(all(labels.get("tier") == "t3" for _, labels, _ in extra))
+
+
 class BucketRegionTest(unittest.TestCase):
     """Carry state is in the deployment bucket and follows its region, like emit/s3.py."""
 
