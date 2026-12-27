@@ -64,6 +64,11 @@ Positive segment marginals do not establish additivity; no combined segment savi
 | `value_benchmarks` | Median/p90/worst unit comparisons with measured-stack counts. |
 | `value_savings`, `value_summary` | Supported reduction and value measures, with missing currency when a complete price basis is unavailable. |
 
+Newly composed user-recency, ownership and plugin-drift results use stack detail only for stacks in
+the current inventory. The user-recency buckets and plugin-drift metric follow the same population.
+If no current stack has detail, these views and metrics are not produced; a last-good view may remain
+visible with its older publication time.
+
 ## Risk and operator triage
 
 | Views | Meaning |

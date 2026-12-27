@@ -17,8 +17,16 @@ not retroactive stable-release content. See [version and evidence boundaries](ht
 The [view reference](views.md) describes every composed publication family.
 
 Scan-fed dashboards include coverage and input-age panels. A blank or missing series is not a
-measured zero. Stack selection does not filter panels that read the live `grafanacloud-usage`
-datasource, which identifies stacks by numeric id rather than the selector's slug. See
+measured zero. The initial time range ends at now: Operations opens at `now-24h`, Commercial and
+AI usage at `now-30d`, and the other dashboards at `now-7d`. Links between dashboards carry your
+chosen time range and stack selection.
+
+Stack selection does not filter panels that read the live `grafanacloud-usage` datasource, which
+identifies stacks by numeric id rather than the selector's slug. Estate-wide view tables can also
+ignore stack selection; their descriptions identify their scope. Where no panel uses the selection,
+the control is hidden, but links still carry the selection to other dashboards. For filtered snapshot
+tables, the selector narrows retained rows, not a fresh inventory. The View provenance tab describes
+the whole published object and does not narrow with stack selection. See
 [source and interpretation traps](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/docs/traps.md)
 before comparing unlike populations.
 
