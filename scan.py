@@ -1733,38 +1733,16 @@ def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
         )
         if report["available"] and not report["too_old"]:
             projected_state = {**state, "metrics": project_metric_domains(state.get("metrics", []))}
+            # When T1 has hydrated `dataplane`, live composition is authoritative for every estate
+            # family (including T3-only rollups). Without `dataplane`, fall back to the catalogue's
+            # opted-in T3-only estate rollups while keeping all other omitted estate families absent.
             carried, report = carry.carry_forward(
                 metrics,
                 projected_state,
                 now=carry_now,
                 live_stacks={str(s["slug"]) for s in stacks},
+                allow_omitted_estate=frozenset() if inputs.get("dataplane") else None,
             )
-        # These additive Adaptive estate metrics are deliberately absent from live composition
-        # unless all required reads are complete. Carry must not undo that coverage decision by
-        # re-stamping an older complete estate over today's partial live inventory.
-        adaptive_totals = {
-            "gcinsight_cost_adaptive_rules_applied_total",
-            "gcinsight_cost_stacks_without_adaptive",
-            "gcinsight_value_savings_identified_series",
-            "gcinsight_value_savings_unused_series",
-            "gcinsight_value_savings_identified_currency",
-            "gcinsight_value_savings_unused_currency",
-        }
-        # User-recency and plugin-drift estate totals have no `stack` label and are omitted when
-        # no live stack has `stack_detail` (e.g. only departed stacks had detail, or T2 detail is
-        # absent/unsatisfied). Carry must not republish older T3 samples over that omission.
-        detail_totals = {
-            "gcinsight_usage_users_last_seen_bucket",
-            "gcinsight_risk_plugin_drift_stacks",
-        }
-        live_names = {name for name, _, _ in metrics}
-        carried = [
-            series
-            for series in carried
-            if (series[0] not in adaptive_totals or series[0] in live_names)
-            and series[0] not in detail_totals
-        ]
-        report["carried"] = len(carried)
         if report["too_old"]:
             console_log(
                 "warn",

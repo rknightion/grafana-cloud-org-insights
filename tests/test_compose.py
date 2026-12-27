@@ -164,7 +164,8 @@ class GapsAreAbsentNotZeroTest(unittest.TestCase):
 
     def test_the_headline_findings_survive_a_t1_run_landing_after_a_t3_run(self):
         """End-to-end reproduction of the live defect: T3 publishes, then T1 publishes, and the
-        combined view must still carry the real values."""
+        combined view must still carry the genuine T3-only rollups, per-stack series, and T3 scan
+        gauges while refusing to republish non-opted-in omitted estate totals (#731)."""
         state = {
             "generated_at": "2026-08-17T20:00:00+00:00",
             "tier": "t3",
@@ -178,8 +179,19 @@ class GapsAreAbsentNotZeroTest(unittest.TestCase):
         combined = self.t1 + carried
         guard.check_no_duplicates(combined)
         by = {(n, tuple(sorted(l.items()))): v for n, l, v in combined}
-        self.assertEqual(by[("gcinsight_cost_stacks_without_adaptive", ())], 106.0)
-        self.assertEqual(by[("gcinsight_risk_stacks_pipelines_no_collectors", ())], 77.0)
+        # Adaptive totals require complete live coverage (f908c07) and Fleet moved to T1
+        # (PLAN 18.15); neither is an opted-in T3-only estate rollup (#731).
+        self.assertNotIn(("gcinsight_cost_stacks_without_adaptive", ()), by)
+        self.assertNotIn(("gcinsight_risk_stacks_pipelines_no_collectors", ()), by)
+        self.assertIn(("gcinsight_scan_coverage_ratio", (("tier", "t3"),)), by)
+        self.assertTrue(
+            any(n == "gcinsight_maturity_percentile" for n, _ in by),
+            "T3 maturity percentiles must survive carry-forward when dataplane is absent",
+        )
+        self.assertTrue(
+            any(n == "gcinsight_adaptive_recommendations" for n, _ in by),
+            "per-stack Adaptive recommendations must survive carry-forward",
+        )
         tiers = {
             l["kind"]: v
             for (n, ls), v in by.items()

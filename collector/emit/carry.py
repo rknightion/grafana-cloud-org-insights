@@ -32,6 +32,7 @@ from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from collector import awsio, identity
+from collector.emit import budget
 
 # The state lives in the deployment bucket, so it follows the bucket region like emit/s3.py.
 REGION = os.environ.get("GCINSIGHT_S3_REGION", "eu-west-1").strip() or "eu-west-1"
@@ -118,6 +119,7 @@ def carry_forward(
     now: dt.datetime | None = None,
     max_age: dt.timedelta = MAX_CARRY_AGE,
     live_stacks: Collection[str] | None = None,
+    allow_omitted_estate: Collection[str] | None = None,
 ) -> tuple[list[StoredMetric], dict[str, Any]]:
     """Return `(extra_metrics, report)`.
 
@@ -132,6 +134,17 @@ def carry_forward(
     An **empty** `live_stacks` is treated as *unknown*, not as an estate of zero stacks - an inventory
     call that returned nothing is a failure, and honouring it literally would blank every per-stack
     series at once. `None` (no inventory to hand) carries everything, as before.
+
+    Non-stack, non-tier estate series follow two stricter rules:
+    - If `live` already emitted the estate metric family, every carried tuple in that family is
+      skipped so departed-stack label combinations cannot linger alongside fresh ones.
+    - If `live` omitted the estate metric family altogether, it is carried only when its name is in
+      `allow_omitted_estate` (which defaults to `budget.carry_when_omitted_metrics()`, the catalogue's
+      opted-in T3-only estate rollups). Callers that already hydrated `dataplane` pass an empty set so
+      even T3 estate rollups cannot undo an authoritative live omission.
+
+    Tier-scoped scan gauges (carrying a `tier` label, e.g. `tier="t3"`) are deduplicated by exact
+    `(name, labels)` so T3's scan health survives alongside live `tier="t1"` gauges.
     """
     now = now or dt.datetime.now(dt.UTC)
     report: dict[str, Any] = {
@@ -140,6 +153,7 @@ def carry_forward(
         "carried": 0,
         "skipped_live": 0,
         "dropped_absent": 0,
+        "dropped_omitted_estate": 0,
         "source_tier": None,
         "too_old": False,
     }
@@ -177,19 +191,36 @@ def carry_forward(
         return [], report
 
     own = {(name, tuple(sorted(dict(labels).items()))) for name, labels, _ in live}
+    live_estate_names = {
+        name for name, labels, _ in live if "stack" not in labels and "tier" not in labels
+    }
+    allowed_estate = (
+        budget.carry_when_omitted_metrics()
+        if allow_omitted_estate is None
+        else set(allow_omitted_estate)
+    )
     known = set(live_stacks) if live_stacks else None
     extra: list[StoredMetric] = []
     for name, labels, value in state.get("metrics", []):
-        key = (name, tuple(sorted(dict(labels).items())))
+        label_dict = dict(labels)
+        key = (name, tuple(sorted(label_dict.items())))
         if key in own:
             report["skipped_live"] += 1
             continue
-        # A series with no `stack` label is an estate rollup and belongs to no single stack.
-        stack = dict(labels).get("stack")
-        if known is not None and stack is not None and stack not in known:
-            report["dropped_absent"] += 1
-            continue
-        extra.append((name, dict(labels), float(value)))
+        if "stack" in label_dict:
+            if known is not None and label_dict["stack"] not in known:
+                report["dropped_absent"] += 1
+                continue
+        elif "tier" not in label_dict:
+            # Non-stack, non-tier estate series: live families are authoritative over every label
+            # tuple, and omitted families carry only when explicitly opted in.
+            if name in live_estate_names:
+                report["skipped_live"] += 1
+                continue
+            if name not in allowed_estate:
+                report["dropped_omitted_estate"] += 1
+                continue
+        extra.append((name, label_dict, float(value)))
     report["carried"] = len(extra)
     return extra, report
 
