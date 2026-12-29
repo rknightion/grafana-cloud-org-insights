@@ -226,7 +226,11 @@ def test_dependencies_are_derived_rules_coverage_and_old_consumers_unchanged(tmp
         "zero findings/rule pass/floor pass is not exhaustiveness"
     )
     # Evidence itself adds no series; the separate AI input adds eight provenance combinations.
-    assert sum(spec.series for spec in budget.CATALOGUE) == 13836
+    # The Value maturity median replaces one kind slot with two rubric-version slots.
+    specs = {spec.name: spec for spec in budget.CATALOGUE}
+    assert specs["gcinsight_value_benchmark"].labels == {"kind": 9}
+    assert specs["gcinsight_maturity_value_median"].labels == {"version": 2}
+    assert sum(spec.series for spec in budget.CATALOGUE) == 13_836 - 1 + 2
     assert len(hydrate.INPUT_OWNER) == budget.INPUT == 33
 
 
