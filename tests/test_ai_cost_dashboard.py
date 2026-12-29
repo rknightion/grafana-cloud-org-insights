@@ -34,6 +34,45 @@ class AICostDashboardTest(unittest.TestCase):
             if panel["spec"]["data"]["spec"]["queries"]
         }
 
+    def test_monthly_dashboard_gauges_reject_prior_month_carryover(self):
+        from bin import dashboards
+
+        month = re.escape("${month_start:raw}")
+        token = r"\bgrafanacloud_ai_tokens_(?:user_)?total_tokens\b"
+        per_stack = r"\bgrafanacloud_ai_tokens_(?:active_users|overage)\b"
+        labels = r"(?:\{[^}]*\})?"
+        token_guard = re.compile(
+            rf"\(\((?P<tokens>{token}{labels})\s*!=\s*(?P=tokens)\s*@\s*{month}\)"
+            rf"\s*or\s*\((?P=tokens)\s+unless\s+(?P=tokens)\s*@\s*{month}\)\)"
+        )
+        stack_guard = re.compile(rf"{per_stack}{labels}\s+and on\(stack_id\)\s+TOKEN_GUARD")
+        org_pin = rf"\bgrafanacloud_org_(?:ai_tokens|assistant)_\w+{labels}\s*@"
+        views = Path(__file__).resolve().parents[1] / "testdata" / "views"
+        with (
+            mock.patch.object(build, "BUCKET", "synthetic"),
+            mock.patch.object(build, "VIEWS_DIR", str(views)),
+        ):
+            document = dashboards.assemble("ai", "infinity")[1]["spec"]
+            usage_stat = dashboards.d_usage("infinity")[3]["n_aitokens"]
+        elements = document["elements"]
+        self.assertIn("n_tokens", elements)
+        self.assertIn("ai_cost_model_vs_billing", elements)
+        for key, panel in {**elements, "n_aitokens": usage_stat}.items():
+            for query in panel["spec"]["data"]["spec"]["queries"]:
+                expr = query["spec"]["query"]["spec"].get("expr", "")
+                remaining = stack_guard.sub("", token_guard.sub("TOKEN_GUARD", expr))
+                self.assertNotRegex(remaining, token, f"{key}: unguarded monthly token selector")
+                self.assertNotRegex(
+                    remaining, per_stack, f"{key}: unguarded monthly stack selector"
+                )
+                self.assertNotRegex(expr, org_pin, f"{key}: org gauges reset without a guard")
+
+        variable = next(v for v in document["variables"] if v["spec"]["name"] == "month_start")
+        self.assertEqual(variable["kind"], "QueryVariable")
+        self.assertEqual(variable["spec"]["hide"], "hideVariable")
+        self.assertEqual(variable["spec"]["refresh"], "onTimeRangeChanged")
+        self.assertTrue(variable["spec"]["skipUrlSync"])
+
     def test_shared_allowance_queries_use_org_identity_population(self):
         queries = self.queries()
         excess = queries["ai_cost_personal_excess"]["expr"]
