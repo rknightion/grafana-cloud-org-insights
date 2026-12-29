@@ -2730,10 +2730,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = ap.parse_args(argv)
 
-    if args.tier == "t1" and (args.stack is not None or args.limit is not None):
-        console_log(
-            "error", "error: --stack and --limit are not supported on the hourly tier (t1)."
+    if args.tier in ("t1", "t4") and (args.stack is not None or args.limit is not None):
+        tier = (
+            "the hourly tier (t1)" if args.tier == "t1" else "the full-estate comparison tier (t4)"
         )
+        console_log("error", f"error: --stack and --limit are not supported on {tier}.")
         return 2
 
     if args.out and not args.dry_run:
