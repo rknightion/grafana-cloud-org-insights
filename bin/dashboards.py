@@ -4374,9 +4374,15 @@ def d_value(ds: str):
         ),
     }
     for kind, (caption, population) in benchmark_populations.items():
+        is_maturity = kind == "maturity_score"
+        expr, legend = f'gcinsight_value_benchmark{{kind="{kind}"}}', caption
+        if is_maturity:
+            expr, legend = 'gcinsight_maturity_value_median{version!=""}', "Rubric v{{version}}"
+            population += " Each rubric version has its own line; unversioned history is not shown."
         el[f"t_bench_{kind}"] = build.timeseries_panel(
             f"{caption}: per-stack median",
-            [(f'gcinsight_value_benchmark{{kind="{kind}"}}', caption)],
+            [(expr, legend)],
+            show_legend=True if is_maturity else None,
             description="Producer discrete median: upper-middle for even-sized populations, not "
             f"the average of two central values. Measured population: {population} "
             "Current Stacks with data, p90 and worst are in the table beside these trends, "

@@ -7,8 +7,8 @@ Regenerate: `uv run --locked python -m collector.emit.budget > BUDGET.md`
 
 | | Series |
 |---|---:|
-| **Declared (all phases)** | **13,836** |
-| Phase 1 only | 13,836 |
+| **Declared (all phases)** | **13,837** |
+| Phase 1 only | 13,837 |
 | Runaway ceiling | 100,000 |
 
 Everything lands on the configured write stack alone. Compare the measured platform footprint with that stack's own series over the same range; the org total is never the denominator. The 100,000 ceiling is a runaway backstop, not a target and not a licence for unbounded labels.
@@ -24,13 +24,13 @@ Everything lands on the configured write stack alone. Compare the measured platf
 | C | 14 |
 | D | 582 |
 | E | 1,126 |
-| F | 21 |
+| F | 22 |
 | I | 895 |
 | J | 4,400 |
 | K | 973 |
 | L | 4,066 |
 | scan | 362 |
-| **Total** | **13,836** |
+| **Total** | **13,837** |
 
 ## Metrics
 
@@ -74,7 +74,7 @@ Everything lands on the configured write stack alone. Compare the measured platf
 | `gcinsight_dashboards_estate_surface_stacks` | J | `surface`(8), `version`(2) | 16 | 1 | daily count of measured stacks with at least one request through each observed surface |
 | `gcinsight_coverage_capability_gap` | K | `kind`(14) | 14 | 1 | fixed capability enum; four additional estate-only observation gaps track SM, Kubernetes, Knowledge Graph and PDC outreach closure with no stack multiplier. Reporting populations exclude missing observations; unknown populations emit nothing, measured zero gaps remain findings, not human adoption |
 | `gcinsight_scan_stacks_skipped` | scan | `tier`(4), `reason`(3) | 12 | 1 | runtime reasons paused / unavailable, with a source-backed tier/reason relation |
-| `gcinsight_value_benchmark` | F | `kind`(10) | 10 | 1 | per-stack discrete median (upper-middle for even populations); p90/worst and current population counts are in value_benchmarks, not this metric |
+| `gcinsight_value_benchmark` | F | `kind`(9) | 9 | 1 | per-stack discrete median (upper-middle for even populations); p90/worst and current population counts are in value_benchmarks, not this metric |
 | `gcinsight_estate_stacks_by_region` | A | `region`(8) | 8 | 1 |  |
 | `gcinsight_maturity_stacks_by_tier` | D | `kind`(4), `version`(2) | 8 | 1 |  |
 | `gcinsight_maturity_unscored` | D | `reason`(4), `version`(2) | 8 | 1 | paused / too_few_users / no_signal_above_floor / insufficient_rubric_coverage. An unexplained 'unscored' on a dashboard reads as a collector bug |
@@ -124,6 +124,7 @@ Everything lands on the configured write stack alone. Compare the measured platf
 | `gcinsight_dashboards_estate_viewers` | J | `version`(2) | 2 | 1 |  |
 | `gcinsight_dashboards_estate_views` | J | `version`(2) | 2 | 1 |  |
 | `gcinsight_estate_test_leftover_stacks` | A | `kind`(2) | 2 | 1 | idle vs billing  -  conflating them produced a bogus saving once already |
+| `gcinsight_maturity_value_median` | F | `version`(2) | 2 | 1 | Value maturity benchmark median; unversioned maturity benchmark history is not reused |
 | `gcinsight_risk_service_accounts_total` | E | `kind`(2) | 2 | 1 | extsvc (auto-provisioned) vs custom |
 | `gcinsight_ai_estate_category_combos` | I |  -  | 1 | 1 | unprojected category x surface combination count; upstream drift remains visible even when new names collapse into other rather than creating metric series |
 | `gcinsight_ai_estate_messages_total` | I |  -  | 1 | 1 |  |
@@ -364,6 +365,7 @@ Runtime vocabularies below come from producer/source contracts, not capacity int
 | `gcinsight_maturity_stacks_by_tier` | `version` | fixed | `3` | 2 | 1 unnamed slot(s). Transition capacity is unnamed; no historical/future version is invented. | pillars.maturity.RUBRIC_VERSION -> build |
 | `gcinsight_maturity_unscored` | `reason` | fixed | `paused`, `too_few_users`, `no_signal_above_floor`, `insufficient_rubric_coverage` | 4 | 0 unnamed slot(s). Unused capacity has no supported runtime label value. | pillars.maturity.UNSCORED_REASONS -> build |
 | `gcinsight_maturity_unscored` | `version` | fixed | `3` | 2 | 1 unnamed slot(s). Transition capacity is unnamed; no historical/future version is invented. | pillars.maturity.RUBRIC_VERSION -> build |
+| `gcinsight_maturity_value_median` | `version` | fixed | `3` | 2 | 1 unnamed slot(s). Transition capacity is unnamed; no historical/future version is invented. | pillars.maturity.RUBRIC_VERSION -> pillars.value.build |
 | `gcinsight_risk_org_members_staff_access` | `status` | fixed | `active`, `expired`, `none`, `unknown` | 4 | 0 unnamed slot(s). Unused capacity has no supported runtime label value. | pillars.risk.ORG_MEMBER_STAFF_ACCESS_STATES -> build |
 | `gcinsight_risk_retention_change_requests` | `status` | fixed | `applied`, `pending`, `rejected` | 3 | 0 unnamed slot(s). Unused capacity has no supported runtime label value. | pillars.retention.REQUEST_STATUSES -> build |
 | `gcinsight_risk_service_accounts_total` | `kind` | fixed | `extsvc`, `custom` | 2 | 0 unnamed slot(s). Unused capacity has no supported runtime label value. | sources.serviceaccounts.record -> pillars.risk.build |
@@ -386,7 +388,7 @@ Runtime vocabularies below come from producer/source contracts, not capacity int
 | `gcinsight_usage_stacks_by_signal` | `signal` | fixed | `metrics`, `logs`, `traces`, `profiles`, `graphite` | 6 | 1 unnamed slot(s). Unused capacity has no supported runtime label value. | pillars.usage.SIGNAL_FIELDS -> build emission loop |
 | `gcinsight_usage_users_last_seen_bucket` | `kind` | fixed | `7d`, `30d`, `90d`, `older`, `never` | 5 | 0 unnamed slot(s). Unused capacity has no supported runtime label value. | pillars.usage.LAST_SEEN_BUCKETS -> build |
 | `gcinsight_value_adoption_ratio` | `signal` | fixed | `metrics`, `logs`, `traces`, `profiles`, `graphite` | 6 | 1 unnamed slot(s). Unused capacity has no supported runtime label value. | pillars.value imports usage.SIGNAL_FIELDS -> build emission loop |
-| `gcinsight_value_benchmark` | `kind` | fixed | `active_series`, `series_per_billed_user`, `dashboards_per_user`, `stickiness`, `alert_rules`, `admin_share`, `datasource_types`, `signals_in_use`, `maturity_score`, `adaptive_adoption` | 10 | 0 unnamed slot(s). Unused capacity has no supported runtime label value. | pillars.value.BENCHMARKS -> build |
+| `gcinsight_value_benchmark` | `kind` | fixed | `active_series`, `series_per_billed_user`, `dashboards_per_user`, `stickiness`, `alert_rules`, `admin_share`, `datasource_types`, `signals_in_use`, `adaptive_adoption` | 9 | 0 unnamed slot(s). Unused capacity has no supported runtime label value. | pillars.value.BENCHMARKS -> build (excluding the versioned maturity median) |
 
 ### Open upstream inputs and residual uncertainty
 

@@ -4448,7 +4448,12 @@ class EnumDebtDispositionTest(unittest.TestCase):
                 queries = panel["data"]["spec"]["queries"]
                 self.assertEqual(len(queries), 1)
                 q = queries[0]["spec"]["query"]["spec"]
-                self.assertEqual(q["expr"], f'gcinsight_value_benchmark{{kind="{kind}"}}')
+                expected = (
+                    'gcinsight_maturity_value_median{version!=""}'
+                    if kind == "maturity_score"
+                    else f'gcinsight_value_benchmark{{kind="{kind}"}}'
+                )
+                self.assertEqual(q["expr"], expected)
                 self.assertTrue(q["range"])
                 self.assertFalse(q["instant"])
                 self.assertNotIn("_", q["legendFormat"])

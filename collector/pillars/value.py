@@ -24,13 +24,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from collector.coverage import Coverage
+from collector.pillars import maturity
 from collector.pillars.cost import (
     adaptive_eligible,
     qualified_label,
     rules_coverage,
     segment_qualification,
 )
-from collector.pillars.maturity import RUBRIC_VERSION, score_stack
 from collector.pillars.usage import SIGNAL_FIELDS
 
 if TYPE_CHECKING:
@@ -101,13 +101,13 @@ SAVINGS_DPM_PANEL_NOTE = (
 )
 
 
-def _percentiles(values: list[float]) -> dict[str, float | None]:
+def _percentiles(values: list[float], *, lower_is_worse: bool = False) -> dict[str, float | None]:
     """Median / p90 / worst. Never a mean - one extreme stack can define it."""
     clean = sorted(v for v in values if v is not None)
     if not clean:
         return {"median": None, "p90": None, "worst": None}
     at = lambda p: clean[min(len(clean) - 1, int(p * len(clean)))]
-    return {"median": at(0.5), "p90": at(0.9), "worst": clean[-1]}
+    return {"median": at(0.5), "p90": at(0.9), "worst": clean[0] if lower_is_worse else clean[-1]}
 
 
 def build(
@@ -143,7 +143,9 @@ def build(
         )
 
     # --- Benchmarks. Values per stack, then median/p90/worst. ---
-    scored = {str(s["slug"]): score_stack(s, dataplane.get(str(s["slug"]))) for s in stacks}
+    scored = {
+        str(s["slug"]): maturity.score_stack(s, dataplane.get(str(s["slug"]))) for s in stacks
+    }
 
     def _per_stack(key: str) -> list[float]:
         out: list[float] = []
@@ -195,7 +197,7 @@ def build(
     benchmark_rows: list[dict[str, Any]] = []
     for key in BENCHMARKS:
         values = _per_stack(key)
-        p = _percentiles(values)
+        p = _percentiles(values, lower_is_worse=key == "maturity_score")
         benchmark_rows.append(
             {
                 " Dimension": key,
@@ -206,7 +208,17 @@ def build(
             }
         )
         if p["median"] is not None:
-            metrics.append(("gcinsight_value_benchmark", {"kind": key}, float(p["median"])))
+            median = float(p["median"])
+            if key == "maturity_score":
+                metrics.append(
+                    (
+                        "gcinsight_maturity_value_median",
+                        {"version": maturity.RUBRIC_VERSION},
+                        median,
+                    )
+                )
+            else:
+                metrics.append(("gcinsight_value_benchmark", {"kind": key}, median))
 
     # --- Remediable series, measured per metric rather than estimated per stack. ---
     #
@@ -320,7 +332,7 @@ def build(
             },
             {
                 " Metric": "Rubric version",
-                "Value": RUBRIC_VERSION,
+                "Value": maturity.RUBRIC_VERSION,
             },
         ],
         "value_adoption": [
