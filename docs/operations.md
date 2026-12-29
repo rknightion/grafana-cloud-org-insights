@@ -49,8 +49,9 @@ Verify a run from both sides:
 - input ages on the dashboards are plausible for their owning schedules;
 - coverage separates paused and skipped stacks from failures.
 
-Exit `4` is a lock collision, not a failed scan. Do not disable a schedule to work around it. A limited `--stack` or `--limit` run requires `--dry-run` for diagnostics; without it the scanner refuses publication.
-With it, no S3, Mimir or Loki writes occur.
+Exit `4` is a lock collision, not a failed scan. Do not disable a schedule to work around it. See
+[Getting started](getting-started.md#other-local-diagnostics) for stack filter restrictions and
+diagnostic exit codes. A limited run requires `--dry-run`; with it, no S3, Mimir or Loki writes occur.
 
 ## Alert recovery
 
@@ -63,6 +64,10 @@ age. Both rules look back 6 hours and have a 30-minute pending period.
 ## The provisioner
 
 The provisioner (daily by module default, opt-in with `create_provisioner = true`) reconciles a basic-role-`None` service account and the `custom:gcinsight.reader` role on every provisionable live stack. Drift is compared as action/scope pairs, not action names.
+
+For a single-stack diagnostic, the provisioner's `--stack` must match a slug in live inventory.
+An unknown slug produces an error and exit `2` before the credential store is read. Check the slug
+and retry.
 
 **Healthy steady state is reads with no token mint.** A repair creates a transient Admin identity, records its ids, repairs the role and assignment, verifies them, and deletes the Admin identity last.
 
