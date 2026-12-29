@@ -9,7 +9,10 @@ blanks the WHOLE dashboard) and the Infinity column generation (empty `columns` 
 
 from __future__ import annotations
 
+import json
 import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 from typing import ClassVar
@@ -2291,6 +2294,65 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
         self.assertIn("MIXES two sources", content)
         self.assertIn("TENANT-scoped", content)
         self.assertIn("_age_assistant", build.banner_elements("ai"))
+
+    def test_credential_age_stat_does_not_reuse_age_after_recovery(self):
+        _, dashboard = self.dash.assemble("ai", "infinity-uid")
+        panel = dashboard["spec"]["elements"]["n_ai_gap_age"]["spec"]
+        query = panel["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]
+        age = "gcinsight_missing_credential_age_seconds"
+        count = "gcinsight_stacks_missing_credential"
+
+        if promtool := shutil.which("promtool"):
+            expression = query["expr"]
+            if query["range"]:
+                # Replay a selected range and the stat's lastNotNull reduction.
+                options = panel["vizConfig"]["spec"]["options"]
+                self.assertEqual(options["reduceOptions"]["calcs"], ["lastNotNull"])
+                expression = f"last_over_time(({expression})[3h:1m])"
+            fixture = {
+                "evaluation_interval": "5m",
+                "tests": [
+                    {
+                        "interval": "1h1s",
+                        "input_series": [
+                            {"series": age, "values": "259200 _ _ 60"},
+                            {"series": count, "values": "1 0 1 1"},
+                        ],
+                        "promql_expr_test": [
+                            {
+                                "expr": expression,
+                                "eval_time": at,
+                                "exp_samples": (
+                                    [{"labels": age, "value": value}] if value is not None else []
+                                ),
+                            }
+                            for at, value in [
+                                ("40m", 259200),
+                                ("1h1s", None),
+                                ("2h2s", None),
+                                ("2h40m", None),
+                                ("3h3s", 60),
+                                ("3h40m", 60),
+                            ]
+                        ],
+                    }
+                ],
+            }
+            with tempfile.TemporaryDirectory() as directory:
+                from pathlib import Path
+
+                path = Path(directory, "credential-age.json")
+                path.write_text(json.dumps(fixture))
+                result = subprocess.run(
+                    [promtool, "test", "rules", str(path)],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(query["instant"], "The age stat must use the selected range endpoint")
+        self.assertFalse(query["range"])
 
     def test_ai_usage_uses_top_100_tables_not_an_unreadable_hundred_bar_chart(self):
         panels = self._panels("ai")
