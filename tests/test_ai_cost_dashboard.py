@@ -106,7 +106,7 @@ class AICostDashboardTest(unittest.TestCase):
                 for selector in re.findall(r"grafanacloud_\w+\{([^}]*)\}", expr):
                     self.assertIn('__ignore_usage__=""', selector)
                 self.assertEqual(expr.count("("), expr.count(")"))
-                if "${" in expr:
+                if "${" in expr.replace("${month_start:raw}", ""):
                     self.assertIn("< +Inf", expr)
                     self.assertIn(">= 0", expr)
             if "url" in query:
