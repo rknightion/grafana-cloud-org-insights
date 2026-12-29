@@ -89,6 +89,10 @@ Provisioning and production are distinct from human use. A sentinel detects its 
 
 A score covers measured and applicable components, not an assumed complete estate. An unscored component is not a zero. [Denominator traps](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/docs/traps.md#denominators).
 
+If you maintain queries with `version="2"` on maturity metrics, update them to `version="3"` to
+receive current scores. The older series receives no new samples. See the [maturity view reference](views.md#usage-maturity-and-value)
+for the eligibility and signal-breadth rules.
+
 ## Risk
 
 ![Risk dashboard screenshot](assets/screenshots/gcinsight-risk.png)

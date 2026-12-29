@@ -52,6 +52,14 @@ Verify a run from both sides:
 Exit `4` is a lock collision, not a failed scan. Do not disable a schedule to work around it. A limited `--stack` or `--limit` run requires `--dry-run` for diagnostics; without it the scanner refuses publication.
 With it, no S3, Mimir or Loki writes occur.
 
+## Alert recovery
+
+The input-unavailable alert uses the latest availability sample from the latest completed scan.
+It clears when that input is available again; disabled opt-in inputs emit no availability sample.
+The Assistant credential-gap alert checks whether the latest gap age exceeds 48 hours and requires
+a positive latest gap count. A zero count clears it, and a newer, younger gap age replaces an older
+age. Both rules look back 6 hours and have a 30-minute pending period.
+
 ## The provisioner
 
 The provisioner (daily by module default, opt-in with `create_provisioner = true`) reconciles a basic-role-`None` service account and the `custom:gcinsight.reader` role on every provisionable live stack. Drift is compared as action/scope pairs, not action names.

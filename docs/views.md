@@ -64,6 +64,20 @@ Positive segment marginals do not establish additivity; no combined segment savi
 | `value_benchmarks` | Median/p90/worst unit comparisons with measured-stack counts. |
 | `value_savings`, `value_summary` | Supported reduction and value measures, with missing currency when a complete price basis is unavailable. |
 
+The Cost, Usage and Maturity signal counts use inventory usage above 1,000 series for metrics and
+Graphite, and above 0 GB for logs, traces and profiles. The Cost view applies these thresholds
+separately to current and billing usage. The Usage metric `gcinsight_usage_stacks_by_signal` uses
+current usage. A zero count means no stack exceeded the threshold, not that the signal is unconfigured.
+
+Maturity rubric version `3` uses the same current-usage thresholds for eligibility and signal breadth.
+A stack needs at least 3 active users, one signal in use and 80% of the rubric weight applicable to
+receive a score. Signal breadth reaches 100 at three signals. Maturity metrics carry the rubric
+`version` label, so compare scores within a version.
+
+The Value adoption view and `gcinsight_value_adoption_ratio` count any positive inventory usage for
+each signal, including metrics and Graphite. Their population can therefore differ from the Usage
+counts. The Value signal-breadth benchmark also counts positive usage fields.
+
 Newly composed user-recency, ownership and plugin-drift results use stack detail only for stacks in
 the current inventory. The user-recency buckets and plugin-drift metric follow the same population.
 If no current stack has detail, these views and metrics are not produced; a last-good view may remain
