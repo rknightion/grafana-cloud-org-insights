@@ -359,11 +359,13 @@ def credential_gap_rule(*, paused: bool = True, receiver: str | None = None) -> 
     `collector/emit/gapstate.py` stamps when each gap was first observed and the collector emits the
     maximum, so this rule watches exactly the thing that matters.
 
-    48 hours is two missed provisioner runs. `last_over_time` bridges hourly writes without letting
-    an old age outlast a newer, younger gap. A clean scan emits a zero count but no age, so require
-    the latest count to be positive to discard the lingering age on recovery. `noDataState: OK`
-    lets the alert clear when there is no current gap.
+    48 hours is two missed provisioner runs. `last_over_time` bridges hourly writes, but both
+    samples must come from the same scan. A clean scan writes zero count and no age; a later gap
+    without a first-seen stamp writes a positive count and no age. Neither may reuse an older age.
+    `noDataState: OK` lets the alert clear when there is no dated gap to evaluate.
     """
+    age = "gcinsight_missing_credential_age_seconds"
+    count = "gcinsight_stacks_missing_credential"
     return {
         "uid": RULE_UIDS["credential_gap"],
         "title": alert_title("a stack has been without its Assistant credential for 48h"),
@@ -401,8 +403,11 @@ def credential_gap_rule(*, paused: bool = True, receiver: str | None = None) -> 
         },
         "data": [
             _expr_node(
-                "last_over_time(gcinsight_missing_credential_age_seconds[6h]) and "
-                "(last_over_time(gcinsight_stacks_missing_credential[6h]) > 0)"
+                f"last_over_time({age}[6h]) and (last_over_time({count}[6h]) > 0) and "
+                # The writer uses one timestamp per batch. Prefer instant timestamps so writes
+                # after the last subquery step still take effect at the next evaluation.
+                f"((timestamp({age}) or max_over_time(timestamp({age})[6h:1m])) == "
+                f"(timestamp({count}) or max_over_time(timestamp({count})[6h:1m])))"
             ),
             _threshold_node("query", gt=float(CREDENTIAL_GAP_SECONDS)),
         ],
