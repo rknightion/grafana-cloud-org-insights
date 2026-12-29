@@ -42,9 +42,8 @@ SIGNAL_USAGE = {
     "graphite": ("hmInstanceGraphiteCurrentUsage", "hmInstanceGraphiteBillingUsage"),
 }
 
-# 182 stacks report exactly 2 OTLP series as a synthetic floor (measured, `testdata/otlp-floor.json`;
-# NONE report 0, so ">0" is satisfied by every stack that reports at all), so ">0" would report near-universal
-# adoption of everything. Anything at or below this is not real usage.
+# A synthetic two-series floor makes > 0 too permissive for series counts; see
+# `evidence/otlp-floor.json`. This floor is for series, not volumes.
 USAGE_FLOOR = 1000
 
 VIEW_SCHEMAS: dict[str, tuple[tuple[str, str], ...]] = {
@@ -115,6 +114,12 @@ VIEW_SCHEMAS: dict[str, tuple[tuple[str, str], ...]] = {
 
 def _num(stack: dict[str, Any], field: str) -> float:
     return float(stack.get(field) or 0)
+
+
+def above_usage_floor(signal: str, amount: float | None) -> bool:
+    """Count positive GB volumes, but require series counts to exceed the series floor."""
+    floor = 0 if signal in {"logs", "traces", "profiles"} else USAGE_FLOOR
+    return amount is not None and amount > floor
 
 
 def adaptive_eligible(am: dict[str, Any]) -> bool:
@@ -531,8 +536,12 @@ def build(
             "Current usage": sum(_num(s, cur) for s in stacks),
             "Billing usage": sum(_num(s, bill) for s in stacks),
             # Two different questions; the gap is the interesting column.
-            "Stacks above floor (current)": len([s for s in stacks if _num(s, cur) > USAGE_FLOOR]),
-            "Stacks above floor (billing)": len([s for s in stacks if _num(s, bill) > USAGE_FLOOR]),
+            "Stacks above floor (current)": sum(
+                above_usage_floor(signal, _num(s, cur)) for s in stacks
+            ),
+            "Stacks above floor (billing)": sum(
+                above_usage_floor(signal, _num(s, bill)) for s in stacks
+            ),
         }
         for signal, (cur, bill) in SIGNAL_USAGE.items()
     ]

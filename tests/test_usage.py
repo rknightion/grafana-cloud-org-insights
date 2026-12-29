@@ -10,7 +10,8 @@ import unittest
 from collector.coverage import Coverage
 from collector.emit import guard
 from collector.emit.budget import CATALOGUE
-from collector.pillars import cost, estate, usage
+from collector.pillars import cost, estate, maturity, usage
+from collector.pillars import value as value_pillar
 from collector.sources.gcom import user_record
 
 TESTDATA = pathlib.Path(__file__).resolve().parent.parent / "testdata"
@@ -355,6 +356,99 @@ class SignalAdoptionTest(unittest.TestCase):
         above_zero = len([s for s in stacks if (s.get("hmInstancePromCurrentUsage") or 0) > 0])
         self.assertLess(by["metrics"], above_zero)
         self.assertEqual(usage.USAGE_FLOOR, cost.USAGE_FLOOR, "one floor, shared with Pillar B")
+
+    def test_unit_aware_signal_usage_counts_fixture_logs_and_traces(self):
+        stacks, coverage = _load()
+        metrics, _ = usage.build(stacks, coverage, now=NOW)
+        _, cost_views = cost.build(stacks, coverage)
+        _, value_views = value_pillar.build(stacks, coverage)
+        usage_counts = {
+            labels["signal"]: count
+            for name, labels, count in metrics
+            if name == "gcinsight_usage_stacks_by_signal"
+        }
+        costs = {r[" Signal"]: r for r in cost_views["cost_signal_usage"]}
+        adoption = {r[" Signal"]: r["Stacks using"] for r in value_views["value_adoption"]}
+        for signal, current, billing in (("logs", 237, 268), ("traces", 229, 213)):
+            with self.subTest(signal=signal):
+                self.assertEqual(usage_counts[signal], current, f"positive {signal} volume counts")
+                self.assertEqual(costs[signal]["Stacks above floor (current)"], current)
+                self.assertEqual(costs[signal]["Stacks above floor (billing)"], billing)
+                self.assertEqual(adoption[signal], current)
+
+    def test_unit_aware_signal_usage_keeps_series_and_volume_boundaries(self):
+        stack = {
+            "slug": "volume-only",
+            "currentActiveUsers": 5,
+            "dashboardCnt": 15,
+            "alertCnt": 3,
+            "hmInstancePromCurrentUsage": 1000,
+            "hmInstanceGraphiteCurrentUsage": 1000,
+            "hlInstanceCurrentUsage": 0.001,
+            "htInstanceCurrentUsage": 0.001,
+            "hpInstanceCurrentUsage": 0.001,
+            "hpInstanceBillingUsage": 0.002,
+        }
+        floor_only = dict(
+            stack,
+            slug="floor-only",
+            hmInstancePromCurrentUsage=2,
+            hmInstanceGraphiteCurrentUsage=2,
+            hlInstanceCurrentUsage=0,
+            htInstanceCurrentUsage=None,
+            hpInstanceCurrentUsage=-0.001,
+            hpInstanceBillingUsage=0,
+        )
+        series_only = dict(
+            floor_only,
+            slug="series-only",
+            hmInstancePromCurrentUsage=1001,
+            hmInstanceGraphiteCurrentUsage=1001,
+        )
+        stacks = [stack, floor_only, series_only]
+        coverage = Coverage(tier="t3", total=len(stacks))
+        for item in stacks:
+            coverage.record_ok(item["slug"])
+        dataplane = {
+            "volume-only": {
+                "adaptive_metrics": {
+                    "available": True,
+                    "segment_coverage_state": "unsegmented",
+                    "rules_applied": 1,
+                    "recommendations_pending": 1,
+                }
+            }
+        }
+
+        _, usage_views = usage.build(stacks, coverage, now=NOW)
+        self.assertEqual(
+            {row[" Stack"]: row["Signals"] for row in usage_views["usage"]},
+            {
+                "volume-only": "logs, traces, profiles",
+                "floor-only": None,
+                "series-only": "metrics, graphite",
+            },
+        )
+        _, cost_views = cost.build(stacks, coverage)
+        self.assertEqual(
+            {
+                row[" Signal"]: row["Stacks above floor (current)"]
+                for row in cost_views["cost_signal_usage"]
+            },
+            {"metrics": 1, "graphite": 1, "logs": 1, "traces": 1, "profiles": 1},
+        )
+        self.assertEqual(
+            {
+                row[" Signal"]: row["Stacks above floor (billing)"]
+                for row in cost_views["cost_signal_usage"]
+            },
+            {"metrics": 0, "graphite": 0, "logs": 0, "traces": 0, "profiles": 1},
+        )
+        _, maturity_views = maturity.build(stacks, coverage, dataplane)
+        leaderboard = {row[" Stack"]: row for row in maturity_views["maturity"]}
+        self.assertIsNotNone(leaderboard["volume-only"]["Score"])
+        self.assertEqual(leaderboard["volume-only"]["signal_breadth"], 100.0)
+        self.assertEqual(leaderboard["floor-only"]["Unscored reason"], "no_signal_above_floor")
 
     def test_graphite_is_used_by_very_few_stacks(self):
         """The Graphite mis-attribution trap: a naive breakdown reported ~136 stacks; it is a handful."""

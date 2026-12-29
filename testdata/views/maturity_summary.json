@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated_at": "2026-10-08T15:12:54.584629+00:00",
+    "generated_at": "2026-12-29T18:52:43.968569+00:00",
     "tier": "t3",
     "stacks_total": 44,
     "stacks_scannable": 40,
@@ -67,6 +67,10 @@
         "source": "local",
         "age_seconds": 0.0
       },
+      "ai_billing": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
       "loki_config": {
         "source": "local",
         "age_seconds": 0.0
@@ -122,33 +126,58 @@
       "label_inventory": {
         "source": "local",
         "age_seconds": 0.0
+      },
+      "loki_volume": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "rule_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
       }
+    },
+    "evidence": {
+      "version": 1,
+      "inventory_ref": null,
+      "composition_at": "2026-12-29T18:52:43.968569+00:00",
+      "dependencies": {
+        "inventory": {
+          "observation": null,
+          "completeness": "unknown"
+        }
+      },
+      "view_scope": {
+        "inventory": null,
+        "row_selection": "unknown"
+      },
+      "completeness": "unknown",
+      "storage": null
     }
   },
   "rows": [
     {
       " Metric": "Stacks scored",
-      "Value": "13 of 40 scannable (44 total)"
+      "Value": "17 of 40 scannable (44 total)"
     },
     {
       " Metric": "Not scored, and why",
-      "Value": "paused: 4, too_few_users: 18, no_signal_above_floor: 9"
+      "Value": "paused: 4, too_few_users: 18, insufficient_rubric_coverage: 5"
     },
     {
       " Metric": "Eligibility bar",
-      "Value": ">= 3 active users, at least one signal above 1000 units, and >= 80% of the rubric applicable. Near-empty stacks would otherwise top the leaderboard."
+      "Value": "At least 3 active users and at least one signal in use (metrics or Graphite above 1,000 series, or logs, traces or profiles above 0 GB). At least 80% of the rubric must apply."
     },
     {
       " Metric": "Median score",
-      "Value": 56
+      "Value": 64.3
     },
     {
       " Metric": "p90 score",
-      "Value": 60.2
+      "Value": 71.3
     },
     {
       " Metric": "Worst score",
-      "Value": 29.9
+      "Value": 40.4
     },
     {
       " Metric": "Scored on all dimensions",
@@ -156,7 +185,7 @@
     },
     {
       " Metric": "Rubric version",
-      "Value": "2"
+      "Value": "3"
     }
   ]
 }

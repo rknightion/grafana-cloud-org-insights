@@ -344,13 +344,20 @@ class EligibilityTest(unittest.TestCase):
         """The regression this gate exists for: stack030 (1 user) and stack031 (2 series) placed top 8."""
         stacks, dataplane, coverage = _load()
         _, views = maturity.build(stacks, coverage, dataplane)
+        by_slug = {s["slug"]: s for s in stacks}
         for row in views["maturity"]:
-            if row["Score"] is not None:
-                self.assertGreaterEqual(row["Users (active)"], maturity.MIN_ELIGIBLE_USERS)
-        top = [r for r in views["maturity"] if r["Score"] is not None][:8]
-        for row in top:
-            self.assertGreater(
-                row["Active series"], 1000, f"{row[' Stack']} tops the board while empty"
+            if row["Score"] is None:
+                continue
+            self.assertGreaterEqual(row["Users (active)"], maturity.MIN_ELIGIBLE_USERS)
+            stack = by_slug[row[" Stack"]]
+            # Volume telemetry counts even when series usage is below the series floor.
+            self.assertTrue(
+                (stack.get("hmInstancePromCurrentUsage") or 0) > 1000
+                or (stack.get("hmInstanceGraphiteCurrentUsage") or 0) > 1000
+                or (stack.get("hlInstanceCurrentUsage") or 0) > 0
+                or (stack.get("htInstanceCurrentUsage") or 0) > 0
+                or (stack.get("hpInstanceCurrentUsage") or 0) > 0,
+                f"{row[' Stack']} is ranked without active signals",
             )
 
 

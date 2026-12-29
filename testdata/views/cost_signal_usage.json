@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated_at": "2026-08-21T18:08:49.212549+00:00",
+    "generated_at": "2026-12-29T18:52:43.968569+00:00",
     "tier": "t3",
     "stacks_total": 44,
     "stacks_scannable": 40,
@@ -43,6 +43,10 @@
         "source": "local",
         "age_seconds": 0.0
       },
+      "adaptive_traces": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
       "public_dashboards": {
         "source": "local",
         "age_seconds": 0.0
@@ -50,7 +54,104 @@
       "alert_routing": {
         "source": "local",
         "age_seconds": 0.0
+      },
+      "dashboard_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "signal_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "capability_adoption": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "ai_billing": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "loki_config": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "slo_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "synthetic_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "irm_integrations": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "irm_alert_groups": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "faro_apps": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "ml_jobs": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "cloud_accounts": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "pdc_networks": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "reports_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "playlists_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "library_panels_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "label_risk": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "label_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "loki_volume": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "rule_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
       }
+    },
+    "evidence": {
+      "version": 1,
+      "inventory_ref": null,
+      "composition_at": "2026-12-29T18:52:43.968569+00:00",
+      "dependencies": {
+        "inventory": {
+          "observation": null,
+          "completeness": "unknown"
+        }
+      },
+      "view_scope": {
+        "inventory": null,
+        "row_selection": "unknown"
+      },
+      "completeness": "unknown",
+      "storage": null
     }
   },
   "rows": [
@@ -65,22 +166,22 @@
       " Signal": "logs",
       "Current usage": 7.500796099494033,
       "Billing usage": 2542.8349222083134,
-      "Stacks above floor (current)": 0,
-      "Stacks above floor (billing)": 1
+      "Stacks above floor (current)": 40,
+      "Stacks above floor (billing)": 42
     },
     {
       " Signal": "traces",
       "Current usage": 0.3550108215658974,
       "Billing usage": 131.22069313033734,
-      "Stacks above floor (current)": 0,
-      "Stacks above floor (billing)": 0
+      "Stacks above floor (current)": 40,
+      "Stacks above floor (billing)": 38
     },
     {
       " Signal": "profiles",
       "Current usage": 0,
       "Billing usage": 3.890872991643846,
       "Stacks above floor (current)": 0,
-      "Stacks above floor (billing)": 0
+      "Stacks above floor (billing)": 1
     },
     {
       " Signal": "graphite",

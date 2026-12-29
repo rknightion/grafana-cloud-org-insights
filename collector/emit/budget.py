@@ -342,7 +342,7 @@ CATALOGUE: tuple[MetricSpec, ...] = (
         "gcinsight_usage_stacks_by_signal",
         "C",
         {"signal": SIGNAL},
-        note="signal PRESENCE from inventory usage fields, thresholded at USAGE_FLOOR. Protocol-adoption panels are live and query grafanacloud-usage directly, so they need no collector series. The synthetic two-series floor is deliberately excluded",
+        note="signal presence from inventory: metrics and Graphite above 1,000 series, logs, traces and profiles above 0 GB. Protocol-adoption panels query grafanacloud-usage directly and need no collector series. The synthetic two-series floor is deliberately excluded",
     ),
     # --- Pillar D: rubric. ---
     MetricSpec(

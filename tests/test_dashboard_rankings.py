@@ -10,7 +10,7 @@ from unittest import mock
 
 from bin import dashboards
 from collector.dashboards import build
-from collector.pillars.maturity import TIERS
+from collector.pillars.maturity import RUBRIC_VERSION, TIERS
 
 RISK_QUEUES = (
     "b_discard",
@@ -67,6 +67,7 @@ def changing_membership_samples():
         )
         times = range(start, start + 7200, 3600) if historical else range(end - 7200, end + 1, 3600)
         completeness = 0.01 if historical else 0.05 if index == 20 else 0.5 + (index - 21) / 1000
+        score = 10 if historical else (index - 20) % 100
         for stamp in times:
             labels = f'stack_id="{index}",id="{index}"'
             lines.extend(
@@ -75,7 +76,7 @@ def changing_membership_samples():
                     f"{metrics[1]}{{{labels}}} {completeness} {stamp}",
                     f"{metrics[2]}{{{labels}}} {1000 - index} {stamp}",
                     f'{metrics[3]}{{stack_id="{index}",slug="{name}"}} 1 {stamp}',
-                    f'{metrics[4]}{{stack="{name}",version="2"}} {10 if historical else (index - 20) % 100} {stamp}',
+                    f'{metrics[4]}{{stack="{name}",version="{RUBRIC_VERSION}"}} {score} {stamp}',
                 ]
             )
     # No score series is manufactured for an unscored stack.

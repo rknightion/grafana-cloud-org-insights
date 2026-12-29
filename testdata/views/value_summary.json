@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated_at": "2026-10-08T15:12:54.584629+00:00",
+    "generated_at": "2026-12-29T18:52:43.968569+00:00",
     "tier": "t3",
     "stacks_total": 44,
     "stacks_scannable": 40,
@@ -67,6 +67,10 @@
         "source": "local",
         "age_seconds": 0.0
       },
+      "ai_billing": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
       "loki_config": {
         "source": "local",
         "age_seconds": 0.0
@@ -122,13 +126,38 @@
       "label_inventory": {
         "source": "local",
         "age_seconds": 0.0
+      },
+      "loki_volume": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "rule_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
       }
+    },
+    "evidence": {
+      "version": 1,
+      "inventory_ref": null,
+      "composition_at": "2026-12-29T18:52:43.968569+00:00",
+      "dependencies": {
+        "inventory": {
+          "observation": null,
+          "completeness": "unknown"
+        }
+      },
+      "view_scope": {
+        "inventory": null,
+        "row_selection": "unknown"
+      },
+      "completeness": "unknown",
+      "storage": null
     }
   },
   "rows": [
     {
       " Metric": "Stacks in scope",
-      "Value": "44 total, 40 scannable, 13 maturity-ranked"
+      "Value": "44 total, 40 scannable, 17 maturity-ranked"
     },
     {
       " Metric": "Billed users (the only figure valid for money)",
@@ -148,11 +177,11 @@
     },
     {
       " Metric": "Median maturity score",
-      "Value": 56
+      "Value": 64.3
     },
     {
       " Metric": "Rubric version",
-      "Value": "2"
+      "Value": "3"
     }
   ]
 }

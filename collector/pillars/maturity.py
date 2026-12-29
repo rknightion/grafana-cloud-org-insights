@@ -40,10 +40,11 @@ from typing import Any, cast
 
 from collector.coverage import Coverage
 from collector.pillars import labelling
-from collector.pillars.usage import EXCLUDED_DATASOURCES, SIGNAL_FIELDS, USAGE_FLOOR
+from collector.pillars.cost import USAGE_FLOOR, above_usage_floor
+from collector.pillars.usage import EXCLUDED_DATASOURCES, SIGNAL_FIELDS
 
 # Bump when any weight or scorer changes. The metric carries it, so history stays honest.
-RUBRIC_VERSION = "2"
+RUBRIC_VERSION = "3"
 
 # Eligibility. A stack has to be doing real work before "how mature is it" is a meaningful question.
 # Without this the leaderboard is won by near-empty stacks: `stack030` (1 user, scored on 7 of 9
@@ -129,7 +130,7 @@ class Dimension:
 
 
 def signals_in_use(stack: dict[str, Any]) -> list[str]:
-    return [k for k, f in SIGNAL_FIELDS.items() if (stack.get(f) or 0) > USAGE_FLOOR]
+    return [sig for sig, field in SIGNAL_FIELDS.items() if above_usage_floor(sig, stack.get(field))]
 
 
 def _signal_breadth(s, _dp):
@@ -297,7 +298,8 @@ RUBRIC: tuple[Dimension, ...] = (
         "signal_breadth",
         0.15,
         "Signals genuinely in use",
-        f"share of {len(SIGNAL_FIELDS)} signals above the {USAGE_FLOOR}-unit floor",
+        f"100 at three signals in use: metrics and Graphite above {USAGE_FLOOR:,} series; "
+        "logs, traces and profiles above 0 GB",
         _signal_breadth,
     ),
     Dimension(
@@ -654,9 +656,9 @@ def build(
             },
             {
                 " Metric": "Eligibility bar",
-                "Value": f">= {MIN_ELIGIBLE_USERS} active users, at least one signal above "
-                f"{USAGE_FLOOR} units, and >= {int(100 * MIN_WEIGHT_COVERED)}% of the rubric "
-                f"applicable. Near-empty stacks would otherwise top the leaderboard.",
+                "Value": f"At least {MIN_ELIGIBLE_USERS} active users and at least one signal in use "
+                f"(metrics or Graphite above {USAGE_FLOOR:,} series, or logs, traces or profiles "
+                f"above 0 GB). At least {int(100 * MIN_WEIGHT_COVERED)}% of the rubric must apply.",
             },
             {
                 " Metric": "Median score",
