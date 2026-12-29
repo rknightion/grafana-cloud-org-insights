@@ -310,11 +310,6 @@ def ssm_delete(slug: str, dry_run: bool) -> bool:
         return False
 
 
-def ssm_list_slugs() -> list[str]:
-    """Slugs that currently hold a stored credential."""
-    return sorted(ssm_load_all())
-
-
 def _delete_sa(g: Gcom, ledger: Ledger, slug: str, sa_id: int) -> bool:
     """Refuses any service account this run did not create. The one hard safety check.
 

@@ -37,7 +37,7 @@ locals {
   firehose_log_environment = lookup(var.tags, "Environment", "default")
 
   # Per-stack reader credentials (PLAN 17D). The path is also parsed back into a slug by
-  # `bin/provision.py::ssm_list_slugs`, which is how pruning knows which stacks hold a credential - so
+  # `bin/provision.py::ssm_load_all`, which is how pruning knows which stacks hold a credential - so
   # the trailing element must stay exactly the slug and nothing else.
   stack_token_prefix = local.inputs.stack_token_prefix
   stack_token_arn_prefix = join("", [
