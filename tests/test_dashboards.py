@@ -2305,10 +2305,10 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
         if promtool := shutil.which("promtool"):
             expression = query["expr"]
             if query["range"]:
-                # Replay a selected range and the stat's lastNotNull reduction.
+                # Replay a wide selected range and the stat's lastNotNull reduction.
                 options = panel["vizConfig"]["spec"]["options"]
                 self.assertEqual(options["reduceOptions"]["calcs"], ["lastNotNull"])
-                expression = f"last_over_time(({expression})[3h:1m])"
+                expression = f"last_over_time(({expression})[30d:15m])"
             fixture = {
                 "evaluation_interval": "5m",
                 "tests": [
@@ -2333,6 +2333,7 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
                                 ("2h40m", None),
                                 ("3h3s", 60),
                                 ("3h40m", 60),
+                                ("10h", None),
                             ]
                         ],
                     }
@@ -2351,8 +2352,11 @@ class UsageDatasourcePanelsTest(unittest.TestCase):
                     timeout=30,
                 )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertTrue(query["instant"], "The age stat must use the selected range endpoint")
-        self.assertFalse(query["range"])
+        self.assertTrue(query["range"], "The age stat must keep its wide-window range query")
+        self.assertFalse(query["instant"])
+        if not promtool:
+            # The whole credential snapshot must be anchored, not just the age or count.
+            self.assertTrue(query["expr"].endswith("[1ms:1ms] @ end())"))
 
     def test_ai_usage_uses_top_100_tables_not_an_unreadable_hundred_bar_chart(self):
         panels = self._panels("ai")
