@@ -41,6 +41,10 @@ Identity-bearing tables require the deployment's explicit S3 privacy/access/rete
 | `cost_cardinality_outliers` | Stacks with high label cardinality and worst-label evidence; a triage list, not proof of sensitive content. |
 
 The Adaptive headroom, recommendation, Logs and cardinality outlier views also carry the stack's group.
+Cost composition excludes paused stacks from Adaptive Metrics, Adaptive Logs and cardinality
+observations, including measured-stack counts and savings subtotals. Their Adaptive and cardinality
+fields in `cost` are blank, and Cost does not emit their Adaptive stack metrics. Inventory-backed
+usage, including active series and billed users, still includes paused stacks.
 
 Rules-read coverage is not recommendation or price completeness. Partial rules coverage can publish
 qualified measured subtotals but no estate finding gauge/metric. Current main additionally requires

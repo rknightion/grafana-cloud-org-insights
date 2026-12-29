@@ -58,8 +58,9 @@ diagnostic exit codes. A limited run requires `--dry-run`; with it, no S3, Mimir
 The input-unavailable alert uses the latest availability sample from the latest completed scan.
 It clears when that input is available again; disabled opt-in inputs emit no availability sample.
 The Assistant credential-gap alert checks whether the latest gap age exceeds 48 hours and requires
-a positive latest gap count. A zero count clears it, and a newer, younger gap age replaces an older
-age. Both rules look back 6 hours and have a 30-minute pending period.
+a positive gap count from the same observation. A zero count clears it. A positive count without a
+dated gap cannot reuse an older age, so the alert has no data to evaluate. Both rules look back
+6 hours and have a 30-minute pending period.
 
 ## The provisioner
 
