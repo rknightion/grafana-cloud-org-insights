@@ -1,5 +1,56 @@
 # Changelog
 
+## [0.18.3](https://github.com/rknightion/grafana-cloud-org-insights/compare/v0.18.2...v0.18.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* apply signal-specific usage thresholds to stack counts ([#759](https://github.com/rknightion/grafana-cloud-org-insights/issues/759)) ([dc45bac](https://github.com/rknightion/grafana-cloud-org-insights/commit/dc45baceb7f658e3adcd4c01db4c184bf6b4cb8a))
+* clear recovery alerts on the latest healthy scan ([#760](https://github.com/rknightion/grafana-cloud-org-insights/issues/760)) ([a4699d0](https://github.com/rknightion/grafana-cloud-org-insights/commit/a4699d065ba26503dfa4384bbd94052dc1712b5e))
+* **deps:** update dependency boto3 to v1.45.10 ([#769](https://github.com/rknightion/grafana-cloud-org-insights/issues/769)) ([f448143](https://github.com/rknightion/grafana-cloud-org-insights/commit/f448143d641c30e56805f1b3ebf286039b22a96e))
+* **deps:** update dependency boto3 to v1.45.9 ([#501](https://github.com/rknightion/grafana-cloud-org-insights/issues/501)) ([d4c4e63](https://github.com/rknightion/grafana-cloud-org-insights/commit/d4c4e63043ede1f1ee933fe7e40b050841e1c804))
+* exclude stale paused-stack observations from cost calculations ([#776](https://github.com/rknightion/grafana-cloud-org-insights/issues/776)) ([cb37bf7](https://github.com/rknightion/grafana-cloud-org-insights/commit/cb37bf77672f5bc911e060cd87613d5bb9fc4593))
+* filter carried token values at the selected UTC month boundary ([#764](https://github.com/rknightion/grafana-cloud-org-insights/issues/764)) ([8fab1f4](https://github.com/rknightion/grafana-cloud-org-insights/commit/8fab1f4a61acc9dd4caf9cedd5bf1c51973bec52))
+* ignore stale credential ages after recovery ([#770](https://github.com/rknightion/grafana-cloud-org-insights/issues/770)) ([47437b2](https://github.com/rknightion/grafana-cloud-org-insights/commit/47437b2a49c7ff6134b1fffb51706f6b96eafe35))
+* keep paused and deliberately omitted stack series out of hourly carry ([#763](https://github.com/rknightion/grafana-cloud-org-insights/issues/763)) ([f7ffcb7](https://github.com/rknightion/grafana-cloud-org-insights/commit/f7ffcb778aa69acba087144e0f9a1dbf285d2868))
+* reject unsupported stack filters and report unknown slugs ([#765](https://github.com/rknightion/grafana-cloud-org-insights/issues/765)) ([a780445](https://github.com/rknightion/grafana-cloud-org-insights/commit/a780445fe9b304bddbe48ffe4d95fad490bf63ef))
+* reject unsupported subset flags before full-estate comparisons ([#777](https://github.com/rknightion/grafana-cloud-org-insights/issues/777)) ([0ea2268](https://github.com/rknightion/grafana-cloud-org-insights/commit/0ea22688b47d94b58e537dd0fd2eb7c0ca7f76cc))
+* separate maturity rubrics and report the lowest score as worst ([#773](https://github.com/rknightion/grafana-cloud-org-insights/issues/773)) ([b5f8740](https://github.com/rknightion/grafana-cloud-org-insights/commit/b5f87401a230fd8903901e7e114a993172d01aec))
+
+
+### Refactoring
+
+* build Usage tabs from the ordered inventory readers ([#768](https://github.com/rknightion/grafana-cloud-org-insights/issues/768)) ([5b4de83](https://github.com/rknightion/grafana-cloud-org-insights/commit/5b4de83f06ecbd2e170c985cb0b3b6384056695b))
+
+
+### Build and CI
+
+* scope CodeQL triggers to relevant paths ([#756](https://github.com/rknightion/grafana-cloud-org-insights/issues/756)) ([9a99d11](https://github.com/rknightion/grafana-cloud-org-insights/commit/9a99d117986b94ed3d53f29059ed3c6e270c4b46))
+
+
+### Documentation
+
+* put dashboard and deployment guides upfront ([#742](https://github.com/rknightion/grafana-cloud-org-insights/issues/742)) ([aa8dba5](https://github.com/rknightion/grafana-cloud-org-insights/commit/aa8dba51add18c2beddf6b6ec10280bf479ddc72))
+* refresh documentation for changes since 3ce97e7ff11f ([#778](https://github.com/rknightion/grafana-cloud-org-insights/issues/778)) ([422b056](https://github.com/rknightion/grafana-cloud-org-insights/commit/422b05629b822a0fd5e405750d29fe41bb838922))
+* refresh documentation for changes since e1b227129bbf ([#771](https://github.com/rknightion/grafana-cloud-org-insights/issues/771)) ([3ce97e7](https://github.com/rknightion/grafana-cloud-org-insights/commit/3ce97e7ff11f63bfe868b396446afabc41793d31))
+* refresh documentation for changes since v0.18.2 ([#767](https://github.com/rknightion/grafana-cloud-org-insights/issues/767)) ([e1b2271](https://github.com/rknightion/grafana-cloud-org-insights/commit/e1b227129bbfa7fedc8f030ccd275876d9dc2318))
+
+
+### Miscellaneous
+
+* **deps:** lock file maintenance ([#743](https://github.com/rknightion/grafana-cloud-org-insights/issues/743)) ([0101f2f](https://github.com/rknightion/grafana-cloud-org-insights/commit/0101f2f423a960794d090ba62406dd1edc2468ef))
+* **deps:** update cgr.dev/chainguard/python docker digest to 1ccdc81 ([#757](https://github.com/rknightion/grafana-cloud-org-insights/issues/757)) ([7fed4af](https://github.com/rknightion/grafana-cloud-org-insights/commit/7fed4afa1c7d9682c7e32a9af2e33ec80f7679c9))
+* **deps:** update cgr.dev/chainguard/python docker digest to 5e04c14 ([#740](https://github.com/rknightion/grafana-cloud-org-insights/issues/740)) ([7c24e42](https://github.com/rknightion/grafana-cloud-org-insights/commit/7c24e421b590814ba7098dfa36008c44a3662920))
+* **deps:** update rknightion/.github action to v1.69.10 ([#744](https://github.com/rknightion/grafana-cloud-org-insights/issues/744)) ([31bbda8](https://github.com/rknightion/grafana-cloud-org-insights/commit/31bbda88db6f28673e2c2f5392f1fe0994793bfb))
+* **deps:** update rknightion/.github action to v1.69.11 ([#745](https://github.com/rknightion/grafana-cloud-org-insights/issues/745)) ([9c89653](https://github.com/rknightion/grafana-cloud-org-insights/commit/9c896535ab3e54efe17ea5a91590e0bacd9c61d4))
+* **deps:** update rknightion/.github action to v1.69.12 ([#747](https://github.com/rknightion/grafana-cloud-org-insights/issues/747)) ([fec2de5](https://github.com/rknightion/grafana-cloud-org-insights/commit/fec2de55474a12def84ad617e0b89523608538e6))
+* **deps:** update rknightion/.github action to v1.69.13 ([#751](https://github.com/rknightion/grafana-cloud-org-insights/issues/751)) ([ec10554](https://github.com/rknightion/grafana-cloud-org-insights/commit/ec10554bc9296dba36ac7c5396606d7dd58a39d2))
+* **deps:** update rknightion/.github action to v1.69.7 ([#738](https://github.com/rknightion/grafana-cloud-org-insights/issues/738)) ([7e3b35a](https://github.com/rknightion/grafana-cloud-org-insights/commit/7e3b35a49da13a3babc5c91cfd04fd19e64dfb7e))
+* **deps:** update rknightion/.github action to v1.69.8 ([#739](https://github.com/rknightion/grafana-cloud-org-insights/issues/739)) ([09116c2](https://github.com/rknightion/grafana-cloud-org-insights/commit/09116c21453d51ae337a5df6036ea4ed54257def))
+* **vended:** sync from rknightion/.github main ([#746](https://github.com/rknightion/grafana-cloud-org-insights/issues/746)) ([6372284](https://github.com/rknightion/grafana-cloud-org-insights/commit/6372284f6b9be32c737f943000fce4be0322ac2f))
+* **vended:** sync from rknightion/.github main ([#758](https://github.com/rknightion/grafana-cloud-org-insights/issues/758)) ([eba1729](https://github.com/rknightion/grafana-cloud-org-insights/commit/eba1729fbb8f7e37dc4ff4bef8a6fb9810139408))
+* **vended:** sync from rknightion/.github main ([#772](https://github.com/rknightion/grafana-cloud-org-insights/issues/772)) ([5b6d0cb](https://github.com/rknightion/grafana-cloud-org-insights/commit/5b6d0cbb9a7253333dbb60a8233b329000910d15))
+
 ## [0.18.2](https://github.com/rknightion/grafana-cloud-org-insights/compare/v0.18.1...v0.18.2) (2026-12-27)
 
 
