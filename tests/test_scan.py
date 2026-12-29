@@ -3115,6 +3115,125 @@ class T1DepartedStackCarryForwardTest(unittest.TestCase):
         )
 
 
+class T1StackCarryReplayTest(unittest.TestCase):
+    def _replay(self, prior_stacks, prior_inputs, live_stacks, *, latest=None):
+        import datetime as dt
+
+        from collector.coverage import Coverage
+        from collector.pillars import compose
+        from tests import aws_stub
+
+        now = dt.datetime.now(dt.UTC)
+        prior = now - dt.timedelta(hours=1)
+        coverage = Coverage(tier="t3", total=len(prior_stacks))
+        for stack in prior_stacks:
+            coverage.record_ok(stack["slug"])
+        prior_metrics, _, _ = compose.build_all(prior_stacks, coverage, now=prior, **prior_inputs)
+        store = aws_stub.StubClient()
+        for tier, payload in (latest or {}).items():
+            store.seed(
+                f"scans/{tier}/latest.json",
+                json.dumps({"meta": {"generated_at": now.isoformat()}, "data": payload}),
+            )
+        with (
+            mock.patch.object(scan.s3emit, "BUCKET", aws_stub.DEFAULT_BUCKET),
+            mock.patch.object(scan.awsio, "_CLIENTS", {}),
+            mock.patch.object(scan.awsio, "_make_client", return_value=store),
+            mock.patch.object(scan.gcom, "fetch_inventory", return_value=live_stacks),
+            mock.patch.object(scan.gcom, "fetch_access_policies", return_value=[]),
+            mock.patch.object(
+                scan.gcom, "fetch_org_members", return_value={"state": "ok", "members": []}
+            ),
+            mock.patch.object(scan, "gather_fleet", return_value=({}, [])),
+        ):
+            scan.carry.save_state(prior_metrics, "t3", bucket=aws_stub.DEFAULT_BUCKET, now=prior)
+            result = scan.run_t1(FakeClient(), replace(cfg_for("t1"), label_inventory_enabled=True))
+        return prior_metrics, result
+
+    def test_stack_carry_replay_excludes_paused_stacks_without_dataplane(self):
+        prior_stacks = [{"slug": slug, "status": "active"} for slug in ("one", "two")]
+        dataplane = {
+            stack["slug"]: {
+                "adaptive_metrics": {
+                    "available": True,
+                    "segment_coverage_state": "unsegmented",
+                    "rules_applied": 1,
+                    "adopted": True,
+                    "recommendations_pending": 2,
+                }
+            }
+            for stack in prior_stacks
+        }
+        for statuses, expected in ((["paused", "active"], {"two": 2.0}), (["paused"] * 2, {})):
+            with self.subTest(statuses=statuses):
+                live_stacks = [
+                    {**stack, "status": status}
+                    for stack, status in zip(prior_stacks, statuses, strict=True)
+                ]
+                _, result = self._replay(prior_stacks, {"dataplane": dataplane}, live_stacks)
+                emitted = result["_emit"]["metrics"]
+                pending = {
+                    labels["stack"]: value
+                    for name, labels, value in emitted
+                    if name == "gcinsight_adaptive_recommendations"
+                    and labels["status"] == "pending"
+                }
+                self.assertEqual(pending, expected, "paused stack series were carried")
+                self.assertIn(("gcinsight_scan_stacks_total", {"tier": "t3"}, 2.0), emitted)
+                self.assertIn(
+                    ("gcinsight_carry_forward_dropped_absent", {"tier": "t1"}, 0.0), emitted
+                )
+
+    def test_stack_carry_replay_keeps_hydrated_omissions_absent(self):
+        fixture = pathlib.Path(__file__).parent / "fixtures" / "compose_inputs.json"
+        data = json.loads(fixture.read_text())
+        slug = "stack158"
+        stacks = [next(stack for stack in data["stacks"] if stack["slug"] == slug)]
+        prior_inputs = {
+            key: {slug: data[key][slug]}
+            for key in ("dataplane", "adaptive_logs", "label_inventory")
+        }
+        current_dataplane = {
+            slug: {
+                **prior_inputs["dataplane"][slug],
+                "adaptive_metrics": {
+                    **prior_inputs["dataplane"][slug]["adaptive_metrics"],
+                    "recommendations_pending": 7,
+                },
+            }
+        }
+        cleared_logs = {slug: {"available": True, "recommendations": 0, "pending_bytes": 0}}
+        prior, result = self._replay(
+            stacks,
+            prior_inputs,
+            stacks,
+            latest={"t2": {"adaptive_logs": cleared_logs}, "t3": {"dataplane": current_dataplane}},
+        )
+        prov = hydrate.Provenance(result["meta"]["inputs"])
+        self.assertTrue(prov.satisfied("dataplane"))
+        self.assertTrue(prov.satisfied("adaptive_logs"))
+        self.assertFalse(prov.satisfied("label_inventory"))
+        emitted, _ = hydrate.filter_metrics(result["_emit"]["metrics"], prov)
+        stale = {
+            name
+            for name, labels, _ in prior
+            if "stack" in labels
+            and (
+                name == "gcinsight_cost_adaptivelogs_pending_bytes"
+                or name.startswith("gcinsight_labelling_")
+            )
+        }
+        self.assertIn("gcinsight_cost_adaptivelogs_pending_bytes", stale)
+        self.assertIn("gcinsight_labelling_rules_evaluated", stale)
+        self.assertIn(
+            ("gcinsight_adaptive_recommendations", {"stack": slug, "status": "pending"}, 7.0),
+            emitted,
+        )
+        self.assertIn(("gcinsight_scan_stacks_total", {"tier": "t3"}, 1.0), emitted)
+        leaked = stale.intersection(name for name, _, _ in emitted)
+        self.assertEqual(leaked, set(), "hydrated T1 replay resurrected omitted stack series")
+
+
 class RateCardLoadingTest(unittest.TestCase):
     def test_rate_card_read_failure_is_a_domain_error(self):
         from tests import aws_stub
