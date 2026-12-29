@@ -277,6 +277,7 @@ class UnknownAdaptiveRulesTest(unittest.TestCase):
             "metrics": [[name, {}, 100.0] for name in old_totals]
             + [
                 ["gcinsight_maturity_score", {"stack": "first", "version": "1"}, 49.0],
+                ["gcinsight_scan_stacks_total", {"tier": "t3"}, 3.0],
             ],
         }
         with (
@@ -300,9 +301,13 @@ class UnknownAdaptiveRulesTest(unittest.TestCase):
             set(old_totals).isdisjoint(names),
             "partial coverage must withhold carried Adaptive estate totals too",
         )
+        # No stack has active users in the current inventory, so maturity deliberately omits scores.
+        self.assertNotIn("gcinsight_maturity_score", names)
         self.assertIn(
-            ("gcinsight_maturity_score", {"stack": "first", "version": "1"}, 49.0), metrics
+            ("gcinsight_adaptive_recommendations", {"stack": "first", "status": "pending"}, 1.0),
+            metrics,
         )
+        self.assertIn(("gcinsight_scan_stacks_total", {"tier": "t3"}, 3.0), metrics)
         self.assertEqual(
             result["_emit"]["view_coverage"]["cost_summary"],
             {"measured": 2, "in_scope": 3, "complete": False},
