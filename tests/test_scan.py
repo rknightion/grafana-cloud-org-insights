@@ -3479,6 +3479,66 @@ class DryRunWithoutTargetsTest(unittest.TestCase):
                 self.assertIn(flag, logs[-1])
                 self.assertIn("t1", logs[-1])
 
+    def test_t4_cli_requires_full_estate(self):
+        from collector import httpclient
+        from tests import aws_stub
+
+        store = aws_stub.StubClient()
+        for day, series in ((1, (30, 20)), (7, (50, 30)), (8, (70, 40))):
+            stacks = [
+                {"slug": f"fixture-{i}", "hmInstancePromCurrentActiveSeries": count}
+                for i, count in enumerate(series)
+            ]
+            store.seed(
+                f"scans/t3/202601{day:02d}T000000+0000.json",
+                json.dumps({"data": {"stacks": stacks}}),
+            )
+
+        stderr = io.StringIO()
+        with (
+            mock.patch.dict("os.environ", self.read_env, clear=True),
+            mock.patch.object(scan.s3emit, "BUCKET", aws_stub.DEFAULT_BUCKET),
+            mock.patch.object(scan.awsio, "_CLIENTS", {}),
+            mock.patch.object(scan.awsio, "_make_client", return_value=store),
+            mock.patch.object(
+                httpclient, "_urllib_transport", side_effect=AssertionError("HTTP read")
+            ),
+            mock.patch.object(scan.mimir, "open_https", side_effect=AssertionError("Mimir write")),
+            mock.patch.object(scan.loki, "open_https", side_effect=AssertionError("Loki write")),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(stderr),
+            tempfile.TemporaryDirectory() as tmp,
+        ):
+            args = ["--tier", "t4", "--dry-run"]
+            output = pathlib.Path(tmp) / "t4.json"
+            self.assertEqual(scan.main([*args, "--out", str(output)]), 0, stderr.getvalue())
+            reports = json.loads(output.read_text())["data"]["diff"]
+            self.assertEqual(set(reports), {"daily", "weekly"})
+            for window, baseline in (("daily", 80), ("weekly", 50)):
+                row = next(
+                    row for row in reports[window]["rows"] if row[" Metric"] == "Active series"
+                )
+                self.assertEqual(
+                    (row["Now"], row["Then"], row["Change"]), (110, baseline, 110 - baseline)
+                )
+            self.assertEqual(
+                {call["operation"] for call in store.calls}, {"GetObject", "ListObjectsV2"}
+            )
+
+            for flag, value in (("--stack", "fixture-missing"), ("--limit", "1")):
+                with self.subTest(flag=flag):
+                    store.calls.clear()
+                    stderr.seek(0)
+                    stderr.truncate()
+                    rc = scan.main([*args, flag, value])
+                    self.assertEqual(
+                        rc, 2, f"T4 must reject {flag} before S3 access ({len(store.calls)} calls)"
+                    )
+                    self.assertEqual(store.calls, [])
+                    error = json.loads(stderr.getvalue().splitlines()[-1])["message"]
+                    self.assertIn(flag, error)
+                    self.assertIn("t4", error)
+
     def test_cli_stack_filter_unknown_slug_on_stack_local_tiers(self):
         for tier in ("t2", "t3"):
             with self.subTest(tier=tier):
