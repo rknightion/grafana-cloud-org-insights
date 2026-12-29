@@ -32,6 +32,7 @@ class AIModelPopulationTest(unittest.TestCase):
                     ("personal_allowance", 40000000),
                     ("system_allowance", 500000000),
                     ("overage_per_million_usd", 2),
+                    ("month_start", 0),
                 ):
                     query = query.replace("${" + name + ":raw}", str(value))
                 return query
@@ -39,11 +40,11 @@ class AIModelPopulationTest(unittest.TestCase):
             def series(identity, stack, tokens, category="user"):
                 return {
                     "series": f'grafanacloud_ai_tokens_user_total_tokens{{email="{identity}",stack_id="{stack}",user_type="{category}"}}',
-                    "values": str(tokens),
+                    "values": tokens,
                 }
 
             def check(query, samples):
-                return {"expr": query, "eval_time": "0m", "exp_samples": samples}
+                return {"expr": query, "eval_time": "1m", "exp_samples": samples}
 
             detail = expr("ai_cost_live_user_model")
             fixture = {
@@ -51,10 +52,11 @@ class AIModelPopulationTest(unittest.TestCase):
                 "tests": [
                     {
                         "input_series": [
-                            series("zero", "a", 0),
-                            series("active", "a", 30000000),
-                            series("active", "b", 20000000),
-                            series("system", "a", 1, "service"),
+                            series("zero", "a", "_ 0"),
+                            series("active", "a", "25000000 30000000"),
+                            series("active", "b", "_ 20000000"),
+                            series("carried", "a", "20000000 20000000"),
+                            series("system", "a", "_ 1", "service"),
                         ],
                         "promql_expr_test": [
                             check(
@@ -76,7 +78,7 @@ class AIModelPopulationTest(unittest.TestCase):
                         ],
                     },
                     {
-                        "input_series": [series("zero", "a", 0)],
+                        "input_series": [series("zero", "a", "_ 0")],
                         "promql_expr_test": [
                             check(detail, [{"labels": '{email="zero"}', "value": 0}]),
                             check(expr("ai_cost_model_seats"), [{"labels": "{}", "value": 0}]),

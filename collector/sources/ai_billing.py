@@ -38,7 +38,7 @@ def month_start(now: dt.datetime) -> int:
     return int(now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp())
 
 
-def _current(selector: str, start: int) -> str:
+def _current(selector: str, start: int | str) -> str:
     # Usage gauges keep LAST month's value until the identity or stack is next used, then restart in
     # place (witnessed for August, September and November 2026; October's series rotated instead).
     # A series is this month's only if it changed since `start` or did not exist then. A restart
@@ -46,9 +46,13 @@ def _current(selector: str, start: int) -> str:
     return f"(({selector} != {selector} @ {start}) or ({selector} unless {selector} @ {start}))"
 
 
-def _metric(
-    metric: str, user_type: str | None = None, *, monetary: bool = False, start: int
+def month_scoped_metric(
+    metric: str, user_type: str | None = None, *, monetary: bool = False, start: int | str
 ) -> str:
+    """Scope retained billing gauges to a UTC month; leave org gauges as reported.
+
+    `start` is a Unix second or a trusted dashboard template expression for that second.
+    """
     selector = _selector(metric, user_type, monetary=monetary)
     if metric in {
         "grafanacloud_ai_tokens_user_total_tokens",
@@ -91,7 +95,7 @@ def queries(personal_allowance: int = 40_000_000, *, month_start: int) -> dict[s
         raise ValueError("invalid month start")
 
     def _selector(metric: str, user_type: str | None = None, *, monetary: bool = False) -> str:
-        return _metric(metric, user_type, monetary=monetary, start=month_start)
+        return month_scoped_metric(metric, user_type, monetary=monetary, start=month_start)
 
     user = _selector("grafanacloud_ai_tokens_user_total_tokens", "user")
     service = _selector("grafanacloud_ai_tokens_user_total_tokens", "service")

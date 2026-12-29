@@ -2456,11 +2456,11 @@ def d_usage(ds: str):
         ),
         "n_aitokens": build.stat_panel(
             "AI tokens this billing period",
-            "sum(grafanacloud_ai_tokens_total_tokens)",
+            f"sum({cost_dashboard.month_metric('grafanacloud_ai_tokens_total_tokens')})",
             ds_uid=build.USAGE_UID,
-            description="AI tokens consumed across the org in the CURRENT billing period. This "
-            "aggregate resets monthly; it is not a lifetime counter. The dedicated AI "
-            "dashboard shows both monthly aggregate and endpoint identity observations.",
+            description="Token observations across the org for the UTC month of the selected range "
+            "endpoint, excluding values carried over from the previous month. The dedicated AI "
+            "dashboard also shows live identity observations.",
         ),
         "t_logs_unread": build.timeseries_panel(
             "Log ingest: total vs unread",
@@ -6975,34 +6975,32 @@ def d_ai(ds: str):
     readers supply tenant Assistant inventory and a category x surface breakdown that billing metrics
     do not carry. The two must never be presented as one measure: plugin and billing windows differ.
 
-    Both token metrics are observed month-to-date gauges. Identity rows stay in live Grafana queries;
-    they are not lifetime counters and cannot establish exact closed-month totals.
+    Both token metrics are observed month-to-date gauges scoped to the selected endpoint's UTC
+    month. Identity rows stay in live Grafana queries; they cannot establish exact closed-month totals.
     """
     assistant_users = "sum(grafanacloud_org_assistant_users)"
     active_stacks = "count(sum by(stack_id)(grafanacloud_assistant_active_users) > 0)"
     token_users = 'sum(grafanacloud_org_ai_tokens_active_users{user_type="user"})'
-    tokens = "sum(grafanacloud_ai_tokens_total_tokens)"
-    token_stacks = "count(sum by(stack_id)(grafanacloud_ai_tokens_total_tokens) > 0)"
+    token_gauge = cost_dashboard.month_metric("grafanacloud_ai_tokens_total_tokens")
+    tokens = f"sum({token_gauge})"
+    tokens_by_stack = f"sum by(stack_id)({token_gauge})"
+    token_stacks = f"count({tokens_by_stack} > 0)"
     assistant_cost = "sum(grafanacloud_org_assistant_overage)"
     token_cost = "sum(grafanacloud_org_ai_tokens_overage)"
 
     stack_users = build.usage_by_slug(
         "topk(100, sum by(stack_id)(grafanacloud_assistant_active_users))"
     )
-    stack_tokens = build.usage_by_slug(
-        "topk(100, sum by(stack_id)(grafanacloud_ai_tokens_total_tokens))"
-    )
+    stack_tokens = build.usage_by_slug(f"topk(100, {tokens_by_stack})")
     stack_assistant_cost = build.usage_by_slug(
         "topk(100, sum by(stack_id)(grafanacloud_assistant_overage))"
     )
-    people = (
-        "topk(100, sum by(email)("
-        'grafanacloud_ai_tokens_user_total_tokens{user_type="user",__ignore_usage__=""}))'
+    people_tokens = cost_dashboard.month_metric("grafanacloud_ai_tokens_user_total_tokens", "user")
+    service_tokens = cost_dashboard.month_metric(
+        "grafanacloud_ai_tokens_user_total_tokens", "service"
     )
-    services = (
-        "topk(100, sum by(email)("
-        'grafanacloud_ai_tokens_user_total_tokens{user_type="service",__ignore_usage__=""}))'
-    )
+    people = f"topk(100, sum by(email)({people_tokens}))"
+    services = f"topk(100, sum by(email)({service_tokens}))"
 
     # Collector-sourced expressions - OUR series on the stack's own Prometheus, so no slug join.
     ai_measured = 'gcinsight_ai_estate_stacks{kind="measured"}'
@@ -7063,17 +7061,18 @@ def d_ai(ds: str):
             "AI tokens this billing period",
             tokens,
             ds_uid=build.USAGE_UID,
-            description="Current billing-period AI tokens across every stack. The aggregate RESETS "
-            "monthly, so a drop at the billing boundary is expected and is not lost usage. "
-            "Do not compare this with the observed identity ranking as if their windows match.",
+            description="Monthly AI token observations across stacks. The selected range endpoint "
+            "determines which UTC month is shown. Individual gauges do not reset together; values "
+            "carried over unchanged from month start are excluded. If no series qualifies, the stat "
+            "is unavailable, not zero.",
         ),
         "n_token_stacks": build.stat_panel(
             "Stacks consuming AI tokens",
             token_stacks,
             ds_uid=build.USAGE_UID,
-            description="Stacks with a positive current-period AI-token total, after summing all "
-            "user_type series by stack_id. The Adoption by stack table names up to the top "
-            "hundred rather than hiding the long tail behind a headline.",
+            description="Stacks with a positive AI-token total in the UTC month of the selected "
+            "range endpoint, after excluding carryover and summing by stack_id across categories. "
+            "The Adoption by stack table names up to the top hundred.",
         ),
         "n_assistant_overage": build.stat_panel(
             "Assistant overage observation",
@@ -7120,9 +7119,9 @@ def d_ai(ds: str):
             ds_uid=build.USAGE_UID,
             label_column="Stack",
             value_column="AI tokens",
-            description="The hundred largest stack totals in the CURRENT billing period, largest first. "
-            "This uses the monthly-reset aggregate, not the observed identity gauge. The "
-            "stack selector cannot filter it because grafanacloud-usage has no slug label; "
+            description="The hundred largest stack totals in the UTC month of the selected range "
+            "endpoint, excluding previous-month carryover. This reads stack totals, not identity gauges. "
+            "The Stack selector cannot filter it because grafanacloud-usage has no slug label; "
             "slug is added only for display by joining on stack_id. Membership and values "
             "are reported at the selected range endpoint, not a union of historical entrants "
             "or a current inventory. Missing source or slug observations remain absent, not zero.",
@@ -7135,7 +7134,7 @@ def d_ai(ds: str):
                 ("sum(grafanacloud_assistant_active_users)", "Assistant stack-user memberships"),
                 ("sum(grafanacloud_assistant_users)", "Assistant contract user units - stack sum"),
                 (
-                    'sum(grafanacloud_ai_tokens_active_users{user_type="user"})',
+                    f"sum({cost_dashboard.month_metric('grafanacloud_ai_tokens_active_users', 'user')})",
                     "AI-token stack-user memberships",
                 ),
             ],
@@ -7143,35 +7142,36 @@ def d_ai(ds: str):
             description="The org line is the headline. The active-user lines sum stack memberships and "
             "can be higher because the same person may use several stacks. The contract "
             "user-unit series is separate because its per-stack values may be fractional; "
-            "it is not a distinct-person count. All lines cover the monthly billing period.",
+            "it is not a distinct-person count. The AI-token membership line uses only stacks "
+            "with scoped user-category tokens in the selected endpoint's UTC month. The "
+            "Assistant lines follow their reported gauges across the selected range.",
         ),
         "t_tokens": build.timeseries_panel(
             "Current billing-period AI tokens",
             [(tokens, "tokens")],
             ds_uid=build.USAGE_UID,
-            description="Monthly-reset aggregate token consumption. The slope shows consumption within "
-            "the period; the step down at a billing boundary is an expected reset. This "
-            "dashboard defaults to thirty days so the billing-period shape is visible.",
+            description="Token consumption in the UTC month of the selected range endpoint. "
+            "Earlier months and values carried over unchanged from month start are excluded. "
+            "The trend shows only the part of that billing month within the selected range.",
         ),
         "n_top2_share": build.stat_panel(
             "Share of tokens from top 2 stacks",
-            "sum(topk(2, sum by(stack_id)(grafanacloud_ai_tokens_total_tokens))) / " + tokens,
+            f"sum(topk(2, {tokens_by_stack})) / {tokens}",
             unit="percentunit",
             decimals=1,
             ds_uid=build.USAGE_UID,
-            description="Current-period tokens from the two largest stack totals divided by the estate "
-            "total. Numerator and denominator use the same monthly-reset population, so this "
-            "is an honest concentration ratio rather than a lifetime/current-period mix.",
+            description="Tokens from the two largest stack totals divided by the estate total. "
+            "Both sides use the same scoped tokens for the UTC month of the selected range endpoint.",
         ),
         "n_top10_share": build.stat_panel(
             "Share of tokens from top 10 stacks",
-            "sum(topk(10, sum by(stack_id)(grafanacloud_ai_tokens_total_tokens))) / " + tokens,
+            f"sum(topk(10, {tokens_by_stack})) / {tokens}",
             unit="percentunit",
             decimals=1,
             ds_uid=build.USAGE_UID,
-            description="Current-period tokens from the ten largest stack totals divided by the same "
-            "estate total. Read it with the top-two share to distinguish a concentrated "
-            "programme from broad adoption; the top-hundred table names the contributors.",
+            description="Tokens from the ten largest stack totals divided by the same scoped estate "
+            "total for the UTC month of the selected range endpoint. Read it with the top-two share "
+            "to distinguish concentration from broad adoption. The top-hundred table names the contributors.",
         ),
         # --- People and identities ------------------------------------------------------------------
         "tbl_people": build.prometheus_table_panel(
@@ -7183,8 +7183,8 @@ def d_ai(ds: str):
             ds_uid=build.USAGE_UID,
             label_column="User",
             value_column="Observed month-to-date tokens",
-            description="Observed month-to-date user-category tokens, grouped by email across stacks "
-            "at the selected endpoint. Monthly gauges are not lifetime counters or exact "
+            description="Observed user-category tokens, grouped by email across stacks at the "
+            "selected endpoint, excluding prior-month carryover. Monthly gauges are not exact "
             "closed-month totals. The category does not prove human identity or licensed seats. "
             "Addresses remain in this live Grafana table only, never stored by the collector.",
         ),
@@ -7197,10 +7197,10 @@ def d_ai(ds: str):
             limit=100,
             label_column="Identity on service-token series",
             value_column="Observed month-to-date tokens",
-            description="Observed month-to-date service-category identity tokens at the selected endpoint. "
-            "The category is not proof of bot or service-account identity; human-shaped addresses "
-            "may occur. Monthly gauges "
-            "are not lifetime counters or final invoices. Addresses remain in the live table.",
+            description="Observed service-category identity tokens at the selected endpoint, excluding "
+            "prior-month carryover. The category is not proof of bot or service-account identity; "
+            "human-shaped addresses may occur. Monthly gauges are not final invoices. "
+            "Addresses remain in the live table.",
         ),
         # --- Commercial -----------------------------------------------------------------------------
         "tbl_stack_assistant_cost": build.prometheus_table_panel(
@@ -8419,6 +8419,11 @@ def assemble(
         )
 
     time_from = DEFAULT_TIME_FROM[name]
+    variables = [stack]
+    if cost_dashboard.uses_month_start(elements):
+        variables.append(cost_dashboard.month_start_variable())
+    if name == "ai":
+        variables.extend(cost_dashboard.variables(ai_seat_price))
 
     spec = build.dashboard(
         title,
@@ -8426,7 +8431,7 @@ def assemble(
         elements,
         tabs,
         tags=[DASHBOARD_TAG, f"pillar-{name}"],
-        variables=[stack] + (cost_dashboard.variables(ai_seat_price) if name == "ai" else []),
+        variables=variables,
         links=build.cross_links(
             uid, uid_prefix=DASHBOARD_UID_PREFIX, title_prefix=DASHBOARD_TITLE_PREFIX
         ),

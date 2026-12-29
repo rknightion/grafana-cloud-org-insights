@@ -9,9 +9,20 @@ from __future__ import annotations
 import math
 
 from collector.dashboards import build
+from collector.sources.ai_billing import month_scoped_metric
 
-_P = 'grafanacloud_ai_tokens_user_total_tokens{user_type="user",__ignore_usage__=""}'
-_S = 'grafanacloud_ai_tokens_user_total_tokens{user_type="service",__ignore_usage__=""}'
+_MONTH_START = "${month_start:raw}"
+
+
+def month_metric(metric: str, user_type: str | None = None) -> str:
+    """Read a retained gauge within the UTC month of the selected range endpoint."""
+    scoped = month_scoped_metric(metric, user_type, start=_MONTH_START)
+    # Comparing earlier months against a later baseline can admit their values again.
+    return f"({scoped} and on() (vector(time()) >= {_MONTH_START}))"
+
+
+_P = month_metric("grafanacloud_ai_tokens_user_total_tokens", "user")
+_S = month_metric("grafanacloud_ai_tokens_user_total_tokens", "service")
 _U = f"sum by(email) ({_P})"
 _PERSONAL_EXCESS = f"sum(clamp_min(({_U}) - (${{personal_allowance:raw}}), 0))"
 _SYSTEM_EXCESS = f"clamp_min(sum({_S}) - (${{system_allowance:raw}}), 0)"
@@ -19,9 +30,58 @@ _SEATS = f"sum(({_U}) > bool 0)"
 _RATE = "(${overage_per_million_usd:raw}) / 1000000"
 _SCOPE = (
     "Org-wide at the selected range endpoint; the Stack selector does not change shared allowances "
-    "or deduplicated identities. Dated month-to-date gauge observation, not final invoice totals. "
+    "or deduplicated identities. Live model inputs exclude token carryover using the UTC month "
+    "start of the selected endpoint; native org previews are reported as-is. "
+    "These are dated observations, not final invoice totals. "
     "Missing inputs remain unavailable. "
 )
+
+
+def uses_month_start(elements: dict[str, dict]) -> bool:
+    """Check for the month-start reference in emitted PromQL, not in links or descriptions."""
+    return any(
+        _MONTH_START in target["spec"]["query"]["spec"].get("expr", "")
+        for panel in elements.values()
+        for target in panel["spec"]["data"]["spec"]["queries"]
+        if target["spec"]["query"]["group"] == "prometheus"
+    )
+
+
+def month_start_variable() -> dict:
+    """Resolve the selected endpoint's UTC month start as a single Unix second."""
+    endpoint = "${__to} / 1000"
+    day = f"floor(vector(({endpoint}) / 86400))"
+    day_of_month = f"day_of_month(vector({endpoint}))"
+    expr = f"scalar(({day} - {day_of_month} + 1) * 86400)"
+    return {
+        "kind": "QueryVariable",
+        "spec": {
+            "name": "month_start",
+            "current": {"text": "", "value": ""},
+            "hide": "hideVariable",
+            "refresh": "onTimeRangeChanged",
+            "skipUrlSync": True,
+            "query": {
+                "kind": "DataQuery",
+                "group": "prometheus",
+                "version": "v0",
+                "datasource": {"name": build.USAGE_UID},
+                "spec": {
+                    "qryType": 3,  # Prometheus variable query result, not a label lookup.
+                    "varQuery": expr,
+                    "query": f"query_result({expr})",
+                    "refId": "PrometheusVariableQueryEditor-VariableQuery",
+                },
+            },
+            "regex": "/^([0-9]+)$/",
+            "regexApplyTo": "value",
+            "sort": "disabled",
+            "options": [],
+            "multi": False,
+            "includeAll": False,
+            "allowCustomValue": False,
+        },
+    }
 
 
 def variables(seat_price: float = 20) -> list[dict]:
@@ -201,8 +261,9 @@ def elements(ds: str) -> dict:
     el["ai_cost_model_vs_billing"] = _stat(
         "Model token overage minus native preview (USD)",
         f'(({personal_usd}) + ({system_usd})) - sum(grafanacloud_org_ai_tokens_overage{{__ignore_usage__="",monetary="true"}})',
-        "Comparison at the same selected endpoint. Configurable model uses recorded source-month gauges; "
-        "native preview can differ through subscription terms, proration and adjustments. Not an invoice discrepancy.",
+        "Comparison at the same selected endpoint. The model excludes previous-month token carryover; "
+        "the org preview is reported as-is and can differ through subscription terms, proration and adjustments. "
+        "Not an invoice discrepancy.",
         parameters=("personal_allowance", "system_allowance", "overage_per_million_usd"),
         currency=True,
     )
@@ -229,7 +290,7 @@ def elements(ds: str) -> dict:
     )
     el["ai_cost_live_categories"] = build.prometheus_table_panel(
         "Monthly token observations by app, feature and category",
-        'sum by(app, app_feature, user_type)(grafanacloud_ai_tokens_total_tokens{__ignore_usage__=""})',
+        f"sum by(app, app_feature, user_type)({month_metric('grafanacloud_ai_tokens_total_tokens')})",
         legend="{{app}} / {{app_feature}} / {{user_type}}",
         ds_uid=build.USAGE_UID,
         endpoint=True,
