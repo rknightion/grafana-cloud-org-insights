@@ -23,8 +23,8 @@ from unittest import mock
 
 from bin import alerts
 
-INPUT_FAILURE_EXPR = (
-    "min_over_time(gcinsight_input_available[6h]) and "
+INPUT_CURRENT_SCAN_GATE = (
+    " and "
     "(max_over_time(timestamp(gcinsight_input_available)[6h:1m]) "
     ">= on(tier) group_left max_over_time(gcinsight_scan_completed_timestamp_seconds[6h]))"
 )
@@ -192,7 +192,7 @@ class TestNoDataSemantics(unittest.TestCase):
 
         rule = alerts.input_rule()
         self.assertEqual(rule["noDataState"], "OK")
-        self.assertEqual(rule["data"][0]["model"]["expr"], INPUT_FAILURE_EXPR)
+        self.assertTrue(rule["data"][0]["model"]["expr"].endswith(INPUT_CURRENT_SCAN_GATE))
         name = "library_panels_inventory"
         for state in ("disabled", "unavailable"):
             with self.subTest(state=state):
@@ -255,10 +255,12 @@ class TestNoDataSemantics(unittest.TestCase):
                     timeout=30,
                 )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(expression, INPUT_FAILURE_EXPR)
+        self.assertTrue(expression.endswith(INPUT_CURRENT_SCAN_GATE))
 
-    def test_enabled_hourly_failure_survives_the_real_alert_pending_period(self):
+    def test_input_alert_recovery_keeps_the_pending_period(self):
         rule = alerts.input_rule()
+        self.assertEqual(rule["for"], "30m")
+        expression = rule["data"][0]["model"]["expr"]
         evaluator = rule["data"][1]["model"]["conditions"][0]["evaluator"]
         self.assertEqual(evaluator, {"type": "lt", "params": [1]})
         promtool = shutil.which("promtool")
@@ -271,7 +273,7 @@ class TestNoDataSemantics(unittest.TestCase):
                         "rules": [
                             {
                                 "alert": "InputUnavailable",
-                                "expr": "(" + rule["data"][0]["model"]["expr"] + ") < 1",
+                                "expr": f"({expression}) < 1",
                                 "for": rule["for"],
                             }
                         ],
@@ -287,7 +289,7 @@ class TestNoDataSemantics(unittest.TestCase):
                         "input_series": [
                             {
                                 "series": 'gcinsight_input_available{tier="t1",input="enabled_failure"}',
-                                "values": "0 _x59 0 _x59",
+                                "values": "0 _x59 1 _x59",
                             },
                             {
                                 "series": 'gcinsight_scan_completed_timestamp_seconds{tier="t1"}',
@@ -301,7 +303,12 @@ class TestNoDataSemantics(unittest.TestCase):
                                 "exp_alerts": [
                                     {"exp_labels": {"tier": "t1", "input": "enabled_failure"}}
                                 ],
-                            }
+                            },
+                            {
+                                "alertname": "InputUnavailable",
+                                "eval_time": "1h",
+                                "exp_alerts": [],
+                            },
                         ],
                     }
                 ],
@@ -318,6 +325,63 @@ class TestNoDataSemantics(unittest.TestCase):
                     timeout=30,
                 )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        else:
+            self.assertTrue(
+                expression.startswith("last_over_time(gcinsight_input_available[6h]) and "),
+                "A recovered input must use the latest availability sample",
+            )
+
+    def test_credential_alert_recovery_clears_on_zero_count_or_younger_gap(self):
+        rule = alerts.credential_gap_rule()
+        self.assertEqual(rule["for"], "30m")
+        self.assertEqual(rule["noDataState"], "OK")
+        expression = rule["data"][0]["model"]["expr"]
+        age = "gcinsight_missing_credential_age_seconds"
+        count = "gcinsight_stacks_missing_credential"
+        promtool = shutil.which("promtool")
+        if not promtool:
+            self.assertEqual(
+                expression,
+                f"last_over_time({age}[6h]) and (last_over_time({count}[6h]) > 0)",
+                "A credential gap must use the latest age and require a positive latest count",
+            )
+            return
+
+        evaluator = rule["data"][1]["model"]["conditions"][0]["evaluator"]
+        self.assertEqual(evaluator["type"], "gt")
+        (threshold,) = evaluator["params"]
+        breach = f"count(({expression}) > {threshold}) or vector(0)"
+        fixture = {
+            "evaluation_interval": "1m",
+            "tests": [
+                {
+                    "interval": "1h",
+                    "input_series": [
+                        {"series": age, "values": "180000 _ 60"},
+                        {"series": count, "values": "1 0 1"},
+                    ],
+                    "promql_expr_test": [
+                        {
+                            "expr": breach,
+                            "eval_time": at,
+                            "exp_samples": [{"labels": "{}", "value": value}],
+                        }
+                        for at, value in [("40m", 1), ("1h", 0), ("2h", 0)]
+                    ],
+                }
+            ],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "credential-alert.json"
+            path.write_text(json.dumps(fixture))
+            result = subprocess.run(
+                [promtool, "test", "rules", str(path)],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_no_rule_escalates_on_a_query_error(self):
         """A Mimir blip is not an outage of the platform. `execErrState: Error` on a shared fleet is a
