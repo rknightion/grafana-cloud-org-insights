@@ -24,13 +24,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from collector.coverage import Coverage
+from collector.pillars import maturity
 from collector.pillars.cost import (
     adaptive_eligible,
     qualified_label,
     rules_coverage,
     segment_qualification,
 )
-from collector.pillars.maturity import RUBRIC_VERSION, score_stack
 from collector.pillars.usage import SIGNAL_FIELDS
 
 if TYPE_CHECKING:
@@ -143,7 +143,9 @@ def build(
         )
 
     # --- Benchmarks. Values per stack, then median/p90/worst. ---
-    scored = {str(s["slug"]): score_stack(s, dataplane.get(str(s["slug"]))) for s in stacks}
+    scored = {
+        str(s["slug"]): maturity.score_stack(s, dataplane.get(str(s["slug"]))) for s in stacks
+    }
 
     def _per_stack(key: str) -> list[float]:
         out: list[float] = []
@@ -206,7 +208,17 @@ def build(
             }
         )
         if p["median"] is not None:
-            metrics.append(("gcinsight_value_benchmark", {"kind": key}, float(p["median"])))
+            median = float(p["median"])
+            if key == "maturity_score":
+                metrics.append(
+                    (
+                        "gcinsight_maturity_value_median",
+                        {"version": maturity.RUBRIC_VERSION},
+                        median,
+                    )
+                )
+            else:
+                metrics.append(("gcinsight_value_benchmark", {"kind": key}, median))
 
     # --- Remediable series, measured per metric rather than estimated per stack. ---
     #
@@ -320,7 +332,7 @@ def build(
             },
             {
                 " Metric": "Rubric version",
-                "Value": RUBRIC_VERSION,
+                "Value": maturity.RUBRIC_VERSION,
             },
         ],
         "value_adoption": [

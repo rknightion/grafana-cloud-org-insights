@@ -909,6 +909,7 @@ class ProducerDomainWitnessTest(unittest.TestCase):
         domains = budget.runtime_domains()
         expected = {
             "D": maturity.RUBRIC_VERSION,
+            "F": maturity.RUBRIC_VERSION,
             "J": insights.METRIC_EPOCH,
             "K": observability_score.VERSION,
         }
@@ -917,14 +918,13 @@ class ProducerDomainWitnessTest(unittest.TestCase):
             for s in CATALOGUE
             if s.store == "mimir" and "version" in s.labels
         ]
-        self.assertEqual(
-            len(versions), 31, "24 J, five maturity and two service-score declarations"
-        )
+        self.assertEqual(len(versions), 32, "24 J, six maturity and two service-score declarations")
         for spec in CATALOGUE:
             if spec.store == "mimir" and "version" in spec.labels:
                 self.assertEqual(domains[(spec.name, "version")].values, (expected[spec.pillar],))
         for path, symbol in (
             ("collector/pillars/maturity.py", "RUBRIC_VERSION"),
+            ("collector/pillars/value.py", "maturity.RUBRIC_VERSION"),
             ("collector/pillars/coverage.py", "observability_score.VERSION"),
         ):
             matches = []

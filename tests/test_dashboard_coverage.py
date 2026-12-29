@@ -21,7 +21,7 @@ from bin import dashboards, make_local_views
 from collector import pillars
 from collector.dashboards import build
 from collector.emit import budget, hydrate, s3
-from collector.pillars import coverage, library_panels
+from collector.pillars import coverage, library_panels, maturity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -714,7 +714,6 @@ class DashboardCoverageTest(unittest.TestCase):
                 "alert_rules",
                 "dashboards_per_user",
                 "datasource_types",
-                "maturity_score",
                 "series_per_billed_user",
                 "signals_in_use",
             )
@@ -722,6 +721,7 @@ class DashboardCoverageTest(unittest.TestCase):
         required.update(
             {
                 ("gcinsight_coverage_metric_names", (("kind", "matched"),)),
+                ("gcinsight_maturity_value_median", (("version", maturity.RUBRIC_VERSION),)),
                 ("gcinsight_scan_completed_timestamp_seconds", (("tier", "t4"),)),
             }
         )

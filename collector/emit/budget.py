@@ -595,9 +595,15 @@ CATALOGUE: tuple[MetricSpec, ...] = (
     MetricSpec(
         "gcinsight_value_benchmark",
         "F",
-        {"kind": 10},
+        {"kind": 9},
         note="per-stack discrete median (upper-middle for even populations); p90/worst and current "
         "population counts are in value_benchmarks, not this metric",
+    ),
+    MetricSpec(
+        "gcinsight_maturity_value_median",
+        "F",
+        {"version": RUBRIC_VERSION},
+        note="Value maturity benchmark median; unversioned maturity benchmark history is not reused",
     ),
     MetricSpec(
         "gcinsight_value_savings_identified_series",
@@ -1436,9 +1442,13 @@ def runtime_domains() -> dict[tuple[str, str], RuntimeDomain]:
                     "scan.TIERS/run dispatch; run_t4 has only completion/duration; "
                     "run_t1 alone reports carry; failure accounting is sourced by gcom/dataplane",
                 )
-            elif key == "version" and spec.pillar in ("D", "J", "K"):
+            elif key == "version" and spec.pillar in ("D", "F", "J", "K"):
                 versions = {
                     "D": (maturity.RUBRIC_VERSION, "pillars.maturity.RUBRIC_VERSION -> build"),
+                    "F": (
+                        maturity.RUBRIC_VERSION,
+                        "pillars.maturity.RUBRIC_VERSION -> pillars.value.build",
+                    ),
                     "J": (
                         insights.METRIC_EPOCH,
                         "pillars.insights.METRIC_EPOCH -> final build output seam",
@@ -1571,8 +1581,8 @@ def runtime_domains() -> dict[tuple[str, str], RuntimeDomain]:
         (
             "gcinsight_value_benchmark",
             "kind",
-            value.BENCHMARKS,
-            "pillars.value.BENCHMARKS -> build",
+            (kind for kind in value.BENCHMARKS if kind != "maturity_score"),
+            "pillars.value.BENCHMARKS -> build (excluding the versioned maturity median)",
         ),
         (
             "gcinsight_dashboards_estate_stacks",
