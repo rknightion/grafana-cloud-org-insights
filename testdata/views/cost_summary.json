@@ -92,6 +92,10 @@
       "Value": "not available - needs per-recommendation series reduction and the contracted rate card (SPEC \u00a711.3). Volume is the honest unit until then."
     },
     {
+      " Metric": "Adaptive rules total qualification",
+      "Value": "Estate total withheld unless every non-paused live stack has measured unsegmented rules. A qualified measured subset is shown alongside when available; unknown rules or segment coverage are not zero rules."
+    },
+    {
       " Metric": "Adaptive segment coverage",
       "Value": "40 unsegmented; 0 segmented; 0 unknown. Whole-stack rules, savings and adoption withheld for segmented or unknown discovery."
     }
