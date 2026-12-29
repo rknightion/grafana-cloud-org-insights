@@ -7370,9 +7370,9 @@ def d_ai(ds: str):
         ),
         "n_ai_gap_age": build.stat_panel(
             "Oldest credential gap",
-            build.CREDENTIAL_GAP_AGE_EXPR,
+            # Hold one endpoint snapshot across the range at PromQL's millisecond precision.
+            f"last_over_time(({build.CREDENTIAL_GAP_AGE_EXPR})[1ms:1ms] @ end())",
             unit="s",
-            endpoint=True,
             description="The age reported by the latest credential observation in the six hours "
             "before the selected range endpoint. Blank means no dated gap was available, not zero. "
             "The alert uses the same age, with a threshold of 48 hours - two missed reconciliations.",

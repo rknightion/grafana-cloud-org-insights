@@ -716,13 +716,14 @@ def stat_panel(
     unit: str = "short",
     decimals: int | None = None,
     ds_uid: str = PROM_UID,
-    endpoint: bool = False,
 ) -> dict[str, Any]:
-    """A headline number from a range query reduced to `lastNotNull` by default.
+    """A single headline number from PromQL - via a RANGE query reduced to `lastNotNull`.
 
-    Bare collectors' gauges are sparse: an instant query sees only the five minutes after a write.
-    Use `endpoint=True` only for an expression with its own lookback and availability checks, when a
-    range reducer would bring back a value that is no longer valid at the selected endpoint.
+    **Never `instant`.** Measured: an instant query for `gcinsight_estate_stacks` returns an empty
+    frame while the same expression over a range returns 8 points. The collector writes hourly and Mimir's
+    lookback-delta is 5 minutes, so an instant query at `now` finds a sample only in the 5 minutes after a
+    scan - 8% of the time at best. Same root cause as the carry-forward problem (PLAN 5.3), one layer up:
+    a range query plus a reducer is correct at any time of day.
     """
     defaults: dict[str, Any] = {"unit": unit}
     if decimals is not None:
@@ -730,7 +731,7 @@ def stat_panel(
     return _panel(
         title,
         description,
-        [prom_query(expr, ds_uid, instant=endpoint)],
+        [prom_query(expr, ds_uid)],
         viz(
             "stat",
             {
