@@ -62,7 +62,8 @@ Potential savings sum positive marginal reductions for add and update recommenda
 
 The optional group table on **Biggest stacks** is an estate-wide snapshot, independent of the Stack
 selector. See [Stack groups](configuration.md#stack-groups-on-the-cost-dashboard) for the policy,
-input requirements and interpretation.
+input requirements and interpretation, and the [view reference](views.md#consumption-and-adaptive-metricslogs)
+for how paused stacks affect Cost observations.
 
 ## Usage
 
@@ -154,6 +155,11 @@ These panels need no collector credential or series. Money units and period inte
 | Assistant use per stack, Human vs machine, Enablement and configuration, Collection coverage | Which stacks report plugin usage and tenant configuration? | Daily per-stack Assistant collection, rolling 30-day plugin window. |
 
 The billing period and rolling plugin window cannot be reconciled as the same measure. Plugin inventory is tenant-scoped: user-scoped skills and rules are invisible. Category shares describe only categorised messages and retain an uncategorised remainder. The live panels do not obey the Stack selector. [Assistant traps](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/docs/traps.md#grafana-assistant).
+
+**Oldest credential gap** shows the age reported by the latest credential observation within 6 hours
+before the selected range endpoint, when that observation has a dated gap. Blank means no dated gap
+was available, not zero. The [credential-gap alert](operations.md#alert-recovery) uses the same
+matching rule at its evaluation time.
 
 ## Dashboard usage
 
