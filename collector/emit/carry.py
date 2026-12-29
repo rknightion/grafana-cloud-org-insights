@@ -119,6 +119,8 @@ def carry_forward(
     now: dt.datetime | None = None,
     max_age: dt.timedelta = MAX_CARRY_AGE,
     live_stacks: Collection[str] | None = None,
+    paused_stacks: Collection[str] = (),
+    allow_omitted_stack: bool = True,
     allow_omitted_estate: Collection[str] | None = None,
 ) -> tuple[list[StoredMetric], dict[str, Any]]:
     """Return `(extra_metrics, report)`.
@@ -133,7 +135,11 @@ def carry_forward(
 
     An **empty** `live_stacks` is treated as *unknown*, not as an estate of zero stacks - an inventory
     call that returned nothing is a failure, and honouring it literally would blank every per-stack
-    series at once. `None` (no inventory to hand) carries everything, as before.
+    series at once. `None` (no inventory to hand) disables the absent-stack check.
+
+    `paused_stacks` is separate from `live_stacks`: paused stacks are still in the estate, but
+    their stack series are never carried, even when all stacks are paused. When live composition
+    is authoritative for stack series, pass `allow_omitted_stack=False` to keep omissions absent.
 
     Non-stack, non-tier estate series follow two stricter rules:
     - If `live` already emitted the estate metric family, every carried tuple in that family is
@@ -200,6 +206,7 @@ def carry_forward(
         else set(allow_omitted_estate)
     )
     known = set(live_stacks) if live_stacks else None
+    paused = set(paused_stacks)
     extra: list[StoredMetric] = []
     for name, labels, value in state.get("metrics", []):
         label_dict = dict(labels)
@@ -208,8 +215,11 @@ def carry_forward(
             report["skipped_live"] += 1
             continue
         if "stack" in label_dict:
-            if known is not None and label_dict["stack"] not in known:
+            slug = label_dict["stack"]
+            if known is not None and slug not in known:
                 report["dropped_absent"] += 1
+                continue
+            if slug in paused or not allow_omitted_stack:
                 continue
         elif "tier" not in label_dict:
             # Non-stack, non-tier estate series: live families are authoritative over every label

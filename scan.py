@@ -1718,9 +1718,6 @@ def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
     except carry.StateUnavailable as exc:
         console_log("warn", f"carry-forward: no t3 state ({exc})  -  run `./scan.py --tier t3`")
     else:
-        # The live slug set is the authority on what exists (golden rule: the estate is
-        # discovered, never configured). Without it a decommissioned stack's T3 series would be
-        # re-stamped as current for up to MAX_CARRY_AGE.
         # Compare publication identities before deduplication. A legacy unprojected
         # Assistant series can be the same observation freshly hydrated as other/other;
         # projecting only the combined output would add that observation twice.
@@ -1733,15 +1730,18 @@ def run_t1(client: ReadOnlyClient, cfg: config.Config) -> dict[str, Any]:
         )
         if report["available"] and not report["too_old"]:
             projected_state = {**state, "metrics": project_metric_domains(state.get("metrics", []))}
-            # When T1 has hydrated `dataplane`, live composition is authoritative for every estate
-            # family (including T3-only rollups). Without `dataplane`, fall back to the catalogue's
-            # opted-in T3-only estate rollups while keeping all other omitted estate families absent.
+            # The saved T3 batch comes from the same composition as T1, and dataplane is T3's
+            # only owned input. Once hydrated, fresh composition owns both stack and estate series:
+            # an omission (including an unavailable T2 input) must not be filled from the old batch.
+            has_dataplane = bool(inputs.get("dataplane"))
             carried, report = carry.carry_forward(
                 metrics,
                 projected_state,
                 now=carry_now,
                 live_stacks={str(s["slug"]) for s in stacks},
-                allow_omitted_estate=frozenset() if inputs.get("dataplane") else None,
+                paused_stacks={str(s["slug"]) for s in stacks if s.get("status") == "paused"},
+                allow_omitted_stack=not has_dataplane,
+                allow_omitted_estate=frozenset() if has_dataplane else None,
             )
         if report["too_old"]:
             console_log(
