@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated_at": "2026-10-08T15:12:54.584629+00:00",
+    "generated_at": "2026-12-29T18:52:43.968569+00:00",
     "tier": "t3",
     "stacks_total": 44,
     "stacks_scannable": 40,
@@ -67,6 +67,10 @@
         "source": "local",
         "age_seconds": 0.0
       },
+      "ai_billing": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
       "loki_config": {
         "source": "local",
         "age_seconds": 0.0
@@ -122,7 +126,32 @@
       "label_inventory": {
         "source": "local",
         "age_seconds": 0.0
+      },
+      "loki_volume": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "rule_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
       }
+    },
+    "evidence": {
+      "version": 1,
+      "inventory_ref": null,
+      "composition_at": "2026-12-29T18:52:43.968569+00:00",
+      "dependencies": {
+        "inventory": {
+          "observation": null,
+          "completeness": "unknown"
+        }
+      },
+      "view_scope": {
+        "inventory": null,
+        "row_selection": "unknown"
+      },
+      "completeness": "unknown",
+      "storage": null
     }
   },
   "rows": [
@@ -184,10 +213,10 @@
     },
     {
       " Dimension": "maturity_score",
-      "Stacks with data": 13,
-      "Median": 56,
-      "p90": 60.2,
-      "Worst": 63.3
+      "Stacks with data": 17,
+      "Median": 64.3,
+      "p90": 71.3,
+      "Worst": 74.4
     },
     {
       " Dimension": "adaptive_adoption",

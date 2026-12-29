@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated_at": "2026-10-08T15:12:54.584629+00:00",
+    "generated_at": "2026-12-29T18:52:43.968569+00:00",
     "tier": "t3",
     "stacks_total": 44,
     "stacks_scannable": 40,
@@ -67,6 +67,10 @@
         "source": "local",
         "age_seconds": 0.0
       },
+      "ai_billing": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
       "loki_config": {
         "source": "local",
         "age_seconds": 0.0
@@ -122,7 +126,32 @@
       "label_inventory": {
         "source": "local",
         "age_seconds": 0.0
+      },
+      "loki_volume": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "rule_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
       }
+    },
+    "evidence": {
+      "version": 1,
+      "inventory_ref": null,
+      "composition_at": "2026-12-29T18:52:43.968569+00:00",
+      "dependencies": {
+        "inventory": {
+          "observation": null,
+          "completeness": "unknown"
+        }
+      },
+      "view_scope": {
+        "inventory": null,
+        "row_selection": "unknown"
+      },
+      "completeness": "unknown",
+      "storage": null
     }
   },
   "rows": [
@@ -130,7 +159,7 @@
       " Dimension": "signal_breadth",
       "Weight": 0.15,
       "What it measures": "Signals genuinely in use",
-      "How it is scored": "share of 5 signals above the 1000-unit floor"
+      "How it is scored": "100 at three signals in use: metrics and Graphite above 1,000 series; logs, traces and profiles above 0 GB"
     },
     {
       " Dimension": "alerting_proportionality",
@@ -183,7 +212,7 @@
     {
       " Dimension": "RUBRIC VERSION",
       "Weight": null,
-      "What it measures": "2",
+      "What it measures": "3",
       "How it is scored": "emitted as gcinsight_maturity_score{version} so a rubric change starts a new series rather than rewriting history"
     }
   ]

@@ -1522,8 +1522,9 @@ def d_cost(ds: str, *, rate_card: ratecard_model.RateCard | None = None):
             "Usage by signal - Current vs Billing",
             "cost_signal_usage",
             ds,
-            description="Current activity and the billing population answer different questions. Compare "
-            "the two live columns rather than treating a dated gap as a constant.",
+            description="Current activity and the billing population answer different questions. In both "
+            f"columns a stack counts above {cost_pillar.USAGE_FLOOR:,} series for metrics and Graphite, "
+            "or above 0 GB for logs, traces and profiles.",
         ),
         # --- Adaptive Metrics savings in SERIES, live from `grafanacloud-usage` ------------------------
         # The rest of this dashboard counts recommendations because that is all the aggregations API
@@ -2167,9 +2168,9 @@ def d_usage(ds: str):
         "t_signals": build.timeseries_panel(
             "Stacks above the signal usage floor",
             [("gcinsight_usage_stacks_by_signal", "{{signal}}")],
-            description="Counts source fields strictly above the shared numeric floor of 1,000. "
-            "Fields have signal-specific meanings; this is not a common unit. Zero means "
-            "no stacks exceed that floor, not absence of the signal or its configuration.",
+            description=f"Counts stacks above {cost_pillar.USAGE_FLOOR:,} series for metrics and Graphite, "
+            "or above 0 GB for logs, traces and profiles. Zero means no stacks exceed the floor "
+            "for that signal, not that it is unconfigured.",
         ),
         "b_recency": build.barchart_panel(
             "Users by last-seen bucket",
@@ -2714,13 +2715,12 @@ def d_maturity(ds: str):
         )
         return panel
 
-    observed_score = (
-        'last_over_time(gcinsight_maturity_score{stack=~"$stack",version="2"}[$__range] @ end())'
-    )
+    version = maturity_pillar.RUBRIC_VERSION
+    observed_score = f'last_over_time(gcinsight_maturity_score{{stack=~"$stack",version="{version}"}}[$__range] @ end())'
     el = {
         "n_median": build.stat_panel(
             "Median score",
-            'gcinsight_maturity_percentile{kind="median",version="2"}',
+            f'gcinsight_maturity_percentile{{kind="median",version="{version}"}}',
             decimals=1,
             description="The MIDDLE stack's overall maturity score out of 100 - half the scored estate is "
             "below this. Median rather than mean on purpose: a handful of very mature or very "
@@ -2730,7 +2730,7 @@ def d_maturity(ds: str):
         ),
         "n_p90": build.stat_panel(
             "p90 score",
-            'gcinsight_maturity_percentile{kind="p90",version="2"}',
+            f'gcinsight_maturity_percentile{{kind="p90",version="{version}"}}',
             decimals=1,
             description="The score 90% of scored stacks fall below - what GOOD looks like inside the organisation's "
             "own estate rather than against an industry benchmark. The gap between this and "
@@ -2739,7 +2739,7 @@ def d_maturity(ds: str):
         ),
         "n_worst": build.stat_panel(
             "Worst ranked",
-            'gcinsight_maturity_percentile{kind="worst",version="2"}',
+            f'gcinsight_maturity_percentile{{kind="worst",version="{version}"}}',
             decimals=1,
             description="The lowest score among stacks that COULD be scored - so it is a real stack with "
             "real users, not an empty one. Genuinely dormant and test stacks are excluded "
@@ -2747,7 +2747,7 @@ def d_maturity(ds: str):
         ),
         "n_ranked": build.stat_panel(
             "Stacks ranked",
-            'count(gcinsight_maturity_score{stack=~"$stack",version="2"})',
+            f'count(gcinsight_maturity_score{{stack=~"$stack",version="{version}"}})',
             description="How many selected stacks got a score at all. This is NOT the denominator of the "
             "estate-wide percentile stats or dimension means. A stack is unscored when it is "
             "paused, has too few users, or the weekly data-plane tier could not reach it; the "
@@ -2757,9 +2757,9 @@ def d_maturity(ds: str):
         "t_pct": build.timeseries_panel(
             "Score distribution over time",
             [
-                ('gcinsight_maturity_percentile{kind="median",version="2"}', "median"),
-                ('gcinsight_maturity_percentile{kind="p90",version="2"}', "p90"),
-                ('gcinsight_maturity_percentile{kind="worst",version="2"}', "worst"),
+                (f'gcinsight_maturity_percentile{{kind="median",version="{version}"}}', "median"),
+                (f'gcinsight_maturity_percentile{{kind="p90",version="{version}"}}', "p90"),
+                (f'gcinsight_maturity_percentile{{kind="worst",version="{version}"}}', "worst"),
             ],
             description="Score percentiles for the population scored at each observation. Compare "
             "coverage, catalogue version and scored-stack counts before interpreting movement "
@@ -2767,7 +2767,7 @@ def d_maturity(ds: str):
         ),
         "t_tiers": build.timeseries_panel(
             "Stacks per tier",
-            [('gcinsight_maturity_stacks_by_tier{version="2"}', "{{kind}}")],
+            [(f'gcinsight_maturity_stacks_by_tier{{version="{version}"}}', "{{kind}}")],
             stacked=True,
             description="leading >=75, solid >=50, lagging >=25, dormant below.",
         ),
@@ -2807,7 +2807,7 @@ def d_maturity(ds: str):
             # `sort()` is applied by the DATASOURCE and then discarded: the `reduce` transformation
             # rebuilds the frame in series order, so the PromQL sort never reached the chart and the bars
             # rendered alphabetically. `sort="asc"` on the panel is what actually orders them.
-            'gcinsight_maturity_dimension_mean{version="2"}',
+            f'gcinsight_maturity_dimension_mean{{version="{version}"}}',
             sort="asc",
             legend="{{dimension}}",
             description="The mean is over the stacks that SCORED each dimension, excluding the four "
@@ -2816,14 +2816,14 @@ def d_maturity(ds: str):
         ),
         "t_dims": build.timeseries_panel(
             "Dimension means over time",
-            [('gcinsight_maturity_dimension_mean{version="2"}', "{{dimension}}")],
+            [(f'gcinsight_maturity_dimension_mean{{version="{version}"}}', "{{dimension}}")],
             description="Dimension means over their scored populations. Compare scored-stack counts "
             "and individual changes before attributing movement to enablement. Flat means "
             "beside a rising composite cannot identify the cause; membership and weights may differ.",
         ),
         "b_unscored": build.barchart_panel(
             "Not scored, and why",
-            'gcinsight_maturity_unscored{version="2"}',
+            f'gcinsight_maturity_unscored{{version="{version}"}}',
             legend="{{reason}}",
             description="Why each excluded stack was excluded, biggest reason first. An unexplained "
             "'unscored' would read as a collector bug, so the reason is a metric rather than "

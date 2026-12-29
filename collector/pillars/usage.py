@@ -9,10 +9,9 @@ Two traps this module exists to avoid:
 
 - **`grafana-knowledgegraph-datasource` is auto-provisioned estate-wide.** Counted, it becomes the
   most-adopted plugin and means nothing. `EXCLUDED_DATASOURCES` drops it.
-- **A two-series synthetic floor exists across much of the estate**, so thresholding signal adoption at
-  `> 0` reports near-universal adoption. The deliberately conservative floor is `USAGE_FLOOR` (1000),
-  shared with Pillar B. The dated distribution and sensitivity check are committed in
-  `evidence/otlp-floor.json`; re-measure them before quoting adoption counts.
+- **A two-series synthetic floor exists across much of the estate**, so a zero threshold would
+  overstate series usage. Pillar B and this pillar count metrics and Graphite above 1,000 series,
+  and logs, traces and profiles above 0 GB. See `evidence/otlp-floor.json` for the series evidence.
 
 Stickiness is `dailyUserCnt / currentActiveUsers`. It is deliberately not a money figure, so it uses the
 *active* count, not the billed one: the question is "of the people who have access, how many showed up
@@ -25,7 +24,9 @@ import datetime as dt
 from typing import Any
 
 from collector.coverage import Coverage
-from collector.pillars.cost import USAGE_FLOOR
+from collector.pillars import cost
+
+USAGE_FLOOR = cost.USAGE_FLOOR
 
 # Auto-provisioned by Grafana on every stack. Counting it makes it the estate's top plugin.
 EXCLUDED_DATASOURCES = frozenset({"grafana-knowledgegraph-datasource"})
@@ -141,7 +142,9 @@ def _bucket(days: float | None) -> str:
 
 
 def _signals_in_use(stack: dict[str, Any]) -> list[str]:
-    return [sig for sig, field in SIGNAL_FIELDS.items() if (stack.get(field) or 0) > USAGE_FLOOR]
+    return [
+        sig for sig, field in SIGNAL_FIELDS.items() if cost.above_usage_floor(sig, stack.get(field))
+    ]
 
 
 def build(

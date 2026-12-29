@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated_at": "2026-08-25T16:14:25.714079+00:00",
+    "generated_at": "2026-12-29T18:52:43.968569+00:00",
     "tier": "t3",
     "stacks_total": 44,
     "stacks_scannable": 40,
@@ -43,6 +43,10 @@
         "source": "local",
         "age_seconds": 0.0
       },
+      "adaptive_traces": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
       "public_dashboards": {
         "source": "local",
         "age_seconds": 0.0
@@ -62,7 +66,92 @@
       "capability_adoption": {
         "source": "local",
         "age_seconds": 0.0
+      },
+      "ai_billing": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "loki_config": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "slo_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "synthetic_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "irm_integrations": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "irm_alert_groups": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "faro_apps": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "ml_jobs": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "cloud_accounts": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "pdc_networks": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "reports_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "playlists_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "library_panels_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "label_risk": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "label_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "loki_volume": {
+        "source": "local",
+        "age_seconds": 0.0
+      },
+      "rule_inventory": {
+        "source": "local",
+        "age_seconds": 0.0
       }
+    },
+    "evidence": {
+      "version": 1,
+      "inventory_ref": null,
+      "composition_at": "2026-12-29T18:52:43.968569+00:00",
+      "dependencies": {
+        "inventory": {
+          "observation": null,
+          "completeness": "unknown"
+        }
+      },
+      "view_scope": {
+        "inventory": null,
+        "row_selection": "unknown"
+      },
+      "completeness": "unknown",
+      "storage": null
     }
   },
   "rows": [
@@ -78,9 +167,9 @@
       "Dashboards": 106,
       "Alert rules": 116,
       "Datasource types": 5,
-      "Signals in use": 1,
-      "Signals": "metrics",
-      "Age (days)": 796.1
+      "Signals in use": 3,
+      "Signals": "metrics, logs, traces",
+      "Age (days)": 922.2
     },
     {
       " Stack": "stack113",
@@ -94,9 +183,9 @@
       "Dashboards": 33,
       "Alert rules": 28,
       "Datasource types": 0,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 180.9
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 307
     },
     {
       " Stack": "stack001b",
@@ -110,9 +199,9 @@
       "Dashboards": 107,
       "Alert rules": 764,
       "Datasource types": 0,
-      "Signals in use": 1,
-      "Signals": "metrics",
-      "Age (days)": 195.9
+      "Signals in use": 3,
+      "Signals": "metrics, logs, traces",
+      "Age (days)": 322
     },
     {
       " Stack": "stack111",
@@ -126,9 +215,9 @@
       "Dashboards": 37,
       "Alert rules": 36,
       "Datasource types": 4,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 391.2
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 517.4
     },
     {
       " Stack": "stack038",
@@ -142,9 +231,9 @@
       "Dashboards": 44,
       "Alert rules": 228,
       "Datasource types": 1,
-      "Signals in use": 1,
-      "Signals": "metrics",
-      "Age (days)": 700.4
+      "Signals in use": 3,
+      "Signals": "metrics, logs, traces",
+      "Age (days)": 826.5
     },
     {
       " Stack": "stack158",
@@ -158,9 +247,9 @@
       "Dashboards": 67,
       "Alert rules": 727,
       "Datasource types": 2,
-      "Signals in use": 1,
-      "Signals": "metrics",
-      "Age (days)": 322.2
+      "Signals in use": 3,
+      "Signals": "metrics, logs, traces",
+      "Age (days)": 448.3
     },
     {
       " Stack": "stack071",
@@ -174,9 +263,9 @@
       "Dashboards": 28,
       "Alert rules": 2,
       "Datasource types": 3,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 545.1
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 671.2
     },
     {
       " Stack": "obs-hub",
@@ -190,9 +279,9 @@
       "Dashboards": 96,
       "Alert rules": 396,
       "Datasource types": 5,
-      "Signals in use": 1,
-      "Signals": "metrics",
-      "Age (days)": 822.9
+      "Signals in use": 3,
+      "Signals": "metrics, logs, traces",
+      "Age (days)": 949
     },
     {
       " Stack": "obs-hub-dev",
@@ -206,9 +295,9 @@
       "Dashboards": 118,
       "Alert rules": 667,
       "Datasource types": 4,
-      "Signals in use": 1,
-      "Signals": "metrics",
-      "Age (days)": 201.1
+      "Signals in use": 3,
+      "Signals": "metrics, logs, traces",
+      "Age (days)": 327.2
     },
     {
       " Stack": "stack019",
@@ -222,9 +311,9 @@
       "Dashboards": 27,
       "Alert rules": 45,
       "Datasource types": 0,
-      "Signals in use": 1,
-      "Signals": "metrics",
-      "Age (days)": 97.4
+      "Signals in use": 3,
+      "Signals": "metrics, logs, traces",
+      "Age (days)": 223.5
     },
     {
       " Stack": "stack097",
@@ -238,9 +327,9 @@
       "Dashboards": 26,
       "Alert rules": 3,
       "Datasource types": 2,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 475
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 601.2
     },
     {
       " Stack": "stack036",
@@ -254,9 +343,9 @@
       "Dashboards": 43,
       "Alert rules": 5,
       "Datasource types": 3,
-      "Signals in use": 1,
-      "Signals": "metrics",
-      "Age (days)": 747.3
+      "Signals in use": 3,
+      "Signals": "metrics, logs, traces",
+      "Age (days)": 873.4
     },
     {
       " Stack": "stack037",
@@ -270,9 +359,9 @@
       "Dashboards": 60,
       "Alert rules": 32,
       "Datasource types": 5,
-      "Signals in use": 1,
-      "Signals": "metrics",
-      "Age (days)": 537.1
+      "Signals in use": 3,
+      "Signals": "metrics, logs, traces",
+      "Age (days)": 663.2
     },
     {
       " Stack": "stack052",
@@ -286,9 +375,9 @@
       "Dashboards": 40,
       "Alert rules": 24,
       "Datasource types": 1,
-      "Signals in use": 1,
-      "Signals": "metrics",
-      "Age (days)": 760.2
+      "Signals in use": 3,
+      "Signals": "metrics, logs, traces",
+      "Age (days)": 886.3
     },
     {
       " Stack": "stack193",
@@ -302,9 +391,9 @@
       "Dashboards": 25,
       "Alert rules": 10,
       "Datasource types": 1,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 448.3
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 574.4
     },
     {
       " Stack": "stack177",
@@ -318,9 +407,9 @@
       "Dashboards": 16,
       "Alert rules": 0,
       "Datasource types": 0,
-      "Signals in use": 1,
-      "Signals": "metrics",
-      "Age (days)": 230.3
+      "Signals in use": 3,
+      "Signals": "metrics, logs, traces",
+      "Age (days)": 356.4
     },
     {
       " Stack": "stack035",
@@ -334,9 +423,9 @@
       "Dashboards": 32,
       "Alert rules": 12,
       "Datasource types": 2,
-      "Signals in use": 1,
-      "Signals": "metrics",
-      "Age (days)": 404.4
+      "Signals in use": 3,
+      "Signals": "metrics, logs, traces",
+      "Age (days)": 530.5
     },
     {
       " Stack": "stack050",
@@ -350,9 +439,9 @@
       "Dashboards": 30,
       "Alert rules": 0,
       "Datasource types": 3,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 62.2
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 188.3
     },
     {
       " Stack": "stack146",
@@ -366,9 +455,9 @@
       "Dashboards": 36,
       "Alert rules": 185,
       "Datasource types": 0,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 274.1
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 400.2
     },
     {
       " Stack": "stack072",
@@ -382,9 +471,9 @@
       "Dashboards": 103,
       "Alert rules": 131,
       "Datasource types": 1,
-      "Signals in use": 1,
-      "Signals": "metrics",
-      "Age (days)": 712.1
+      "Signals in use": 3,
+      "Signals": "metrics, logs, traces",
+      "Age (days)": 838.3
     },
     {
       " Stack": "stack201",
@@ -398,9 +487,9 @@
       "Dashboards": 16,
       "Alert rules": 0,
       "Datasource types": 0,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 7.1
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 133.2
     },
     {
       " Stack": "stack126",
@@ -414,9 +503,9 @@
       "Dashboards": 16,
       "Alert rules": 0,
       "Datasource types": 0,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 55.1
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 181.2
     },
     {
       " Stack": "stack125",
@@ -430,9 +519,9 @@
       "Dashboards": 16,
       "Alert rules": 0,
       "Datasource types": 1,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 29.2
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 155.4
     },
     {
       " Stack": "stack001",
@@ -446,9 +535,9 @@
       "Dashboards": 16,
       "Alert rules": 0,
       "Datasource types": 0,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 96.1
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 222.2
     },
     {
       " Stack": "stack049",
@@ -462,9 +551,9 @@
       "Dashboards": 18,
       "Alert rules": 127,
       "Datasource types": 0,
-      "Signals in use": 1,
-      "Signals": "metrics",
-      "Age (days)": 230.3
+      "Signals in use": 3,
+      "Signals": "metrics, logs, traces",
+      "Age (days)": 356.4
     },
     {
       " Stack": "stack112",
@@ -478,9 +567,9 @@
       "Dashboards": 16,
       "Alert rules": 0,
       "Datasource types": 0,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 50.2
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 176.3
     },
     {
       " Stack": "stack053",
@@ -494,9 +583,9 @@
       "Dashboards": 35,
       "Alert rules": 40,
       "Datasource types": 2,
-      "Signals in use": 1,
-      "Signals": "metrics",
-      "Age (days)": 406.3
+      "Signals in use": 3,
+      "Signals": "metrics, logs, traces",
+      "Age (days)": 532.4
     },
     {
       " Stack": "stack054",
@@ -510,9 +599,9 @@
       "Dashboards": 16,
       "Alert rules": 0,
       "Datasource types": 1,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 56.1
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 182.2
     },
     {
       " Stack": "stack055",
@@ -526,9 +615,9 @@
       "Dashboards": 20,
       "Alert rules": 0,
       "Datasource types": 1,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 575.3
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 701.4
     },
     {
       " Stack": "stack145",
@@ -542,9 +631,9 @@
       "Dashboards": 23,
       "Alert rules": 0,
       "Datasource types": 2,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 361.3
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 487.4
     },
     {
       " Stack": "stack001c",
@@ -558,9 +647,9 @@
       "Dashboards": 16,
       "Alert rules": 0,
       "Datasource types": 0,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 67.3
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 193.4
     },
     {
       " Stack": "stack001a",
@@ -574,9 +663,9 @@
       "Dashboards": 16,
       "Alert rules": 0,
       "Datasource types": 0,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 67.3
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 193.4
     },
     {
       " Stack": "stack110",
@@ -590,9 +679,9 @@
       "Dashboards": 17,
       "Alert rules": 0,
       "Datasource types": 0,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 543.1
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 669.2
     },
     {
       " Stack": "stack070",
@@ -606,9 +695,9 @@
       "Dashboards": 16,
       "Alert rules": 0,
       "Datasource types": 1,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 340.2
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 466.3
     },
     {
       " Stack": "stack051",
@@ -622,9 +711,9 @@
       "Dashboards": 16,
       "Alert rules": 0,
       "Datasource types": 0,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 50.2
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 176.3
     },
     {
       " Stack": "stack147",
@@ -638,9 +727,9 @@
       "Dashboards": 17,
       "Alert rules": 126,
       "Datasource types": 0,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 274.1
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 400.2
     },
     {
       " Stack": "stack148",
@@ -654,9 +743,9 @@
       "Dashboards": 16,
       "Alert rules": 0,
       "Datasource types": 0,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 85.2
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 211.3
     },
     {
       " Stack": "stack002",
@@ -670,9 +759,9 @@
       "Dashboards": 16,
       "Alert rules": 0,
       "Datasource types": 0,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 293
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 419.1
     },
     {
       " Stack": "stack170",
@@ -686,9 +775,9 @@
       "Dashboards": 18,
       "Alert rules": 0,
       "Datasource types": 0,
-      "Signals in use": 1,
-      "Signals": "metrics",
-      "Age (days)": 109.2
+      "Signals in use": 3,
+      "Signals": "metrics, logs, traces",
+      "Age (days)": 235.3
     },
     {
       " Stack": "stack149",
@@ -702,9 +791,9 @@
       "Dashboards": 16,
       "Alert rules": 0,
       "Datasource types": 0,
-      "Signals in use": 0,
-      "Signals": null,
-      "Age (days)": 165.3
+      "Signals in use": 2,
+      "Signals": "logs, traces",
+      "Age (days)": 291.4
     },
     {
       " Stack": "testsrobot002",
@@ -720,7 +809,7 @@
       "Datasource types": 0,
       "Signals in use": 0,
       "Signals": null,
-      "Age (days)": 92.3
+      "Age (days)": 218.4
     },
     {
       " Stack": "teststack004",
@@ -736,7 +825,7 @@
       "Datasource types": 0,
       "Signals in use": 0,
       "Signals": null,
-      "Age (days)": 75.2
+      "Age (days)": 201.3
     },
     {
       " Stack": "teststack017",
@@ -752,7 +841,7 @@
       "Datasource types": 0,
       "Signals in use": 0,
       "Signals": null,
-      "Age (days)": 39.1
+      "Age (days)": 165.2
     },
     {
       " Stack": "teststack018",
@@ -768,7 +857,7 @@
       "Datasource types": 0,
       "Signals in use": 0,
       "Signals": null,
-      "Age (days)": 39.1
+      "Age (days)": 165.2
     }
   ]
 }
