@@ -7061,9 +7061,10 @@ def d_ai(ds: str):
             "AI tokens this billing period",
             tokens,
             ds_uid=build.USAGE_UID,
-            description="AI token observations across stacks in the UTC month of the selected range "
-            "endpoint. Individual gauges do not reset together; values carried over unchanged from "
-            "month start are excluded. If no series qualifies, the stat is unavailable, not zero.",
+            description="Monthly AI token observations across stacks. The selected range endpoint "
+            "determines which UTC month is shown. Individual gauges do not reset together; values "
+            "carried over unchanged from month start are excluded. If no series qualifies, the stat "
+            "is unavailable, not zero.",
         ),
         "n_token_stacks": build.stat_panel(
             "Stacks consuming AI tokens",
