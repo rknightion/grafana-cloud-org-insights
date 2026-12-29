@@ -310,11 +310,6 @@ def ssm_delete(slug: str, dry_run: bool) -> bool:
         return False
 
 
-def ssm_list_slugs() -> list[str]:
-    """Slugs that currently hold a stored credential."""
-    return sorted(ssm_load_all())
-
-
 def _delete_sa(g: Gcom, ledger: Ledger, slug: str, sa_id: int) -> bool:
     """Refuses any service account this run did not create. The one hard safety check.
 
@@ -1128,8 +1123,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: GCINSIGHT_WRITE_STACK {write_stack_error}", file=sys.stderr)
         return 2
 
-    if args.stack:
+    if args.stack is not None:
         stacks = [s for s in stacks if str(s.get("slug")) == args.stack]
+        if not stacks:
+            print(f"error: unknown --stack slug {args.stack!r} in live inventory", file=sys.stderr)
+            return 2
     elif args.limit:
         stacks = stacks[: args.limit]
 

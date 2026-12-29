@@ -3423,11 +3423,14 @@ class RateCardLoadingTest(unittest.TestCase):
 class DryRunWithoutTargetsTest(unittest.TestCase):
     read_env: ClassVar = {"GCINSIGHT_READ_TOKEN": "fixture-read", "GCINSIGHT_ORG_ID": "1"}
 
-    def run_cli(self, *args):
+    def run_cli(self, *args, tier="t1"):
         from collector.httpclient import ReadOnlyClient, Response
+
+        requests = []
 
         def transport(request, timeout):
             path = request.full_url.split("?")[0]
+            requests.append(path.rsplit("/", 1)[-1])
             self.assertEqual(request.method, "GET")
             if path.endswith("/instances"):
                 items = [{"slug": "fixture-stack", "status": "active"}]
@@ -3447,22 +3450,49 @@ class DryRunWithoutTargetsTest(unittest.TestCase):
             mock.patch.object(scan.config, "HOST_RATE_LIMITS", {}),
             mock.patch.object(scan, "ReadOnlyClient", side_effect=read_client),
             mock.patch.object(scan, "_verified_ecs_runtime") as runtime,
+            mock.patch.object(
+                scan.awsio, "get_object", side_effect=scan.awsio.NotFound("GetObject")
+            ),
+            mock.patch.object(scan.awsio, "get_parameters_by_path", return_value=[]),
             mock.patch.object(scan.awsio, "_client", side_effect=AssertionError("AWS access")),
             mock.patch.object(scan.mimir, "open_https", side_effect=AssertionError("Mimir write")),
             mock.patch.object(scan.loki, "open_https", side_effect=AssertionError("Loki write")),
             contextlib.redirect_stdout(stdout),
             contextlib.redirect_stderr(stderr),
         ):
-            rc = scan.main(["--tier", "t1", *args])
+            rc = scan.main(["--tier", tier, *args])
         runtime.assert_not_called()
         return (
             rc,
             stdout.getvalue(),
             [json.loads(line)["message"] for line in stderr.getvalue().splitlines()],
+            requests,
         )
 
+    def test_cli_stack_filter_is_rejected_on_hourly_tier(self):
+        for flag, value in (("--stack", "fixture-stack"), ("--limit", "1")):
+            with self.subTest(flag=flag):
+                rc, stdout, logs, requests = self.run_cli("--dry-run", flag, value)
+                self.assertEqual(rc, 2, logs)
+                self.assertEqual(stdout, "")
+                self.assertEqual(requests, [])
+                self.assertIn(flag, logs[-1])
+                self.assertIn("t1", logs[-1])
+
+    def test_cli_stack_filter_unknown_slug_on_stack_local_tiers(self):
+        for tier in ("t2", "t3"):
+            with self.subTest(tier=tier):
+                rc, stdout, logs, requests = self.run_cli(
+                    "--dry-run", "--stack", "fixture-missing", tier=tier
+                )
+                self.assertEqual(rc, 1, logs)
+                self.assertEqual(stdout, "")
+                self.assertEqual(requests, ["instances"])
+                self.assertIn("fixture-missing", logs[-1])
+                self.assertIn("REFUSING all S3, Mimir and Loki writes", logs[-1])
+
     def test_t1_with_only_read_credentials_validates_both_payloads(self):
-        rc, stdout, logs = self.run_cli("--dry-run")
+        rc, stdout, logs, _requests = self.run_cli("--dry-run")
         self.assertEqual(rc, 0, logs)
         summary = json.loads(stdout)
         self.assertEqual(summary["event"], "scan_complete")
@@ -3472,7 +3502,7 @@ class DryRunWithoutTargetsTest(unittest.TestCase):
         self.assertRegex("\n".join(logs), r"loki: [1-9][0-9]* lines .*\(DRY-RUN\)")
 
     def test_live_command_still_requires_write_settings_before_runtime_check(self):
-        rc, stdout, logs = self.run_cli()
+        rc, stdout, logs, _requests = self.run_cli()
         self.assertEqual(rc, 2)
         self.assertEqual(stdout, "")
         self.assertIn("GCINSIGHT_WRITE_STACK is not set", logs[0])

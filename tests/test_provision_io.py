@@ -101,6 +101,34 @@ class DryRunTest(unittest.TestCase):
         self.assertEqual(body["uid"], "dry-run")
 
 
+class StackFilterCliTest(unittest.TestCase):
+    def test_cli_stack_filter_unknown_slug_is_a_usage_error_without_coverage(self):
+        inventory = {"items": [{"slug": "fixture-stack", "status": "active"}]}
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.dict(
+                cli.os.environ,
+                {
+                    "GCINSIGHT_PROVISION_TOKEN": "fixture-provision",
+                    "GCINSIGHT_ORG_ID": "900001",
+                    "GCINSIGHT_WRITE_STACK": "fixture-stack",
+                },
+                clear=True,
+            ),
+            mock.patch.object(cli.Gcom, "_call", return_value=(200, inventory)),
+            mock.patch.object(cli.awsio, "get_parameters_by_path", return_value=[]) as store,
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = cli.main(["--dry-run", "--stack", "fixture-missing"])
+
+        self.assertEqual(code, 2, stdout.getvalue())
+        self.assertIn("fixture-missing", stderr.getvalue())
+        self.assertNotIn("summary:", stdout.getvalue())
+        self.assertNotIn("gcinsight_stacks_missing_credential", stdout.getvalue())
+        store.assert_not_called()
+
+
 class SsmPathTest(unittest.TestCase):
     def test_the_stored_slug_round_trips_through_the_parameter_path(self):
         """`prune_targets` compares slugs taken back off the path against the inventory."""

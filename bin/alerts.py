@@ -614,16 +614,6 @@ def _rule_indexes(token: str) -> tuple[dict[str, dict], dict[str, dict], dict[st
     return all_by_uid, unique(ours, "uid", "our"), unique(ours, "title", "our")
 
 
-def existing_rules(token: str) -> dict[str, dict]:
-    """uid -> the live rule, for rules in OUR folder and group only.
-
-    Scoped deliberately. The stack carries hundreds of rules belonging to the organisation's own teams; this tool
-    must be incapable of updating one of them even if a uid collision appears in malformed live state.
-    """
-    _all_by_uid, ours_by_uid, _ours_by_title = _rule_indexes(token)
-    return ours_by_uid
-
-
 # --- Title migration (PLAN 18.8) ------------------------------------------------------------------
 #
 # Historical migration for rules created before `RULE_UIDS` made uid the normal update identity. The

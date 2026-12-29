@@ -2458,9 +2458,10 @@ def _run_admitted(client: ReadOnlyClient, cfg: config.Config, args: argparse.Nam
     scan["meta"].setdefault("scan_healthy", not primary_unhealthy and not source_failures)
     unknown_estate = cfg.tier in {"t1", "t2", "t3"} and scan["meta"].get("stacks_total") == 0
     if unknown_estate:
-        console_log(
-            "error", "REFUSING all S3, Mimir and Loki writes: empty fresh estate is unknown"
-        )
+        reason = "empty fresh estate is unknown"
+        if cfg.tier in {"t2", "t3"} and cfg.stack:
+            reason = f"unknown --stack slug {cfg.stack!r} in fresh inventory"
+        console_log("error", f"REFUSING all S3, Mimir and Loki writes: {reason}")
         return 1
     if primary_unhealthy or publication_failures:
         # Stop before EVERY publication seam for blocking inputs. D-LBL12 label_inventory
@@ -2728,6 +2729,12 @@ def main(argv: list[str] | None = None) -> int:
         "scans share the per-credential gcom rate-limit quota and race on latest.json)",
     )
     args = ap.parse_args(argv)
+
+    if args.tier == "t1" and (args.stack is not None or args.limit is not None):
+        console_log(
+            "error", "error: --stack and --limit are not supported on the hourly tier (t1)."
+        )
+        return 2
 
     if args.out and not args.dry_run:
         console_log(
