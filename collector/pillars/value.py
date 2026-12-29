@@ -101,13 +101,13 @@ SAVINGS_DPM_PANEL_NOTE = (
 )
 
 
-def _percentiles(values: list[float]) -> dict[str, float | None]:
+def _percentiles(values: list[float], *, lower_is_worse: bool = False) -> dict[str, float | None]:
     """Median / p90 / worst. Never a mean - one extreme stack can define it."""
     clean = sorted(v for v in values if v is not None)
     if not clean:
         return {"median": None, "p90": None, "worst": None}
     at = lambda p: clean[min(len(clean) - 1, int(p * len(clean)))]
-    return {"median": at(0.5), "p90": at(0.9), "worst": clean[-1]}
+    return {"median": at(0.5), "p90": at(0.9), "worst": clean[0] if lower_is_worse else clean[-1]}
 
 
 def build(
@@ -197,7 +197,7 @@ def build(
     benchmark_rows: list[dict[str, Any]] = []
     for key in BENCHMARKS:
         values = _per_stack(key)
-        p = _percentiles(values)
+        p = _percentiles(values, lower_is_worse=key == "maturity_score")
         benchmark_rows.append(
             {
                 " Dimension": key,
