@@ -66,15 +66,18 @@ The opt-in provisioner (daily by module default) uses a third org-realm token ca
 [operator timetable](https://github.com/rknightion/grafana-cloud-org-insights/blob/main/RUNBOOK.md#scheduled-jobs)
 for module-default times and UTC timezone.
 
-A run limited with `--stack` or `--limit` cannot publish. That is deliberate: a partial sweep published as a full one looks like an estate that shrank.
+T1 rejects `--stack` and `--limit` with exit `2`, even with `--dry-run`. If you used either flag
+with T1, remove it or use a T2 or T3 dry run for a stack-local diagnostic. T2 and T3 exit `1` and
+refuse publication when a `--stack` slug is absent from fresh inventory; check the slug and retry.
+A limited run cannot publish: a partial sweep published as a full one looks like an estate that shrank.
 
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | `0` | fine |
-| `1` | primary stack coverage or an independently gathered owner input is below the publication floor |
-| `2` | configuration, unsafe publication or lock-backend failure |
+| `1` | empty fresh estate, unknown T2 or T3 stack slug, or coverage below the publication floor |
+| `2` | configuration, unsupported T1 filter, unsafe publication or lock-backend failure |
 | `3` | the scan gathered everything but could not publish |
 | `4` | lock collision - another scan holds the lock |
 
