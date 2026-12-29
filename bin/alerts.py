@@ -61,7 +61,7 @@ import urllib.request
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from collector import identity
-from collector.dashboards.build import _panel_id
+from collector.dashboards.build import CREDENTIAL_GAP_AGE_EXPR, _panel_id
 from collector.httpclient import open_https, read_capped
 
 BASE = os.environ.get("GCINSIGHT_WRITE_STACK_URL", "").strip()
@@ -359,10 +359,10 @@ def credential_gap_rule(*, paused: bool = True, receiver: str | None = None) -> 
     `collector/emit/gapstate.py` stamps when each gap was first observed and the collector emits the
     maximum, so this rule watches exactly the thing that matters.
 
-    48 hours is two missed provisioner runs. `last_over_time` bridges hourly writes without letting
-    an old age outlast a newer, younger gap. A clean scan emits a zero count but no age, so require
-    the latest count to be positive to discard the lingering age on recovery. `noDataState: OK`
-    lets the alert clear when there is no current gap.
+    48 hours is two missed provisioner runs. `last_over_time` bridges hourly writes, but both
+    samples must come from the same scan. A clean scan writes zero count and no age; a later gap
+    without a first-seen stamp writes a positive count and no age. Neither may reuse an older age.
+    `noDataState: OK` lets the alert clear when there is no dated gap to evaluate.
     """
     return {
         "uid": RULE_UIDS["credential_gap"],
@@ -400,10 +400,7 @@ def credential_gap_rule(*, paused: bool = True, receiver: str | None = None) -> 
             **_recovery_links("provisioner", "ai", "tbl_ai_coverage"),
         },
         "data": [
-            _expr_node(
-                "last_over_time(gcinsight_missing_credential_age_seconds[6h]) and "
-                "(last_over_time(gcinsight_stacks_missing_credential[6h]) > 0)"
-            ),
+            _expr_node(CREDENTIAL_GAP_AGE_EXPR),
             _threshold_node("query", gt=float(CREDENTIAL_GAP_SECONDS)),
         ],
     }

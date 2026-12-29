@@ -6844,7 +6844,6 @@ def d_ai(ds: str):
     ai_top_machine = "topk(50, gcinsight_ai_machine_share)"
     ai_provisioned = "gcinsight_stacks_provisioned"
     ai_missing = "gcinsight_stacks_missing_credential"
-    ai_gap_age = "gcinsight_missing_credential_age_seconds"
 
     el = {
         # --- Overview -------------------------------------------------------------------------------
@@ -7371,12 +7370,12 @@ def d_ai(ds: str):
         ),
         "n_ai_gap_age": build.stat_panel(
             "Oldest credential gap",
-            ai_gap_age,
+            # Hold one endpoint snapshot across the range at PromQL's millisecond precision.
+            f"last_over_time(({build.CREDENTIAL_GAP_AGE_EXPR})[1ms:1ms] @ end())",
             unit="s",
-            description="How long the longest-standing gap has been open, and the quantity the alert "
-            "fires on at 48 hours - two missed reconciliations. BLANK is the healthy state: "
-            "no gap has no age, and a zero would be indistinguishable from a gap that opened "
-            "this instant, which is exactly the moment not to page anybody.",
+            description="The age reported by the latest credential observation in the six hours "
+            "before the selected range endpoint. Blank means no dated gap was available, not zero. "
+            "The alert uses the same age, with a threshold of 48 hours - two missed reconciliations.",
         ),
         "tbl_ai_coverage": build.table_panel(
             "Which stacks lack a credential, and since when",

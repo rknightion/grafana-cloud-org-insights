@@ -353,6 +353,18 @@ def infinity_query(
     return data_query(INFINITY_TYPE, ds_uid, spec, ref_id)
 
 
+# The AI coverage stat and alert must agree on which scan supplied the age. The writer uses one
+# timestamp per batch. The six-hour window bridges sparse writes; prefer instant timestamps so
+# writes after the last subquery step still take effect at the next evaluation.
+_CREDENTIAL_AGE = "gcinsight_missing_credential_age_seconds"
+_CREDENTIAL_COUNT = "gcinsight_stacks_missing_credential"
+CREDENTIAL_GAP_AGE_EXPR = (
+    f"last_over_time({_CREDENTIAL_AGE}[6h]) and (last_over_time({_CREDENTIAL_COUNT}[6h]) > 0) and "
+    f"((timestamp({_CREDENTIAL_AGE}) or max_over_time(timestamp({_CREDENTIAL_AGE})[6h:1m])) == "
+    f"(timestamp({_CREDENTIAL_COUNT}) or max_over_time(timestamp({_CREDENTIAL_COUNT})[6h:1m])))"
+)
+
+
 def prom_query(
     expr: str,
     ds_uid: str = PROM_UID,

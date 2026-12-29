@@ -10,6 +10,7 @@ SILENTLY  -  the rule exists, looks right in the UI, and never fires:
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import pathlib
 import re
@@ -22,6 +23,9 @@ from io import StringIO
 from unittest import mock
 
 from bin import alerts
+from collector.coverage import Coverage
+from collector.pillars import ai
+from collector.sources.assistant import summarise_stack
 
 INPUT_CURRENT_SCAN_GATE = (
     " and "
@@ -331,48 +335,102 @@ class TestNoDataSemantics(unittest.TestCase):
                 "A recovered input must use the latest availability sample",
             )
 
-    def test_credential_alert_recovery_clears_on_zero_count_or_younger_gap(self):
+    def test_credential_alert_does_not_reuse_age_after_recovery(self):
         rule = alerts.credential_gap_rule()
         self.assertEqual(rule["for"], "30m")
         self.assertEqual(rule["noDataState"], "OK")
         expression = rule["data"][0]["model"]["expr"]
         age = "gcinsight_missing_credential_age_seconds"
         count = "gcinsight_stacks_missing_credential"
-        promtool = shutil.which("promtool")
-        if not promtool:
-            self.assertEqual(
-                expression,
-                f"last_over_time({age}[6h]) and (last_over_time({count}[6h]) > 0)",
-                "A credential gap must use the latest age and require a positive latest count",
-            )
-            return
-
         evaluator = rule["data"][1]["model"]["conditions"][0]["evaluator"]
         self.assertEqual(evaluator["type"], "gt")
         (threshold,) = evaluator["params"]
-        breach = f"count(({expression}) > {threshold}) or vector(0)"
+
+        start = dt.datetime(2026, 8, 20, tzinfo=dt.UTC)
+        coverage = Coverage(tier="t2", total=1)
+        inventory = [{"slug": "demo", "status": "active"}]
+        missing = {"demo": {"available": False}}
+        recovered = {"demo": summarise_stack("demo", {}, {}, {}, 0, {}, [])}
+        # Writes are off the minute grid. Include a young dated gap to keep the original
+        # recovery coverage as well as the undated case.
+        interval = dt.timedelta(hours=1, seconds=1)
+        phases = [(missing, 3 * 86400), (recovered, None), (missing, None), (missing, 60)]
+        samples = []
+        for index, (payload, age_seconds) in enumerate(phases):
+            now = start + index * interval
+            stamps = (
+                {"demo": (now - dt.timedelta(seconds=age_seconds)).isoformat()}
+                if age_seconds is not None
+                else {}
+            )
+            metrics, _ = ai.build(inventory, coverage, payload, gap_first_seen=stamps, now=now)
+            samples.append({name: value for name, labels, value in metrics if not labels})
+        self.assertEqual([sample[count] for sample in samples], [1, 0, 1, 1])
+        self.assertEqual([sample.get(age) for sample in samples], [259200, None, None, 60])
+
+        promtool = shutil.which("promtool")
+        if not promtool:
+            # CI without promtool still checks the sample-time contract of the exported query.
+            self.assertEqual(
+                expression,
+                f"last_over_time({age}[6h]) and (last_over_time({count}[6h]) > 0) and "
+                f"((timestamp({age}) or max_over_time(timestamp({age})[6h:1m])) == "
+                f"(timestamp({count}) or max_over_time(timestamp({count})[6h:1m])))",
+                "The age must belong to the latest gap count sample",
+            )
+            return
+
+        condition = f"({expression}) > {threshold}"
+        rule_file = {
+            "groups": [
+                {
+                    "name": "credentials",
+                    "interval": "5m",
+                    "rules": [{"alert": "CredentialGap", "expr": condition, "for": rule["for"]}],
+                }
+            ]
+        }
         fixture = {
-            "evaluation_interval": "1m",
+            "rule_files": ["rule.json"],
+            "evaluation_interval": "5m",
             "tests": [
                 {
-                    "interval": "1h",
+                    "interval": "1h1s",
                     "input_series": [
-                        {"series": age, "values": "180000 _ 60"},
-                        {"series": count, "values": "1 0 1"},
+                        {
+                            "series": metric,
+                            "values": " ".join(str(sample.get(metric, "_")) for sample in samples),
+                        }
+                        for metric in (age, count)
                     ],
                     "promql_expr_test": [
                         {
-                            "expr": breach,
+                            "expr": f"count({condition}) or vector(0)",
                             "eval_time": at,
                             "exp_samples": [{"labels": "{}", "value": value}],
                         }
-                        for at, value in [("40m", 1), ("1h", 0), ("2h", 0)]
+                        for at, value in [("40m", 1), ("1h1s", 0), ("2h2s", 0), ("3h3s", 0)]
+                    ],
+                    "alert_rule_test": [
+                        {
+                            "alertname": "CredentialGap",
+                            "eval_time": at,
+                            "exp_alerts": [{"exp_labels": {}}] if firing else [],
+                        }
+                        for at, firing in [
+                            ("25m", False),
+                            ("30m", True),
+                            ("1h5m", False),
+                            ("2h40m", False),
+                            ("3h5m", False),
+                        ]
                     ],
                 }
             ],
         }
         with tempfile.TemporaryDirectory() as directory:
             path = pathlib.Path(directory) / "credential-alert.json"
+            (path.parent / "rule.json").write_text(json.dumps(rule_file))
             path.write_text(json.dumps(fixture))
             result = subprocess.run(
                 [promtool, "test", "rules", str(path)],
