@@ -73,6 +73,46 @@ class AICostDashboardTest(unittest.TestCase):
         self.assertEqual(variable["spec"]["refresh"], "onTimeRangeChanged")
         self.assertTrue(variable["spec"]["skipUrlSync"])
 
+    def test_assembled_dashboards_register_month_start_for_emitted_queries(self):
+        from bin import dashboards
+
+        apply_layout = dashboards.layout.apply
+
+        def retain_usage_stat(name, elements, tabs, detail):
+            stat = elements.get("n_aitokens") if name == "usage" else None
+            tabs, canonical, row_links = apply_layout(name, elements, tabs, detail)
+            if stat is not None and "n_aitokens" not in elements:
+                elements["n_aitokens"] = stat
+                tabs = [*tabs, build.tab("Token observation", ["n_aitokens"])]
+            return tabs, canonical, row_links
+
+        def check(name, *, panel, uses_month_start):
+            _, dashboard = dashboards.assemble(name, "infinity")
+            spec = json.loads(json.dumps(dashboard))["spec"]
+            self.assertIn(panel, spec["elements"])
+            queries = [
+                target["spec"]["query"]["spec"].get("expr", "")
+                for element in spec["elements"].values()
+                for target in element["spec"]["data"]["spec"]["queries"]
+            ]
+            self.assertEqual(any("${month_start:raw}" in expr for expr in queries), uses_month_start)
+            self.assertEqual(
+                sum(var["spec"]["name"] == "month_start" for var in spec["variables"]),
+                int(uses_month_start),
+                f"{name}: a month_start reader must have one local variable",
+            )
+
+        views = Path(__file__).resolve().parents[1] / "testdata" / "views"
+        with (
+            mock.patch.object(build, "BUCKET", "synthetic"),
+            mock.patch.object(build, "VIEWS_DIR", str(views)),
+        ):
+            check("ai", panel="n_tokens", uses_month_start=True)
+            check("usage", panel="_canonical_ai", uses_month_start=False)
+            # Exercise real assembly if the layout keeps the authored token stat in Usage.
+            with mock.patch.object(dashboards.layout, "apply", side_effect=retain_usage_stat):
+                check("usage", panel="n_aitokens", uses_month_start=True)
+
     def test_shared_allowance_queries_use_org_identity_population(self):
         queries = self.queries()
         excess = queries["ai_cost_personal_excess"]["expr"]
