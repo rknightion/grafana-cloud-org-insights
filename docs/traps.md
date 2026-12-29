@@ -413,9 +413,9 @@ No money conversion, complete-total claim or showback implementation follows fro
 - **Measure a denominator over the same window as its numerator.** Read instantaneously, "stacks
  ingesting traces" can be a fraction of the 24h figure, because trace ingest is bursty. Using the
  instantaneous count once turned a real 10% adoption gap into an apparent 46% success.
-- **A synthetic floor is not adoption.** Many stacks report exactly 2 series for a signal they do not
- use. Thresholding at `> 0` claims near-universal adoption of everything; threshold well above the
- floor.
+- **A synthetic series floor is not adoption.** Some stacks report exactly 2 series for a signal they
+ do not use. This does not establish a floor for volume fields. See the [signal counts](views.md#usage-maturity-and-value)
+ for the thresholds used by each view.
 - **The series denominator for your own footprint is the write stack, never the org.** Every series
  lands on one stack, so the org figure understates it by roughly the number of stacks in the org.
  Measure by querying the stack, not by counting what you sent.
