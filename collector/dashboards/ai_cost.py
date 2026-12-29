@@ -37,6 +37,16 @@ _SCOPE = (
 )
 
 
+def uses_month_start(elements: dict[str, dict]) -> bool:
+    """Check for the month-start reference in emitted PromQL, not in links or descriptions."""
+    return any(
+        _MONTH_START in target["spec"]["query"]["spec"].get("expr", "")
+        for panel in elements.values()
+        for target in panel["spec"]["data"]["spec"]["queries"]
+        if target["spec"]["query"]["group"] == "prometheus"
+    )
+
+
 def month_start_variable() -> dict:
     """Resolve the selected endpoint's UTC month start as a single Unix second."""
     endpoint = "${__to} / 1000"

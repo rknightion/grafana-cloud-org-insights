@@ -95,7 +95,9 @@ class AICostDashboardTest(unittest.TestCase):
                 for element in spec["elements"].values()
                 for target in element["spec"]["data"]["spec"]["queries"]
             ]
-            self.assertEqual(any("${month_start:raw}" in expr for expr in queries), uses_month_start)
+            self.assertEqual(
+                any("${month_start:raw}" in expr for expr in queries), uses_month_start
+            )
             self.assertEqual(
                 sum(var["spec"]["name"] == "month_start" for var in spec["variables"]),
                 int(uses_month_start),

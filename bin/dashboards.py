@@ -8419,11 +8419,10 @@ def assemble(
 
     time_from = DEFAULT_TIME_FROM[name]
     variables = [stack]
+    if cost_dashboard.uses_month_start(elements):
+        variables.append(cost_dashboard.month_start_variable())
     if name == "ai":
-        variables += [
-            cost_dashboard.month_start_variable(),
-            *cost_dashboard.variables(ai_seat_price),
-        ]
+        variables.extend(cost_dashboard.variables(ai_seat_price))
 
     spec = build.dashboard(
         title,
