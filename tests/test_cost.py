@@ -548,6 +548,102 @@ class UnknownAdaptivePendingTest(unittest.TestCase):
         self.assertNotIn("gcinsight_adaptive_recommendations", {name for name, _, _ in metrics})
 
 
+def test_hydrated_cost_excludes_paused_stack_observations():
+    import datetime as dt
+
+    from collector.emit import hydrate
+    from collector.pillars import compose
+
+    stacks = [
+        {
+            "slug": slug,
+            "status": slug,
+            "hmInstancePromUrl": "https://prom.example",
+            "hmInstancePromCurrentActiveSeries": 5000,
+            "billingActiveUsers": 2,
+        }
+        for slug in ("active", "paused")
+    ]
+    coverage = Coverage(tier="t1", total=2)
+    coverage.record_ok("active")
+    coverage.record_skipped("paused", "paused")
+    dataplane = {
+        s["slug"]: {
+            "adaptive_metrics": {
+                "available": True,
+                "segment_coverage_state": "unsegmented",
+                "rules_applied": 1,
+                "recommendations_pending": 2,
+                "adopted": True,
+                "series_counts_complete": True,
+                "remediable_series": 50,
+                "sample_recommendations": [{"metric": "synthetic_metric", "remediable_series": 50}],
+            },
+            "cardinality": {
+                "available": True,
+                "label_values_count_total": 100,
+                "label_names_count": 4,
+            },
+        }
+        for s in stacks
+    }
+    adaptive_logs = {
+        s["slug"]: {
+            "available": True,
+            "recommendations": 3,
+            "pending": 2,
+            "pending_bytes": 1024**3,
+        }
+        for s in stacks
+    }
+    now = dt.datetime(2026, 1, 2, 12, tzinfo=dt.UTC)
+    meta = {"generated_at": (now - dt.timedelta(hours=1)).isoformat()}
+    scans = {
+        "t2": {"meta": meta, "data": {"adaptive_logs": adaptive_logs}},
+        "t3": {"meta": meta, "data": {"dataplane": dataplane}},
+    }
+    inputs, provenance = hydrate.hydrate("t1", {}, now=now, loader=lambda tier, _: scans.get(tier))
+    metrics, views, _ = compose.build_all(stacks, coverage, now=now, **inputs)
+    views, _ = hydrate.filter_views(views, provenance)
+
+    adaptive = {
+        (name.removeprefix("gcinsight_"), labels["stack"], labels.get("status")): value
+        for name, labels, value in metrics
+        if name
+        in {"gcinsight_adaptive_recommendations", "gcinsight_cost_adaptivelogs_pending_bytes"}
+    }
+    assert adaptive == {
+        ("adaptive_recommendations", "active", "applied"): 1.0,
+        ("adaptive_recommendations", "active", "pending"): 2.0,
+        ("cost_adaptivelogs_pending_bytes", "active", None): 1024**3,
+    }, "hydrated Adaptive samples must describe only the active stack"
+    assert ("gcinsight_cost_adaptivelogs_pending_bytes_total", {}, 1024**3) in metrics
+    assert ("gcinsight_cost_adaptivelogs_stacks_measured", {}, 1.0) in metrics
+    for name in (
+        "cost_adaptive_logs",
+        "cost_adaptive_metric_recommendations",
+        "cost_cardinality_outliers",
+    ):
+        assert [row[" Stack"] for row in views[name]] == ["active"], name
+    rows = {row[" Stack"]: row for row in views["cost"]}
+    for field, value in (
+        ("Adaptive rules applied", 1),
+        ("Adaptive recs pending", 2),
+        ("Adaptive adopted", True),
+        ("Removable series", 50),
+        ("Label values", 100),
+        ("Label names", 4),
+    ):
+        assert rows["paused"][field] is None, field
+        assert rows["active"][field] == value, field
+    assert views["cost_by_group"][0]["Pending GB"] == 1
+    assert views["cost_by_group"][0]["Logs savings measured stacks"] == 1
+    # Unrelated inventory-backed series still describe the paused stack.
+    assert ("gcinsight_stack_active_series", {"stack": "paused"}, 5000.0) in metrics
+    assert ("gcinsight_stack_billed_users", {"stack": "paused"}, 2.0) in metrics
+    assert rows["paused"]["Active series"] == 5000
+
+
 class CostMathsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

@@ -246,8 +246,12 @@ def build(
         slug = str(s["slug"])
         series = _num(s, "hmInstancePromCurrentActiveSeries")
         billed = _num(s, "billingActiveUsers")
-        am = _adaptive(dataplane, slug)
-        card = _cardinality(dataplane, slug)
+        # Keep inventory usage for paused stacks, but don't re-emit older observations for them.
+        if s.get("status") == "paused":
+            am = card = None
+        else:
+            am = _adaptive(dataplane, slug)
+            card = _cardinality(dataplane, slug)
 
         rows.append(
             {
@@ -268,7 +272,6 @@ def build(
                 "Removable series": am.get("remediable_series")
                 if (
                     am
-                    and s.get("status") != "paused"
                     and s.get("hmInstancePromUrl")
                     and am.get("rules_applied") is not None
                     and am.get("series_counts_complete") is True
@@ -373,7 +376,7 @@ def build(
     # pipeline.
     logs_ok = {
         slug: v
-        for s in stacks
+        for s in in_scope
         if isinstance(v := adaptive_logs.get(slug := str(s["slug"])), dict) and v.get("available")
     }
     if logs_ok:
@@ -507,7 +510,7 @@ def build(
                 ],
                 key=lambda r: -(r["Active series"] or 0),
             )
-    if any(_cardinality(dataplane, str(s["slug"])) for s in stacks):
+    if any(_cardinality(dataplane, str(s["slug"])) for s in in_scope):
         views["cost_cardinality_outliers"] = sorted(
             [
                 {
@@ -524,7 +527,7 @@ def build(
                         card["top_labels"][0]["values"] if card.get("top_labels") else None
                     ),
                 }
-                for s in stacks
+                for s in in_scope
                 for card in [_cardinality(dataplane, str(s["slug"]))]
                 if card and card.get("label_values_count_total")
             ],
