@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import tempfile
 import unittest
 
 from collector.coverage import Coverage
@@ -24,6 +25,18 @@ def _load():
         else:
             coverage.record_ok(str(s["slug"]))
     return stacks, dataplane, coverage
+
+
+class CostSummaryFixtureTest(unittest.TestCase):
+    def test_cost_summary_fixture_matches_offline_rows(self):
+        from bin import make_local_views
+
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(make_local_views.main(["--out", directory]), 0)
+            generated = json.loads((pathlib.Path(directory) / "cost_summary.json").read_text())
+        fixture = json.loads((TESTDATA / "views" / "cost_summary.json").read_text())
+        # Provenance has its own timestamp; the dashboard rows must match in full.
+        self.assertEqual(fixture["rows"], generated["rows"])
 
 
 class UnknownAdaptiveRulesTest(unittest.TestCase):
