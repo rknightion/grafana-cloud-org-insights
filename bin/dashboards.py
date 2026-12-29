@@ -25,6 +25,7 @@ import pathlib
 import sys
 import urllib.error
 import urllib.request
+from contextlib import suppress
 from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -2012,7 +2013,7 @@ def d_usage(ds: str):
             ),
         ),
     ):
-        try:
+        with suppress(FileNotFoundError):
             producer_panels[view] = build.table_panel(
                 title,
                 view,
@@ -2020,122 +2021,71 @@ def d_usage(ds: str):
                 schema=producer_inventory.VIEW_SCHEMAS[view],
                 description=description,
             )
-        except FileNotFoundError:
-            pass
-    library_panels_panel = None
-    try:
-        library_panels_panel = build.table_panel(
-            "Configured library panels",
-            "library_panels_inventory",
-            ds,
-            schema=library_panels_pillar.SCHEMA,
-            description="Point-in-time configured library panel count, not usage or rendered instances. "
+    descriptions = {
+        "library_panels_inventory": (
+            "Point-in-time configured library panel count, not usage or rendered instances. "
             "Requires same-token effective library.panels:read and folders:read at folders:*. "
             "Default-off; incomplete paging or unavailable coverage is absent, never zero. "
-            "Panel models, targets, creators and IDs are discarded; no customer rollout grant.",
-        )
-    except FileNotFoundError:
-        pass
-    playlists_panel = None
-    try:
-        playlists_panel = build.table_panel(
-            "Configured playlists",
-            "playlists_inventory",
-            ds,
-            description="Point-in-time configured playlist count only. Playlist names, UIDs, and items are "
-            "discarded. Default-off; unreadable or incomplete responses are absent, never zero.",
-        )
-    except FileNotFoundError:
-        pass
-    reports_panel = None
-    try:
-        reports_panel = build.table_panel(
-            "Configured reports",
-            "reports_inventory",
-            ds,
-            description="Point-in-time configured report objects, including disabled objects. "
+            "Panel models, targets, creators and IDs are discarded; no customer rollout grant."
+        ),
+        "playlists_inventory": (
+            "Point-in-time configured playlist count only. Playlist names, UIDs, and items are "
+            "discarded. Default-off; unreadable or incomplete responses are absent, never zero."
+        ),
+        "reports_inventory": (
+            "Point-in-time configured report objects, including disabled objects. "
             "Not execution, delivery success or scheduling activity. Default-off; "
             "unreadable stacks are absent, never zero. No report details stored; "
-            "the staff route witness does not prove universal visibility.",
-        )
-    except FileNotFoundError:
-        pass
-    pdc_panel = None
-    try:
-        pdc_panel = build.table_panel(
-            "Configured PDC private networks",
-            "pdc_networks",
-            ds,
-            description="Point-in-time policies matching this stack realm and set:pdc-signing only. "
+            "the staff route witness does not prove universal visibility."
+        ),
+        "pdc_networks": (
+            "Point-in-time policies matching this stack realm and set:pdc-signing only. "
             "Not tokens, connections or traffic. Default-off; incomplete region/page reads "
-            "are absent, never zero. Reader visibility is conditional; no policy details stored.",
-        )
-    except FileNotFoundError:
-        pass
-    cloud_panel = None
-    try:
-        cloud_panel = build.table_panel(
-            "Configured AWS accounts",
-            "cloud_accounts",
-            ds,
-            description="Point-in-time configured AWS accounts only. Other providers are unknown, not zero; "
+            "are absent, never zero. Reader visibility is conditional; no policy details stored."
+        ),
+        "cloud_accounts": (
+            "Point-in-time configured AWS accounts only. Other providers are unknown, not zero; "
             "not an all-provider total or account activity. Default-off selection; unreadable "
             "stacks are absent. Only the fixed accounts GET is permitted; backend write "
-            "isolation of the credential remains unproven. No account details are stored.",
-        )
-    except FileNotFoundError:
-        pass
-    ml_panel = None
-    try:
-        ml_panel = build.table_panel(
-            "Configured forecast jobs",
-            "ml_jobs",
-            ds,
-            description="Point-in-time configured forecast jobs only. Not query usage or job health. "
+            "isolation of the credential remains unproven. No account details are stored."
+        ),
+        "ml_jobs": (
+            "Point-in-time configured forecast jobs only. Not query usage or job health. "
             "Default-off selection; unreadable or unmeasured stacks are absent, never zero. "
-            "The named read route receives job keys transiently; no job details are stored.",
-        )
-    except FileNotFoundError:
-        pass
-    # An optional, never-published object must not prevent the Usage build.
-    # A readable last-good view remains eligible, regardless of its timestamp.
-    faro_panel = None
-    try:
-        faro_panel = build.table_panel(
-            "Configured Faro apps",
-            "faro_apps",
-            ds,
-            description="Point-in-time configured apps by web/mobile/unknown type. Not sessions or usage. "
+            "The named read route receives job keys transiently; no job details are stored."
+        ),
+        "faro_apps": (
+            "Point-in-time configured apps by web/mobile/unknown type. Not sessions or usage. "
             "Default-off selection; unreadable or unmeasured stacks are absent, never zero. "
-            "Reader visibility is conditional on the stack's product permissions.",
-        )
-    except FileNotFoundError:
-        pass
-    irm_panel = None
-    try:
-        irm_panel = build.table_panel(
-            "Configured IRM integrations",
-            "irm_integrations",
-            ds,
-            description="Point-in-time configured integrations, including zero-activity entries. "
+            "Reader visibility is conditional on the stack's product permissions."
+        ),
+        "irm_integrations": (
+            "Point-in-time configured integrations, including zero-activity entries. "
             "Not usage, activity or alert volume. Default-off reader selection; "
-            "unreadable or unmeasured stacks are absent, never zero.",
-        )
-    except FileNotFoundError:
-        pass
-    irm_alert_groups_panel = None
-    try:
-        irm_alert_groups_panel = build.table_panel(
-            "IRM alert groups in API default window",
-            "irm_alert_groups",
-            ds,
-            description="Observed IRM alert-group count in the stats API's default window, not a lifetime "
+            "unreadable or unmeasured stacks are absent, never zero."
+        ),
+        "irm_alert_groups": (
+            "Observed IRM alert-group count in the stats API's default window, not a lifetime "
             "inventory. Relation is exact or a lower bound when the API uses a trailing plus. "
             "Population is api_default_window. Default-off; unreadable or malformed responses "
-            "are absent, never zero.",
+            "are absent, never zero."
+        ),
+    }
+    optional_panels = {}
+    optional_tabs = []
+    for tab_title, view in layout.CONFIGURED_READERS:
+        title = (
+            "IRM alert groups in API default window" if view == "irm_alert_groups" else tab_title
         )
-    except FileNotFoundError:
-        pass
+        schema = library_panels_pillar.SCHEMA if view == "library_panels_inventory" else None
+        # A readable last-good view remains eligible, regardless of its timestamp.
+        try:
+            optional_panels[view] = build.table_panel(
+                title, view, ds, schema=schema, description=descriptions[view]
+            )
+        except FileNotFoundError:
+            continue
+        optional_tabs.append(build.rows_tab(tab_title, [build.row(title, [view], max_columns=1)]))
     el = {
         "n_stick": build.stat_panel(
             "Stickiness (daily/active)",
@@ -2476,24 +2426,7 @@ def d_usage(ds: str):
         ),
     }
     el.update(producer_panels)
-    if library_panels_panel is not None:
-        el["library_panels_inventory"] = library_panels_panel
-    if playlists_panel is not None:
-        el["playlists_inventory"] = playlists_panel
-    if reports_panel is not None:
-        el["reports_inventory"] = reports_panel
-    if pdc_panel is not None:
-        el["pdc_networks"] = pdc_panel
-    if cloud_panel is not None:
-        el["cloud_accounts"] = cloud_panel
-    if ml_panel is not None:
-        el["ml_jobs"] = ml_panel
-    if faro_panel is not None:
-        el["faro_apps"] = faro_panel
-    if irm_panel is not None:
-        el["irm_integrations"] = irm_panel
-    if irm_alert_groups_panel is not None:
-        el["irm_alert_groups"] = irm_alert_groups_panel
+    el.update(optional_panels)
     tabs = [
         build.tab("Overview", ["n_stick", "n_types", "t_stick", "summary"]),
         build.tab("Adoption", ["t_signals", "plugins", "enterprise_catalogue"]),
@@ -2508,124 +2441,7 @@ def d_usage(ds: str):
             if producer_panels
             else []
         ),
-        *(
-            [
-                build.rows_tab(
-                    "Configured library panels",
-                    [
-                        build.row(
-                            "Configured library panels", ["library_panels_inventory"], max_columns=1
-                        ),
-                    ],
-                )
-            ]
-            if library_panels_panel is not None
-            else []
-        ),
-        *(
-            [
-                build.rows_tab(
-                    "Configured playlists",
-                    [
-                        build.row("Configured playlists", ["playlists_inventory"], max_columns=1),
-                    ],
-                )
-            ]
-            if playlists_panel is not None
-            else []
-        ),
-        *(
-            [
-                build.rows_tab(
-                    "Configured reports",
-                    [
-                        build.row("Configured reports", ["reports_inventory"], max_columns=1),
-                    ],
-                )
-            ]
-            if reports_panel is not None
-            else []
-        ),
-        *(
-            [
-                build.rows_tab(
-                    "Configured PDC private networks",
-                    [
-                        build.row(
-                            "Configured PDC private networks", ["pdc_networks"], max_columns=1
-                        ),
-                    ],
-                )
-            ]
-            if pdc_panel is not None
-            else []
-        ),
-        *(
-            [
-                build.rows_tab(
-                    "Configured AWS accounts",
-                    [
-                        build.row("Configured AWS accounts", ["cloud_accounts"], max_columns=1),
-                    ],
-                )
-            ]
-            if cloud_panel is not None
-            else []
-        ),
-        *(
-            [
-                build.rows_tab(
-                    "Configured forecast jobs",
-                    [
-                        build.row("Configured forecast jobs", ["ml_jobs"], max_columns=1),
-                    ],
-                )
-            ]
-            if ml_panel is not None
-            else []
-        ),
-        *(
-            [
-                build.rows_tab(
-                    "Configured Faro apps",
-                    [
-                        build.row("Configured Faro apps", ["faro_apps"], max_columns=1),
-                    ],
-                )
-            ]
-            if faro_panel is not None
-            else []
-        ),
-        *(
-            [
-                build.rows_tab(
-                    "Configured IRM integrations",
-                    [
-                        build.row(
-                            "Configured IRM integrations", ["irm_integrations"], max_columns=1
-                        ),
-                    ],
-                )
-            ]
-            if irm_panel is not None
-            else []
-        ),
-        *(
-            [
-                build.rows_tab(
-                    "IRM alert groups",
-                    [
-                        build.row(
-                            "IRM alert groups in API default window",
-                            ["irm_alert_groups"],
-                            max_columns=1,
-                        ),
-                    ],
-                )
-            ]
-            if irm_alert_groups_panel is not None
-            else []
-        ),
+        *optional_tabs,
         build.tab("Engagement", ["b_recency", "dormant", "recency", "usage"]),
         build.tab("Protocol adoption", ["n_otlp", "n_otlp_floor", "t_otlp"]),
         build.tab(
