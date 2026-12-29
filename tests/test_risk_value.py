@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import pathlib
 import unittest
+from unittest import mock
 
 from collector.coverage import Coverage
 from collector.emit import guard
@@ -801,6 +802,70 @@ class ValueTest(unittest.TestCase):
         self.assertIn("value_summary", views)
         self.assertIn("value_benchmarks", views)
         self.assertNotIn("gcinsight_value_savings_identified_series", {n for n, _, _ in metrics})
+
+
+class ValueMaturityBenchmarkTest(unittest.TestCase):
+    def setUp(self):
+        rubric = (
+            maturity.Dimension(
+                "fixture", 1.0, "Fixture", "Fixture", lambda s, _: (s["score"], None)
+            ),
+        )
+        self.enterContext(mock.patch.object(maturity, "RUBRIC", rubric))
+
+    @staticmethod
+    def stack(slug, score, series):
+        return {
+            "slug": slug,
+            "score": score,
+            "currentActiveUsers": 100,
+            "billingActiveUsers": 10,
+            "hlInstanceCurrentUsage": 10,
+            "hmInstancePromCurrentActiveSeries": series,
+        }
+
+    def test_maturity_median_transition_keeps_rubrics_separate(self):
+        from bin import dashboards
+
+        samples = []
+        for version, score in (("101", 25), ("102", 75)):
+            with mock.patch.object(maturity, "RUBRIC_VERSION", version):
+                metrics, _ = value.build([self.stack("sample", score, 100)], Coverage("t3", 1))
+            (sample,) = [
+                (name, labels, amount)
+                for name, labels, amount in metrics
+                if name == "gcinsight_maturity_value_median"
+                or labels.get("kind") == "maturity_score"
+            ]
+            samples.append(sample)
+        self.assertNotEqual(samples[0][:2], samples[1][:2], "rubric transition reused one series")
+        metric = "gcinsight_maturity_value_median"
+        self.assertEqual(
+            samples, [(metric, {"version": "101"}, 25), (metric, {"version": "102"}, 75)]
+        )
+
+        doc = dashboards.assemble("value", "infinity-uid")[1]
+        panel = doc["spec"]["elements"]["t_bench_maturity_score"]["spec"]
+        (query,) = panel["data"]["spec"]["queries"]
+        query_spec = query["spec"]["query"]["spec"]
+        self.assertEqual(query_spec["expr"], f'{metric}{{version!=""}}')
+        self.assertTrue(query_spec["range"])
+        self.assertIn("{{version}}", query_spec["legendFormat"])
+        self.assertTrue(panel["vizConfig"]["spec"]["options"]["legend"]["showLegend"])
+
+    def test_worst_maturity_is_low_but_worst_cost_is_high(self):
+        stacks = [self.stack("low", 25, 100), self.stack("high", 75, 300)]
+        _, views = value.build(stacks, Coverage("t3", len(stacks)))
+        rows = {row[" Dimension"]: row for row in views["value_benchmarks"]}
+        for dimension, median, p90, worst in (
+            ("maturity_score", 75, 75, 25),
+            ("active_series", 300, 300, 300),
+        ):
+            with self.subTest(dimension=dimension):
+                row = rows[dimension]
+                self.assertEqual(row["Median"], median)
+                self.assertEqual(row["p90"], p90)
+                self.assertEqual(row["Worst"], worst)
 
 
 class AllPillarsTogetherTest(unittest.TestCase):
