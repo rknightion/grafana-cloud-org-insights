@@ -61,7 +61,7 @@ import urllib.request
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from collector import identity
-from collector.dashboards.build import _panel_id
+from collector.dashboards.build import CREDENTIAL_GAP_AGE_EXPR, _panel_id
 from collector.httpclient import open_https, read_capped
 
 BASE = os.environ.get("GCINSIGHT_WRITE_STACK_URL", "").strip()
@@ -364,8 +364,6 @@ def credential_gap_rule(*, paused: bool = True, receiver: str | None = None) -> 
     without a first-seen stamp writes a positive count and no age. Neither may reuse an older age.
     `noDataState: OK` lets the alert clear when there is no dated gap to evaluate.
     """
-    age = "gcinsight_missing_credential_age_seconds"
-    count = "gcinsight_stacks_missing_credential"
     return {
         "uid": RULE_UIDS["credential_gap"],
         "title": alert_title("a stack has been without its Assistant credential for 48h"),
@@ -402,13 +400,7 @@ def credential_gap_rule(*, paused: bool = True, receiver: str | None = None) -> 
             **_recovery_links("provisioner", "ai", "tbl_ai_coverage"),
         },
         "data": [
-            _expr_node(
-                f"last_over_time({age}[6h]) and (last_over_time({count}[6h]) > 0) and "
-                # The writer uses one timestamp per batch. Prefer instant timestamps so writes
-                # after the last subquery step still take effect at the next evaluation.
-                f"((timestamp({age}) or max_over_time(timestamp({age})[6h:1m])) == "
-                f"(timestamp({count}) or max_over_time(timestamp({count})[6h:1m])))"
-            ),
+            _expr_node(CREDENTIAL_GAP_AGE_EXPR),
             _threshold_node("query", gt=float(CREDENTIAL_GAP_SECONDS)),
         ],
     }

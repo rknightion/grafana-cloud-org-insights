@@ -353,6 +353,18 @@ def infinity_query(
     return data_query(INFINITY_TYPE, ds_uid, spec, ref_id)
 
 
+# The AI coverage stat and alert must agree on which scan supplied the age. The writer uses one
+# timestamp per batch. The six-hour window bridges sparse writes; prefer instant timestamps so
+# writes after the last subquery step still take effect at the next evaluation.
+_CREDENTIAL_AGE = "gcinsight_missing_credential_age_seconds"
+_CREDENTIAL_COUNT = "gcinsight_stacks_missing_credential"
+CREDENTIAL_GAP_AGE_EXPR = (
+    f"last_over_time({_CREDENTIAL_AGE}[6h]) and (last_over_time({_CREDENTIAL_COUNT}[6h]) > 0) and "
+    f"((timestamp({_CREDENTIAL_AGE}) or max_over_time(timestamp({_CREDENTIAL_AGE})[6h:1m])) == "
+    f"(timestamp({_CREDENTIAL_COUNT}) or max_over_time(timestamp({_CREDENTIAL_COUNT})[6h:1m])))"
+)
+
+
 def prom_query(
     expr: str,
     ds_uid: str = PROM_UID,
@@ -704,14 +716,13 @@ def stat_panel(
     unit: str = "short",
     decimals: int | None = None,
     ds_uid: str = PROM_UID,
+    endpoint: bool = False,
 ) -> dict[str, Any]:
-    """A single headline number from PromQL - via a RANGE query reduced to `lastNotNull`.
+    """A headline number from a range query reduced to `lastNotNull` by default.
 
-    **Never `instant`.** Measured: an instant query for `gcinsight_estate_stacks` returns an empty
-    frame while the same expression over a range returns 8 points. The collector writes hourly and Mimir's
-    lookback-delta is 5 minutes, so an instant query at `now` finds a sample only in the 5 minutes after a
-    scan - 8% of the time at best. Same root cause as the carry-forward problem (PLAN 5.3), one layer up:
-    a range query plus a reducer is correct at any time of day.
+    Bare collectors' gauges are sparse: an instant query sees only the five minutes after a write.
+    Use `endpoint=True` only for an expression with its own lookback and availability checks, when a
+    range reducer would bring back a value that is no longer valid at the selected endpoint.
     """
     defaults: dict[str, Any] = {"unit": unit}
     if decimals is not None:
@@ -719,7 +730,7 @@ def stat_panel(
     return _panel(
         title,
         description,
-        [prom_query(expr, ds_uid)],
+        [prom_query(expr, ds_uid, instant=endpoint)],
         viz(
             "stat",
             {
