@@ -1,10 +1,17 @@
 name: CodeQL
 
 on:
-  # Keep the exact documentation list short so a truncated diff still includes a relevant path.
   push:
     branches: [main]
-    paths-ignore: [AGENTS.md, CONTRIBUTING.md, LOOP.md, README.md, docs/architecture.md]
+    paths:
+      - '**/*.py'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - '**/requirements*.txt'
+      - '.github/workflows/**'
+      - '.github/actions/**'
+      - '**/action.yml'
+      - '**/action.yaml'
   schedule:
     - cron: "19 3 * * 6"
 
