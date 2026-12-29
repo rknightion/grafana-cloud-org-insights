@@ -148,7 +148,7 @@ def _expr_node(expr: str, ref: str = "query") -> dict:
         "queryType": "prometheus",
         "datasourceUid": PROM_UID,
         # `from` only has to cover the instant query's own evaluation; the lookback that matters is
-        # inside the PromQL, in max_over_time.
+        # the range inside the PromQL.
         "relativeTimeRange": {"from": 600, "to": 0},
         "model": {
             "refId": ref,
@@ -296,9 +296,10 @@ def input_rule(*, paused: bool = True, receiver: str | None = None) -> dict:
     Alerts on `_available` rather than on `_age_seconds` because the age is emitted only while the input
     IS available - an unavailable input has no age at all, on purpose, since a zero would read as
     "gathered just now". So availability is the signal and age is the diagnosis.
-    Disabled opt-in inputs emit neither availability nor age. Gate historical failure on
-    an availability sample from the latest completed scan, using existing sample timestamps
-    and the completion gauge. All metrics in a push share a timestamp after completion.
+    Use the latest availability sample so a healthy scan clears the alert. Disabled opt-in inputs
+    emit neither availability nor age, so require a sample from the latest completed scan using
+    existing sample timestamps and the completion gauge. All metrics in a push share a timestamp
+    after completion.
     The timestamp subquery retains sparse enabled failures throughout the pending period;
     an instant intersection would vanish after five minutes and never satisfy `for: 30m`.
     A one-minute subquery step observes each sample within normal Prometheus lookback.
@@ -339,7 +340,7 @@ def input_rule(*, paused: bool = True, receiver: str | None = None) -> dict:
         },
         "data": [
             _expr_node(
-                "min_over_time(gcinsight_input_available[6h]) and "
+                "last_over_time(gcinsight_input_available[6h]) and "
                 "(max_over_time(timestamp(gcinsight_input_available)[6h:1m]) "
                 ">= on(tier) group_left max_over_time(gcinsight_scan_completed_timestamp_seconds[6h]))"
             ),
@@ -358,12 +359,10 @@ def credential_gap_rule(*, paused: bool = True, receiver: str | None = None) -> 
     `collector/emit/gapstate.py` stamps when each gap was first observed and the collector emits the
     maximum, so this rule watches exactly the thing that matters.
 
-    48 hours is two missed provisioner runs. `noDataState: OK` because the series is ABSENT when there is
-    no gap at all - that is the healthy state and it must not page.
-
-    `max_over_time` over a window longer than the threshold, for the same reason as every other rule
-    here: the collector writes hourly and Mimir's lookback-delta is 5 minutes, so a bare instant selector
-    evaluates empty most of the time.
+    48 hours is two missed provisioner runs. `last_over_time` bridges hourly writes without letting
+    an old age outlast a newer, younger gap. A clean scan emits a zero count but no age, so require
+    the latest count to be positive to discard the lingering age on recovery. `noDataState: OK`
+    lets the alert clear when there is no current gap.
     """
     return {
         "uid": RULE_UIDS["credential_gap"],
@@ -401,7 +400,10 @@ def credential_gap_rule(*, paused: bool = True, receiver: str | None = None) -> 
             **_recovery_links("provisioner", "ai", "tbl_ai_coverage"),
         },
         "data": [
-            _expr_node("max_over_time(gcinsight_missing_credential_age_seconds[6h])"),
+            _expr_node(
+                "last_over_time(gcinsight_missing_credential_age_seconds[6h]) and "
+                "(last_over_time(gcinsight_stacks_missing_credential[6h]) > 0)"
+            ),
             _threshold_node("query", gt=float(CREDENTIAL_GAP_SECONDS)),
         ],
     }
