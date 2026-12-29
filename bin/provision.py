@@ -1128,8 +1128,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: GCINSIGHT_WRITE_STACK {write_stack_error}", file=sys.stderr)
         return 2
 
-    if args.stack:
+    if args.stack is not None:
         stacks = [s for s in stacks if str(s.get("slug")) == args.stack]
+        if not stacks:
+            print(f"error: unknown --stack slug {args.stack!r} in live inventory", file=sys.stderr)
+            return 2
     elif args.limit:
         stacks = stacks[: args.limit]
 
