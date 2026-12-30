@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.18.4](https://github.com/rknightion/grafana-cloud-org-insights/compare/v0.18.3...v0.18.4) (2026-12-30)
+
+
+### Bug Fixes
+
+* distinguish paused stack gaps and normalise provisioning settings ([#785](https://github.com/rknightion/grafana-cloud-org-insights/issues/785)) ([3532132](https://github.com/rknightion/grafana-cloud-org-insights/commit/35321324473943972a44300b5af4157785e03acc))
+
+
+### Miscellaneous
+
+* **deps:** update cgr.dev/chainguard/python docker digest to 0760442 ([#789](https://github.com/rknightion/grafana-cloud-org-insights/issues/789)) ([b067519](https://github.com/rknightion/grafana-cloud-org-insights/commit/b067519b973b14b463d9d0a09b268d8e331ad4db))
+
 ## [0.18.3](https://github.com/rknightion/grafana-cloud-org-insights/compare/v0.18.2...v0.18.3) (2026-12-29)
 
 
