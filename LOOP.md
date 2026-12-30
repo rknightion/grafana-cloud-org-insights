@@ -1,7 +1,7 @@
 # Loop: grafana-cloud-org-insights
 tier: guarded
 gate: just check
-ci-required: ci-success
+ci-required: ci-success, pr-metadata-success
 release-on-push: yes
 deploy-on-push: no
 grafana-stack: none
@@ -73,8 +73,8 @@ The tracker working model is `~/repos/agent-docs/docs/github-tracker.md` (mainta
   with a part-aware linkage, never a bare exit 0.
 - Use a real `.venv` directory from `just setup`, never a symlink; the gate must run on a clean tree.
   The consumer wrappers select locked, uv-managed Python. Commit deployment pins first.
-- `ci-success` is the only required gate. Red release-please, auto-rc or publish runs do not override
-  it; report image-publish failure or skip separately, never as one verdict.
+- `ci-success` and `pr-metadata-success` are the required gates. Red release-please, auto-rc or publish runs do not override
+  them; report image-publish failure or skip separately, never as one verdict.
 - Lanes write check scripts and evidence under `codex/` or the scratchpad, never `/tmp`, so the root
   can re-run the exact check.
 
