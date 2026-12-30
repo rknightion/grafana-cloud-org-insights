@@ -203,6 +203,8 @@ def build(
     readable_limits = False
 
     for stack in stacks:
+        if stack.get("status") == "paused":
+            continue
         slug = str(stack.get("slug") or "")
         record = loki_config.get(slug) or {}
         limits = record.get("limits") if isinstance(record, Mapping) else None

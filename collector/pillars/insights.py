@@ -302,7 +302,8 @@ def build(
 
     # The LIVE inventory drives this, never the payload: a stack added since the last sweep gets an
     # honest "no credential yet" row, and a departed stack gets none at all.
-    for stack in stacks:
+    scannable = [stack for stack in stacks if stack.get("status") != "paused"]
+    for stack in scannable:
         slug = str(stack.get("slug") or "")
         rec = (insights or {}).get(slug) or {}
         if not rec.get("available"):
@@ -592,7 +593,11 @@ def build(
                 )
 
     views["insights_summary"] = [
-        {" Metric": f"Stacks measured (window {WINDOW})", "Value": f"{measured} of {len(stacks)}"},
+        {
+            " Metric": f"Stacks measured (window {WINDOW})",
+            "Value": f"{measured} of {len(scannable)} scannable "
+            f"({len(stacks) - len(scannable)} paused, {len(stacks)} in the estate)",
+        },
         {" Metric": "Dashboard views", "Value": int(est["views"])},
         {
             " Metric": "Distinct viewers (summed per stack, not deduplicated across the org)",

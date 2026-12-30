@@ -175,8 +175,9 @@ def build(
 ) -> tuple[Metrics, Views]:
     metrics: Metrics = []
     views: Views = {}
+    scannable = [stack for stack in stacks if stack.get("status") != "paused"]
     if dashboard_inventory is not None:
-        views[DASHBOARD_VIEW] = _dashboard_rows(stacks, dashboard_inventory)
+        views[DASHBOARD_VIEW] = _dashboard_rows(scannable, dashboard_inventory)
     if datasource_query_cost is not None:
-        views[QUERY_COST_VIEW] = _query_cost_rows(stacks, datasource_query_cost)
+        views[QUERY_COST_VIEW] = _query_cost_rows(scannable, datasource_query_cost)
     return metrics, views

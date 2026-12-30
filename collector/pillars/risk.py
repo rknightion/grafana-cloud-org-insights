@@ -555,11 +555,15 @@ def build(
         return fleet.get(slug) or (dataplane.get(slug) or {}).get("fleet") or {}
 
     rows: list[dict[str, Any]] = []
+    sa_states: dict[str, str] = {}
     for s in stacks:
         slug = str(s["slug"])
         fm = fleet_record(slug)
         detail = live_stack_detail.get(slug) or {}
-        sa_record = service_accounts.get(slug) or {}
+        sa_record = {}
+        if s.get("status") != "paused":
+            sa_record = service_accounts.get(slug) or {}
+            sa_states[slug] = str(sa_record.get("state") or "not_gathered")
         sas = sa_record.get("accounts") or []
         # A read that did not happen is not an empty inventory. See `SA_READABLE` below.
         sa_readable = sa_record.get("state") in SA_READABLE
@@ -698,13 +702,9 @@ def build(
     sa_rows: list[dict[str, Any]] = []
     drift_rows: list[dict[str, Any]] = []
     sa_by_kind = {"extsvc": 0, "custom": 0}
-    sa_states = {
-        slug: str((service_accounts.get(slug) or {}).get("state") or "not_gathered")
-        for slug in live_slugs
-    }
     sa_readable_stacks = [slug for slug, st in sa_states.items() if st in SA_READABLE]
     sa_unreadable = collections.Counter(st for st in sa_states.values() if st not in SA_READABLE)
-    for slug in live_slugs:
+    for slug in sa_states:
         detail = service_accounts.get(slug) or {}
         for account in (detail or {}).get("accounts", []) or []:
             kind = account.get("kind") or "custom"
@@ -1157,7 +1157,8 @@ def build(
             {
                 " Metric": "Stacks with service-account detail",
                 "Value": (
-                    f"{len(sa_readable_stacks)} of {len(live_slugs)} scanned"
+                    f"{len(sa_readable_stacks)} of {len(sa_states)} scannable "
+                    f"({len(stacks) - len(sa_states)} paused)"
                     + (f". NOT MEASURED on the rest: {why}." if why else "")
                 ),
             },
