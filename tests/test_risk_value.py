@@ -515,6 +515,22 @@ class RiskTest(unittest.TestCase):
                     "the row must name the reason, because the repairs differ",
                 )
 
+    def test_paused_stack_is_not_a_service_account_gap(self):
+        stacks = [
+            {"slug": "alpha", "status": "paused"},
+            {"slug": "beta", "status": "active"},
+            {"slug": "gamma", "status": "active"},
+        ]
+        coverage = Coverage(tier="t2", total=3)
+        coverage.record_skipped("alpha", "paused")
+        _, views = risk.build(stacks, coverage, service_accounts={"gamma": {"state": "ok"}})
+        summary = {r[" Metric"]: r["Value"] for r in views["risk_summary"]}
+        self.assertIn("3 of 3 in the estate", summary["Stacks in this table"])
+        detail = summary["Stacks with service-account detail"]
+        self.assertIn("1 of 2 scannable", detail)
+        self.assertIn("1 paused", detail)
+        self.assertIn("1 not gathered", detail)
+
     def test_a_missing_state_field_is_treated_as_not_gathered(self):
         """A service-account record from before this change must not read as a measured zero."""
         stacks, dataplane, coverage = _load()

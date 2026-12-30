@@ -54,6 +54,26 @@ class DashboardOpeningViewTest(unittest.TestCase):
         },
     }
 
+    def test_paused_stack_is_not_an_insights_gap(self):
+        stacks = [{"slug": "alpha", "status": "paused"}, {"slug": "beta", "status": "active"}]
+        coverage = Coverage(tier="t2", total=2)
+        coverage.record_skipped("alpha", "paused")
+        _, views = insights.build(stacks, coverage, {})
+        self.assertEqual([r[" Stack"] for r in views["insights_coverage"]], ["beta"])
+        summary = views["insights_summary"][0]["Value"]
+        self.assertIn("0 of 1 scannable", summary)
+        self.assertIn("1 paused", summary)
+        self.assertIn("2 in the estate", summary)
+
+    def test_paused_stack_is_not_an_inventory_gap(self):
+        stacks = [{"slug": "alpha", "status": "paused"}, {"slug": "beta", "status": "active"}]
+        _, views = insights_inventory.build(stacks, dashboard_inventory={}, datasource_query_cost={})
+        for view in (insights_inventory.DASHBOARD_VIEW, insights_inventory.QUERY_COST_VIEW):
+            with self.subTest(view=view):
+                self.assertEqual(
+                    [(r[" Stack"], r["State"]) for r in views[view]], [("beta", "unknown")]
+                )
+
     def test_full_inventory_is_joined_to_activity_without_top_n_truncation(self):
         _metrics, views = insights_inventory.build(
             self.STACKS,

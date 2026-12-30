@@ -35,6 +35,19 @@ def build(payload, *, policy=(), presence=1):
 
 
 class RetentionPillarTest(unittest.TestCase):
+    def test_paused_stack_is_not_an_unreadable_policy(self):
+        metrics, views = retention.build(
+            [{"slug": "alpha", "status": "paused"}, {"slug": "beta", "status": "active"}],
+            Coverage(tier="t2", total=2),
+            {},
+            expected_policy=[{"selector": '{service="one"}', "minimum_period": "14d"}],
+        )
+        self.assertEqual(
+            [(r[" Stack"], r["Status"]) for r in views["risk_retention_policy_status"]],
+            [("beta", "unreadable")],
+        )
+        self.assertIn(("gcinsight_risk_retention_policy_unreadable_stacks", {}, 1.0), metrics)
+
     def test_empty_inventory_with_configured_policy_withholds_status_and_count(self):
         metrics, views = retention.build(
             [],
