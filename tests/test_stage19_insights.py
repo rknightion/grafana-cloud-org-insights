@@ -67,7 +67,9 @@ class DashboardOpeningViewTest(unittest.TestCase):
 
     def test_paused_stack_is_not_an_inventory_gap(self):
         stacks = [{"slug": "alpha", "status": "paused"}, {"slug": "beta", "status": "active"}]
-        _, views = insights_inventory.build(stacks, dashboard_inventory={}, datasource_query_cost={})
+        _, views = insights_inventory.build(
+            stacks, dashboard_inventory={}, datasource_query_cost={}
+        )
         for view in (insights_inventory.DASHBOARD_VIEW, insights_inventory.QUERY_COST_VIEW):
             with self.subTest(view=view):
                 self.assertEqual(
