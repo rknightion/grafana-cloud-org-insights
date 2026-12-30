@@ -26,7 +26,6 @@ SERIES_PATH = "loki/api/v1/series"
 PRESENCE_WINDOW_SECONDS = 7 * 86400
 MAX_SERIES_BYTES = 1024 * 1024  # The label_inventory `/series` ceiling; never enlarged.
 RETENTION_REQUESTS_PATH = "api/plugins/grafana-dbcfg-app/resources/v1/lokiconfigretentions"
-SETTINGS_PATH = "api/plugins/grafana-dbcfg-app/resources/v1/settings"
 
 OK = "ok"
 NO_CREDENTIAL = "no_credential"

@@ -41,7 +41,6 @@ from collector import awsio
 # The scans live in the deployment bucket, so they follow the bucket region like emit/s3.py.
 REGION = os.environ.get("GCINSIGHT_S3_REGION", "eu-west-1").strip() or "eu-west-1"
 
-TARGET_INTERVAL = dt.timedelta(days=7)
 # A baseline closer than this cannot answer "what changed this week".
 MIN_INTERVAL = dt.timedelta(days=1)
 # Nor can one this far out; past it, say so instead of comparing.

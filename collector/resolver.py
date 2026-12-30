@@ -53,14 +53,6 @@ class ResolverStats:
     unknown_signal: Counter = field(default_factory=Counter)
     ambiguous: Counter = field(default_factory=Counter)
 
-    def as_dict(self) -> dict[str, object]:
-        return {
-            "resolved": self.resolved,
-            "unknown_instance_ids": sum(self.unknown_instance.values()),
-            "unknown_signals": dict(self.unknown_signal),
-            "ambiguous_instance_ids": dict(self.ambiguous),
-        }
-
 
 class InstanceResolver:
     def __init__(self, stacks: Iterable[Mapping[str, object]]) -> None:
