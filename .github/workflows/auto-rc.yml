@@ -42,6 +42,7 @@ jobs:
       # commit CI ran on - it races ahead on rapid pushes. head_sha is the
       # commit the triggering run actually tested.
       sha: ${{ github.event.workflow_run.head_sha }}
+      draft: true
       image-ref: ghcr.io/rknightion/grafana-cloud-org-insights
 
   publish:
@@ -56,3 +57,15 @@ jobs:
     uses: ./.github/workflows/publish.yml
     with:
       release-tag: ${{ needs.rc.outputs.tag }}
+      require-draft: true
+
+  finalise:
+    needs: [rc, publish]
+    if: needs.rc.outputs.tag != '' && needs.publish.result == 'success'
+    permissions:
+      contents: write
+    uses: rknightion/.github/.github/workflows/finalise-release.yml@5219cef42be4ef05913f17b3a601b6abf7e1f003 # v1.69.13
+    with:
+      release-tag: ${{ needs.rc.outputs.tag }}
+      publisher-results: ${{ needs.publish.result }}
+      registry-paths: ghcr.io/${{ github.repository }}
