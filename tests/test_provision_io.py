@@ -101,6 +101,47 @@ class DryRunTest(unittest.TestCase):
         self.assertEqual(body["uid"], "dry-run")
 
 
+class ProvisionEnvironmentTest(unittest.TestCase):
+    def test_padded_opt_out_blocks_write_stack_before_store_access(self):
+        env = {
+            "GCINSIGHT_PROVISION_TOKEN": "fixture-provision",
+            "GCINSIGHT_ORG_ID": "900001",
+            "GCINSIGHT_WRITE_STACK": "beta",
+            "GCINSIGHT_OPT_OUT": " alpha , , beta ,,",
+        }
+        inventory = {"items": [{"slug": "beta", "status": "active"}]}
+        with (
+            mock.patch.dict(cli.os.environ, env, clear=True),
+            mock.patch.object(cli.Gcom, "_call", return_value=(200, inventory)),
+            mock.patch.object(cli.awsio, "get_parameters_by_path", return_value=[]) as store,
+            contextlib.redirect_stdout(io.StringIO()) as stdout,
+            contextlib.redirect_stderr(io.StringIO()) as stderr,
+        ):
+            code = cli.main(["--dry-run"])
+        self.assertIn("not provisionable (opted out)", stderr.getvalue())
+        self.assertEqual(code, 2)
+        self.assertIn("opt-out list: alpha, beta", stdout.getvalue().splitlines())
+        store.assert_not_called()
+
+    def test_ssm_region_is_normalised_before_store_access(self):
+        for raw, expected in (
+            (None, "eu-west-1"),
+            ("", "eu-west-1"),
+            (" \t ", "eu-west-1"),
+            (" us-east-2 ", "us-east-2"),
+        ):
+            env = {} if raw is None else {"GCINSIGHT_SSM_REGION": raw}
+            with (
+                self.subTest(raw=raw),
+                mock.patch.dict(cli.os.environ, env, clear=True),
+                mock.patch.object(cli.awsio, "get_parameters_by_path", return_value=[]) as store,
+            ):
+                module = importlib.util.module_from_spec(_spec)
+                _spec.loader.exec_module(module)
+                module.ssm_load_all()
+                self.assertEqual(store.call_args.kwargs["region"], expected)
+
+
 class StackFilterCliTest(unittest.TestCase):
     def test_cli_stack_filter_unknown_slug_is_a_usage_error_without_coverage(self):
         inventory = {"items": [{"slug": "fixture-stack", "status": "active"}]}
