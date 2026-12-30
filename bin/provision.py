@@ -72,7 +72,7 @@ from collector.httpclient import (
 from collector.sources.stack_catalog import validated_base_url
 
 GCOM = "https://grafana.com/api"
-SSM_REGION = os.environ.get("GCINSIGHT_SSM_REGION", "eu-west-1")
+SSM_REGION = os.environ.get("GCINSIGHT_SSM_REGION", "eu-west-1").strip() or "eu-west-1"
 
 
 class SsmStoreUnreadable(RuntimeError):
@@ -1114,7 +1114,7 @@ def main(argv: list[str] | None = None) -> int:
     if product_reads:
         print(f"product reader grants: {', '.join(sorted(product_reads))}")
 
-    opted_out = [s for s in os.environ.get("GCINSIGHT_OPT_OUT", "").split(",") if s.strip()]
+    opted_out = [s.strip() for s in os.environ.get("GCINSIGHT_OPT_OUT", "").split(",") if s.strip()]
     if opted_out:
         print(f"opt-out list: {', '.join(opted_out)}")
 
