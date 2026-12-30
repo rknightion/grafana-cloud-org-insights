@@ -19,7 +19,6 @@ from collector.sources.stack_catalog import validated_base_url
 DS_UID = "grafanacloud-usage"
 MAX_ROWS = 20_000
 MAX_NUMBER = 2**53 - 1
-MAX_REQUESTS = 14
 STACK_ID = re.compile(r"^[0-9]{1,20}$")
 
 

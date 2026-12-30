@@ -33,8 +33,6 @@ def _snapshot_help(stack_filtered: bool) -> str:
     )
 
 
-SNAPSHOT_HELP = _snapshot_help(True)
-
 PROVENANCE_HELP = (
     "**Publication and age.** Each table reads the exact last-good view object at query time. "
     "Snapshot generated at is its publication marker, not exact S3 upload time. Publication age "

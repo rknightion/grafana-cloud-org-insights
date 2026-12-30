@@ -763,7 +763,6 @@ _INPUT_KILL_SWITCH = re.compile(
     r'^\s*([a-z0-9_]+)\s*=\s*var\.\1\s*&&\s*\(contains\(local\.manifest_keys\.(aws),\s*"([a-z0-9_]+)"\)'
     r"\s*\?.*:\s*(true|false)\)\s*$"
 )
-TIER_SCHEDULE_KEY = re.compile(r"^(t[0-9]+)_schedule$")
 
 
 class ManifestInterface:
