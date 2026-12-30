@@ -241,7 +241,9 @@ class TestNoDataSemantics(unittest.TestCase):
                                 "expr": "(" + expression + ") < 1",
                                 "eval_time": "10m",
                                 "exp_samples": [
-                                    {"labels": '{tier="t2",input="enabled_failure"}', "value": 0}
+                                    # last_over_time keeps the metric name; both filters
+                                    # (and, then < without bool) preserve the left sample.
+                                    {"labels": series % "enabled_failure", "value": 0}
                                 ],
                             }
                         ],
