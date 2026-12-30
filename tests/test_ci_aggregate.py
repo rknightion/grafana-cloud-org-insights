@@ -18,13 +18,11 @@ REQUIRED = (
     "identifiers",
     "terraform",
     "zizmor",
-    "privacy-sweep",
     "image-inputs",
     "image-build",
-    "actionlint",
-    "dependency-review",
 )
-PR_ONLY = ("privacy-sweep", "image-inputs", "image-build", "actionlint", "dependency-review")
+PR_ONLY = ("image-inputs", "image-build")
+PUSH_ONLY = ("zizmor",)
 # The backlog freeze is not a job: it is a gated step of ci-success (folded in to save a runner start).
 FREEZE_MARKER = "      # The Backlog.md board is retired"
 REPO = "owner/repo"
@@ -165,10 +163,12 @@ BAD = ("failure", "cancelled", "skipped", "missing", "", "unknown")
 
 
 def scenario(event, **overrides):
-    """All-green results for an event: the pull request jobs are skipped off a pull request."""
+    """All-green results for an event: PR-only and push-only jobs skip off their own events."""
     results = dict.fromkeys(REQUIRED, "success")
     if event != "pull_request":
         results.update(dict.fromkeys(PR_ONLY, "skipped"))
+    if event != "push":
+        results.update(dict.fromkeys(PUSH_ONLY, "skipped"))
     results.update(overrides)
     return results
 
@@ -238,6 +238,8 @@ class CIAggregateTests(unittest.TestCase):
     def test_same_repository_pull_request_rejects_every_non_success(self):
         for leaf in REQUIRED:
             for state in BAD:
+                if leaf in PUSH_ONLY and state == "skipped":
+                    continue
                 with self.subTest(leaf=leaf, state=state):
                     code, output = run_aggregate(with_state(scenario("pull_request"), leaf, state))
                     self.assertNotEqual(code, 0, f"Accepted {leaf}={state!r}: {output}")
@@ -272,6 +274,8 @@ class CIAggregateTests(unittest.TestCase):
                     for state in BAD:
                         if leaf in PR_ONLY and state == "skipped":
                             continue
+                        if event != "push" and leaf in PUSH_ONLY and state == "skipped":
+                            continue
                         with self.subTest(leaf=leaf, state=state):
                             code, output = run_aggregate(
                                 with_state(scenario(event), leaf, state), event=event
@@ -291,6 +295,8 @@ class CIAggregateTests(unittest.TestCase):
         for leaf in REQUIRED:
             for state in BAD:
                 if leaf == "identifiers" and state == "skipped":
+                    continue
+                if leaf in PUSH_ONLY and state == "skipped":
                     continue
                 with self.subTest(leaf=leaf, state=state):
                     code, output = run_aggregate(
