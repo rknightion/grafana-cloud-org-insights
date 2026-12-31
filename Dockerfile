@@ -28,7 +28,7 @@
 
 # The wheel installer and runtime use the same pinned Python image on each architecture.
 FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
-FROM cgr.dev/chainguard/python@sha256:07604424bf6426df2ad2f71f054ffa896a2a3a5a030a90cbcb6e79d1ae787b86 AS deps
+FROM cgr.dev/chainguard/python@sha256:eab23edc9a9c42351600f625c2270b784dd114dc90af8f0ae3ec37436f9f6af9 AS deps
 USER root
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /build
@@ -38,7 +38,7 @@ RUN ["/usr/local/bin/uv", "pip", "install", "--no-python-downloads", "--no-manag
 
 # Chainguard Python is glibc-based and the final image has neither a shell nor a package manager. Both
 # multi-platform bases are pinned by index digest.
-FROM cgr.dev/chainguard/python@sha256:07604424bf6426df2ad2f71f054ffa896a2a3a5a030a90cbcb6e79d1ae787b86
+FROM cgr.dev/chainguard/python@sha256:eab23edc9a9c42351600f625c2270b784dd114dc90af8f0ae3ec37436f9f6af9
 USER root
 
 ARG GCINSIGHT_SOURCE_URL=https://github.com/rknightion/grafana-cloud-org-insights
