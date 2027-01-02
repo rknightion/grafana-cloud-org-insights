@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.18.5](https://github.com/rknightion/grafana-cloud-org-insights/compare/v0.18.4...v0.18.5) (2027-01-02)
+
+
+### Bug Fixes
+
+* **deps:** update dependency boto3 to v1.45.11 ([#794](https://github.com/rknightion/grafana-cloud-org-insights/issues/794)) ([7e974c1](https://github.com/rknightion/grafana-cloud-org-insights/commit/7e974c1ff39f2f223f6664c006926be37ec68cba))
+
+
+### Build and CI
+
+* combine small PR checks via rknightion/.github v1.72.0 ([#796](https://github.com/rknightion/grafana-cloud-org-insights/issues/796)) ([1f63161](https://github.com/rknightion/grafana-cloud-org-insights/commit/1f63161a74ab7525e29b4f8a8b3fd6356c2b00e6))
+* keep release candidates in draft until image publication succeeds ([#790](https://github.com/rknightion/grafana-cloud-org-insights/issues/790)) ([7606bc1](https://github.com/rknightion/grafana-cloud-org-insights/commit/7606bc10e128ae7a77b23c470ff8d15a4ecc45b7))
+
+
+### Miscellaneous
+
+* **ci:** retire the trigger-docs-sync workflow ([#808](https://github.com/rknightion/grafana-cloud-org-insights/issues/808)) ([7da8a09](https://github.com/rknightion/grafana-cloud-org-insights/commit/7da8a0930ffa479f6827653e41b8dacb31c9f1c9))
+* **deps:** update cgr.dev/chainguard/python docker digest to 07df561 ([#806](https://github.com/rknightion/grafana-cloud-org-insights/issues/806)) ([d07d879](https://github.com/rknightion/grafana-cloud-org-insights/commit/d07d879eb42aa900b0a00e51d1c3188a1c87a1c5))
+* **deps:** update cgr.dev/chainguard/python docker digest to 174707d ([#801](https://github.com/rknightion/grafana-cloud-org-insights/issues/801)) ([c9379b7](https://github.com/rknightion/grafana-cloud-org-insights/commit/c9379b7d07c94d5efba5c1d0fc501e31e2dd5a28))
+* **deps:** update cgr.dev/chainguard/python docker digest to 6a6c98d ([#804](https://github.com/rknightion/grafana-cloud-org-insights/issues/804)) ([6500ab6](https://github.com/rknightion/grafana-cloud-org-insights/commit/6500ab648efa559755c3a79b52cf55df34517aba))
+* **deps:** update cgr.dev/chainguard/python docker digest to eab23ed ([#799](https://github.com/rknightion/grafana-cloud-org-insights/issues/799)) ([7e1f44a](https://github.com/rknightion/grafana-cloud-org-insights/commit/7e1f44ac872fd361343d2e4c1cb3d47762e6ef78))
+* **deps:** update peter-evans/repository-dispatch action to v4.0.2 ([#791](https://github.com/rknightion/grafana-cloud-org-insights/issues/791)) ([79cfc29](https://github.com/rknightion/grafana-cloud-org-insights/commit/79cfc29a0cf42b4ca15bd0ac60700f84aab3f08b))
+* **deps:** update rknightion/.github action to v1.70.0 ([#779](https://github.com/rknightion/grafana-cloud-org-insights/issues/779)) ([a0d2a5d](https://github.com/rknightion/grafana-cloud-org-insights/commit/a0d2a5d29fb03d33a06ed5754bdd07abc2cdfb07))
+* **deps:** update rknightion/.github action to v1.71.0 ([#792](https://github.com/rknightion/grafana-cloud-org-insights/issues/792)) ([9ece796](https://github.com/rknightion/grafana-cloud-org-insights/commit/9ece79619725a9da96e2b020bda28bda3e5348eb))
+* **deps:** update rknightion/.github action to v1.72.0 ([#793](https://github.com/rknightion/grafana-cloud-org-insights/issues/793)) ([6805d80](https://github.com/rknightion/grafana-cloud-org-insights/commit/6805d80ed978d0bb0bd9177fdc0115087e6f7edf))
+* **deps:** update rknightion/.github action to v1.72.1 ([#805](https://github.com/rknightion/grafana-cloud-org-insights/issues/805)) ([6a5a0d4](https://github.com/rknightion/grafana-cloud-org-insights/commit/6a5a0d40fdac832d73aeb150e347ebdd73c706c3))
+* **vended:** sync from rknightion/.github main ([#807](https://github.com/rknightion/grafana-cloud-org-insights/issues/807)) ([35c0968](https://github.com/rknightion/grafana-cloud-org-insights/commit/35c096878eee4313316771cb2b8938010bb1247b))
+* **vended:** sync from rknightion/.github main ([#810](https://github.com/rknightion/grafana-cloud-org-insights/issues/810)) ([9102465](https://github.com/rknightion/grafana-cloud-org-insights/commit/91024654807f572dae3670bc9e9104f694b60689))
+
 ## [0.18.4](https://github.com/rknightion/grafana-cloud-org-insights/compare/v0.18.3...v0.18.4) (2026-12-30)
 
 
